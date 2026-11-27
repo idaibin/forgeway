@@ -21,9 +21,12 @@
   rights/use、viewport/state coverage 与证据限制。inspect/layer metadata 可作为
   `source-extracted`；仅从画布或截图估算的值保持 `visually-inferred`。
 - 多页面还原在编码前 MUST 逐页读取选定设计及可用标注，分别界定摘要、完整列表和详情的范围；不能以一张相似页面或组件测试代替其他画板。运行对照 MUST 固定相同视口、数据、页面状态和滚动位置，长页面覆盖下部；原生控件、字体、接口字段和不可用动作的差异单独记录。
-- 新项目从设计源提取共享视觉语义时 MUST 使用候选 Google `DESIGN.md`，并经过 official
-  lint、completeness 与绑定精确 hash 的非实现者人工确认。页面布局和交互仍属于 feature
-  UI spec；不得把整张设计图或页面像素复制为 shared token authority。
+- 从设计源提取可证实的共享语义时，MUST 先识别项目已接受的共享权威。组件库、token、
+  原生 CSS 或组件规范可继续作为权威；蓝湖等输入、共享视觉变化以及新项目本身均不构成
+  首次采用 Google `DESIGN.md` 或迁移权威的授权。没有既有权威时，先确认由谁、用什么承载。
+- 仅项目明确选择 Google `DESIGN.md` 时才建立候选文件，并对新建或变更的文件运行 official
+  format lint。仅在另行采用下文 completeness 策略时，才要求该策略的精确 hash 人工审批。
+  页面布局与交互仍归 feature UI spec，不把页面像素复制为 shared token authority。
 - 尚未选定视觉方向的新页面 MUST 先形成 ignored candidate UI spec 和完整预览生成提示，
   再交给可用 Product Design/image capability。生成结果只有在用户确认其 output/spec/prompt
   identity 后才能晋级为 selected source。

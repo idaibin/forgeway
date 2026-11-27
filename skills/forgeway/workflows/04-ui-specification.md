@@ -30,8 +30,8 @@ Turn an accepted visual source or accepted current UI surface into a traceable f
    source selection, rights, project components/tokens or runtime verification.
 2. For an accepted source, record its identity, revision/hash, selection/approval, rights/use, `use`/`ignore` boundary, viewport/state coverage, and extraction quality.
 3. For a new page without an accepted source, create only an ignored candidate UI spec plus complete generation prompt, route generation through an available design/image capability, and stop for explicit human selection.
-4. Resolve whether the proven visual boundary already adopts `DESIGN.md`. Reuse it when present; do not force first adoption for a local feature that preserves shared semantics.
-5. When first adoption or shared visual semantics change is explicitly required, bind the candidate `DESIGN.md`, selected source, lint/completeness results, and non-implementer exact-hash approval before shared implementation.
+4. Identify the project’s accepted shared visual authority. Keep its public components, tokens, native CSS/docs or adopted `DESIGN.md`; a supplied design or shared semantic change does not authorize a migration. If none exists, resolve the authority with the owner before changing shared semantics.
+5. If the project explicitly adopts Google `DESIGN.md`, bind the selected source to the candidate and run official format lint when creating or changing it. Require completeness results and host-trusted exact-hash approval only under the separately adopted [completeness policy](../standards/ui.md), before shared implementation. This does not replace ordinary source selection, authority, or artifact-write approval.
 6. Create one feature UI contract per independently accepted page/flow. Name the closest accepted page when one exists and the actual public component/style owner; reuse fitting owners. If none exists or an owner does not fit, record that fact and reason without inventing a reference or blocking unrelated slices. Define composition, data/state meaning, loading/empty/error/permission/populated states, interactions, focus/keyboard, responsive/overflow/localization/reduced-motion behavior, assets, and acceptance.
 7. Preserve raw source evidence and a traceable source/current/target delta. Do not copy endpoint DTOs, implementation component APIs, props/events, or shared token values into page contracts.
 8. Record the shell, page, panel/component, control, inner-scroll and overlay owners for each affected layout chain. Assign one page-edge inset and internal-gap owner per axis; require every rendered wrapper to keep a semantic, layout, scroll/layer, state/event, transition, ref/test or proven reuse responsibility.
@@ -53,7 +53,7 @@ Return source identity, applicable design authority, feature UI refs, per-slice 
 
 - `input-not-ready`: Product behavior or UI scope is not accepted.
 - `evidence-incomplete`: no usable selected/current visual source or required source identity/rights/coverage is available.
-- `confirmation-required`: candidate selection or new/changed shared design authority lacks exact-hash human approval.
+- `confirmation-required`: candidate selection, change of shared authority, or artifact write lacks its required authorization; under the adopted completeness policy, trusted approval of the exact hash is also required.
 - `capability-unavailable` or `capability-ambiguous`: no unique source-inspection or UI-contract owner is available.
 - `result-invalid`: returned source, contract, readiness, or evidence matrix does not match the fixed input.
 
@@ -67,6 +67,6 @@ Existing project tokens, components, `DESIGN.md`, current pages, and selected de
 
 ## Validation
 
-- UI artifact lint/completeness applies only when the corresponding target authority is created or changed.
+- Official format lint and optional completeness are distinct checks; follow the project’s selected authority and policy in steps 4 and 5.
 - Runtime/browser/client checks occur in Verification, not this Stage.
 - Stage registry and transition checks: `node tooling/workflow-stage.mjs validate`.
