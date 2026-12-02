@@ -82,7 +82,7 @@ function cliContents(target) {
 }
 
 function headBytes(source, relative) {
-  try { return execFileSync("git", ["-C", source, "show", `HEAD:${relative}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 20_000_000 }); }
+  try { return execFileSync("git", ["-C", source, "show", `HEAD:./${relative}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 20_000_000 }); }
   catch { return null; }
 }
 
