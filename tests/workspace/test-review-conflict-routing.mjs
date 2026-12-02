@@ -25,7 +25,7 @@ function run(label, goal = "deliver") {
       for(const c of s.exit_conditions){
         const claim="stage:"+s.id+":exit:"+c;
         const kind=(s.exit_evidence.overrides?.[c]??s.exit_evidence.default).kinds[0];
-        const counts = claim === stageClaim && label === "negative" ? [1]
+        const counts = s.id === "review" && label.startsWith("negative") ? [1]
           : claim === stageClaim && ["mixed-pass-only", "mixed-both"].includes(label) ? [1, 0] : [0];
         for(const count of counts){
           const payload={target_ref:claim,subject_package_id:p.package_id,...({
@@ -35,7 +35,8 @@ function run(label, goal = "deliver") {
           }[kind])};
           const obs=db.recordObservation({run_id,attempt_id:a.attempt_id,result_package_id:p.package_id,kind,claim_refs:[claim],producer:{capability_id:s.exit_evidence.producer_capabilities[0],capability_version:"1",session_id:"fixture:reviewer"},collector:{id:"fixture",version:"1"},permission:{mode:"read-only",granted:true,authorization_ref:"fixture:local"},payload});
           assert.equal(obs.validation.eligible,true);
-          if(label!=="mixed-pass-only"||claim!==stageClaim||count===0)evidence_refs.push(obs.observation_id);
+          if (label === "negative-missing-claim" && claim.endsWith("remaining-risks-and-not-verified-boundaries-recorded")) continue;
+          if (label !== "mixed-pass-only" || claim !== stageClaim || count === 0) evidence_refs.push(obs.observation_id);
         }
       }
       if (s.id === "review" && ["failed-review", "old-package", "unrelated-claim", "other-stage", "other-target"].includes(label)) {
@@ -81,7 +82,16 @@ try {
   assert.equal(good.stage, "delivery");
   assert.equal(good.execution, false);
 
-  assert.equal(run("negative").stageView, "state-invalid");
+  const negativeReview = run("negative", "review");
+  assert.equal(negativeReview.predicate, "unsatisfied");
+  assert.equal(negativeReview.stageView, "goal-complete");
+  assert.equal(negativeReview.execution, false);
+  const negativeDelivery = run("negative");
+  assert.equal(negativeDelivery.predicate, "unsatisfied");
+  assert.equal(negativeDelivery.stageView, "blocked");
+  assert.equal(negativeDelivery.stage, "delivery");
+  assert.equal(negativeDelivery.execution, false);
+  assert.equal(run("negative-missing-claim", "review").stageView, "state-invalid");
   for (const label of ["mixed-pass-only", "mixed-both"]) {
     const mixed = run(label);
     assert.equal(mixed.predicate, "unsatisfied");

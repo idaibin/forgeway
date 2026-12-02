@@ -430,7 +430,7 @@
       "workflow_ref": "workflows/09-review.md",
       "applicability": "required",
       "input_from": "previous-terminal",
-      "exit_evidence": { "producer_capabilities": ["repository.change.review"], "observation_validator_id": "forgeway.delivery.observation", "payload_validator_ids": ["forgeway.stage.review/1"], "target_binding": "result-package-and-exit-condition", "default": { "kinds": ["review-finding"], "outcomes": ["satisfied"] } },
+      "exit_evidence": { "producer_capabilities": ["repository.change.review"], "observation_validator_id": "forgeway.delivery.observation", "payload_validator_ids": ["forgeway.stage.review/1"], "target_binding": "result-package-and-exit-condition", "default": { "kinds": ["review-finding"], "outcomes": ["satisfied", "unsatisfied"] } },
       "execution_kind": "capability",
       "capability_resolution": { "candidates": ["repository.change.review"] },
       "capability_request": "repository.change.review",

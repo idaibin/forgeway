@@ -50,6 +50,8 @@ A completed result MUST satisfy:
 - `remaining-risks-and-not-verified-boundaries-recorded`;
 - `pass-partial-gap-or-change-required-verdict-recorded`.
 
+A bound blocking finding can document a completed Review and its verdict; it does not pass the Delivery entry gate. Every exit claim still needs its own eligible evidence.
+
 Review agreement cannot create Product decisions, widen scope, approve a candidate design, authorize source/Git/deployment effects, or substitute for missing runtime Evidence.
 
 ## Stop states
