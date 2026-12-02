@@ -132,6 +132,9 @@ the inspected artifact. Results are JSON and retain the original inspector's
 
 `forgeway browser validate --flow flow.json` checks a bounded declarative flow.
 `forgeway browser doctor --chrome /path/to/chrome` checks the local recorder.
+A missing, failing, silent or timed-out version probe is shown as `null`;
+`launch_prerequisites_present: false` means the launcher prerequisites did
+not pass. A version response by itself does not demonstrate real recording.
 `forgeway browser record --flow flow.json --out recording.mp4 --launch-headless --chrome /path/to/chrome`
 uses an isolated temporary Chrome profile. For an existing Chrome that already exposes
 loopback CDP, use `targets --endpoint http://127.0.0.1:PORT` and then `record` with

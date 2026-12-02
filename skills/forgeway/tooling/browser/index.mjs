@@ -302,6 +302,18 @@ async function record(flags) {
   }
 }
 
+// A present launcher can still be broken. Keep version probes bounded and
+// keep their stderr out of the CLI contract.
+function readProbeVersion(command, arg, firstLine = false) {
+  try {
+    const output = execFileSync(command, [arg], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      timeout: 2000, maxBuffer: 64 * 1024, killSignal: "SIGKILL"
+    });
+    return (firstLine ? output.split("\n")[0] : output).trim() || null;
+  } catch { return null; }
+}
+
 export async function browserCommand(action, flags, positionals) {
   if (action === "mock") return mockCommand(positionals[2], flags, positionals);
   if (positionals.length !== 2) fail("unexpected browser command arguments");
@@ -314,8 +326,8 @@ export async function browserCommand(action, flags, positionals) {
     allow(flags, ["endpoint", "chrome", "compact", "json"]);
     const endpoint = one(flags, "endpoint");
     const chrome = one(flags, "chrome");
-    const ffprobe = (() => { try { return execFileSync("ffprobe", ["-version"], { encoding: "utf8" }).split("\n")[0]; } catch { return null; } })();
-    const chromeVersion = chrome && existsSync(chrome) ? execFileSync(chrome, ["--version"], { encoding: "utf8" }).trim() : null;
+    const ffprobe = readProbeVersion("ffprobe", "-version", true);
+    const chromeVersion = chrome && existsSync(chrome) ? readProbeVersion(chrome, "--version") : null;
     let connection = null;
     if (endpoint) {
       try { connection = { reachable: true, targets: (await discoverTargets(endpoint)).length, native_recording: await nativeRecordingSupported(endpoint) }; }
