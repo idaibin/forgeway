@@ -6,7 +6,14 @@ import { validatePackageManifest } from "./delivery/package-manifest.mjs";
 // Explicit metadata is bounded before recursive contract validation. It is not trusted
 // host loading, permission, source authentication or actual execution evidence.
 export function parseDispatchSnapshot(bytes) {
-  const value = JSON.parse(bytes.toString("utf8"));
+  let text;
+  try {
+    // Preserve the existing JSON BOM rejection; do not replace invalid bytes.
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw Object.assign(new Error("dispatch snapshot must be valid UTF-8"), { code: "WORKFLOW_DISPATCH_ENCODING" });
+  }
+  const value = JSON.parse(text);
   const pending = [[value, 0]]; let nodes = 0;
   while (pending.length) {
     const [item, depth] = pending.pop();
