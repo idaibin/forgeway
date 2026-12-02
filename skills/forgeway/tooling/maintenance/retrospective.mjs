@@ -86,11 +86,11 @@ export async function planMaintenanceRetrospective(request, { qualifyBatch, reso
       if (window.completeness === "partial" && !ref(window.through)) {
         source.status = "invalid"; view.gaps.push("source-prefix-invalid"); continue;
       }
-      let position = window.after, valid = true, sourceBytes = 0; const seen = new Set(), records = [];
+      let position = window.after, valid = true, sourceBytes = 0; const seen = new Set(), seenCursors = new Set([window.after]), records = [];
       for (const record of window.records) {
-        if (position === window.through || !record || !ref(record.record_ref) || !sha(record.sha256) || !ref(record.cursor) || record.after !== position || seen.has(record.record_ref) || !Number.isSafeInteger(record.bytes) || record.bytes < 0) { valid = false; break; }
+        if (position === window.through || !record || !ref(record.record_ref) || !sha(record.sha256) || !ref(record.cursor) || record.after !== position || seen.has(record.record_ref) || seenCursors.has(record.cursor) || !Number.isSafeInteger(record.bytes) || record.bytes < 0) { valid = false; break; }
         sourceBytes += record.bytes; if (!Number.isSafeInteger(sourceBytes) || sourceBytes > limits.max_bytes - bytes) { valid = false; break; }
-        seen.add(record.record_ref); position = record.cursor;
+        seen.add(record.record_ref); seenCursors.add(record.cursor); position = record.cursor;
         records.push({ record_ref: record.record_ref, sha256: record.sha256, cursor: record.cursor, after: record.after, bytes: record.bytes });
       }
       if (!valid || window.completeness === "complete" && position !== window.through || window.completeness === "partial" && position === window.through) { source.status = "invalid"; view.gaps.push("source-prefix-invalid"); continue; }
@@ -129,6 +129,8 @@ export async function completeMaintenanceRetrospective(plan, { persistedResultRe
   const controller = new AbortController(); let timer;
   try {
     const result = await Promise.race([verifyResult(persistedResultRef, { review_key: plan.review_key, signal: controller.signal }), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("result readback timeout")); }, state.timeout_ms); })]);
+    // An abort listener may resolve the host promise while the timeout is firing.
+    if (controller.signal.aborted) throw new Error("result readback timeout");
     assert(result && result.result_ref === persistedResultRef && result.review_key === plan.review_key && result.read_set_sha256 === state.read_set_sha256 && sha(result.result_sha256), "MAINTENANCE_RETROSPECTIVE_RESULT_MISMATCH");
     return freeze({ ...structuredClone(state.checkpoint), result_ref: result.result_ref, result_sha256: result.result_sha256 });
   } finally { clearTimeout(timer); }
