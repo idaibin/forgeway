@@ -116,7 +116,8 @@ export function runPlaywrightReportCli(argv) {
   }
   if (!single.has("--report")) throw new Error("--report is required");
   const bytes = readBounded(single.get("--report"));
-  const result = validatePlaywrightReport(JSON.parse(bytes.toString("utf8")), { required, runnerVersion: single.get("--runner-version") });
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  const result = validatePlaywrightReport(JSON.parse(text), { required, runnerVersion: single.get("--runner-version") });
   return { ...result, report_sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
