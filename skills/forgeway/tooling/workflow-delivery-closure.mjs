@@ -259,22 +259,24 @@ export function deliveryClosureFindings(state, registry, deliveryStore) {
     }
     if (stage.receipt_policy === "required-on-success") {
       const boundReceipts = [];
-      const authorizedTargets = attempt?.action?.authorized_targets;
-      const authorizedTargetKeys = new Set((authorizedTargets ?? []).map(targetKey));
-      if (!Array.isArray(authorizedTargets) || authorizedTargets.length === 0 || authorizedTargetKeys.has(":")) {
+      const rawTargets = attempt?.action?.authorized_targets;
+      const authorizedTargets = Array.isArray(rawTargets) ? rawTargets : [];
+      const authorizedTargetKeys = new Set(authorizedTargets.map(targetKey));
+      if (authorizedTargets.length === 0 || authorizedTargetKeys.has(":")) {
         findings.push(`${prefix} delivery attempt requires explicit authorized_targets`);
       }
-      if (!Array.isArray(record.receipt_refs) || record.receipt_refs.length === 0) findings.push(`${prefix} completed delivery requires receipt_refs`);
-      for (const receiptId of record.receipt_refs ?? []) {
+      const receiptRefs = Array.isArray(record.receipt_refs) ? record.receipt_refs : [];
+      if (receiptRefs.length === 0 || receiptRefs.some((id) => !text(id))) findings.push(`${prefix} completed delivery requires receipt_refs`);
+      for (const receiptId of receiptRefs.filter(text)) {
         const receipt = receipts.get(receiptId);
         if (!receipt) findings.push(`${prefix} receipt does not exist: ${receiptId}`);
         else if (receipt.run_id !== state.run_id || receipt.attempt_id !== record.attempt_ref || receipt.result_package_id !== record.stage_result_package_id) {
           findings.push(`${prefix} receipt does not bind the stage run, attempt, and result package: ${receiptId}`);
-        } else if (!(authorizedTargets ?? []).some((target) => receiptMatchesTarget(receipt, target))) {
+        } else if (!authorizedTargets.some((target) => receiptMatchesTarget(receipt, target))) {
           findings.push(`${prefix} receipt target was not authorized by the Stage attempt: ${receiptId}`);
         } else boundReceipts.push(receipt);
       }
-      for (const target of authorizedTargets ?? []) {
+      for (const target of authorizedTargets) {
         if (!boundReceipts.some((receipt) => receiptMatchesTarget(receipt, target))) findings.push(`${prefix} authorized target has no bound receipt: ${targetKey(target)}`);
       }
       const positiveReceipts = boundReceipts.filter((receipt) => receipt.readback?.status === "confirmed" && receipt.outcome === "satisfied");

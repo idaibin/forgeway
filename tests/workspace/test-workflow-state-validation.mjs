@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createDeliveryStore, createPackageManifest } from "../../skills/forgeway/tooling/delivery/index.mjs";
 import { projectNextAction, readStageRegistry } from "../../skills/forgeway/tooling/workflow-stage.mjs";
 
 const registry = readStageRegistry();
@@ -41,4 +42,56 @@ for (const [patch, expectedFinding] of [
     assert.equal(result.authorizes_execution, false);
     assert.match(result.findings.join("\n"), expectedFinding);
   }
+}
+
+const db = createDeliveryStore({ filename: ":memory:" });
+try {
+  const pkg = db.registerPackage(createPackageManifest({
+    repository_id: "fixture:local",
+    files: [],
+    basis: { head_sha: "1".repeat(40) }
+  }));
+  const { run_id } = db.createRun({
+    capability_id: "fixture",
+    input_basis_package_id: pkg.package_id,
+    policy: {
+      policy_id: "fixture", version: 1,
+      failure_behavior: { missing: "not-verified", negative: "unsatisfied", stale: "stale" },
+      predicates: {}
+    }
+  });
+  const project = (authorized_targets, receipt_refs) => {
+    const stage = registry.stages.find(({ id }) => id === "delivery");
+    const stage_execution_id = "fixture:delivery:" + JSON.stringify(authorized_targets);
+    const attempt = db.createAttempt({
+      run_id, status: "succeeded", result_package_id: pkg.package_id,
+      action: { stage_id: "delivery", stage_execution_id, stage_input_package_id: pkg.package_id, authorized_targets }
+    });
+    return projectNextAction(registry, {
+      ...state, run_id, run_input_package_id: pkg.package_id,
+      stage_states: [{
+        stage_id: "delivery", status: "completed", contract_version: stage.contract_version,
+        basis_fingerprint: state.basis.fingerprint, attempt_ref: attempt.attempt_id,
+        stage_execution_id, run_input_package_id: pkg.package_id, stage_input_package_id: pkg.package_id,
+        stage_result_package_id: pkg.package_id, result_fingerprint: "sha256:" + pkg.aggregate_sha256,
+        evidence_refs: ["fixture:observation"], receipt_refs, delivery_outcome: "succeeded"
+      }]
+    }, { deliveryStore: db });
+  };
+  const target = { kind: "git-remote", identity: "fixture:origin" };
+  for (const [targets, refs, expected] of [
+    [[target], {}, /completed delivery requires receipt_refs/],
+    [[target], "fixture:receipt", /completed delivery requires receipt_refs/],
+    [[target], [null], /completed delivery requires receipt_refs/],
+    [[target], [], /completed delivery requires receipt_refs/],
+    [{}, ["fixture:receipt"], /delivery attempt requires explicit authorized_targets/],
+    [[target], ["fixture:receipt"], /receipt does not exist: fixture:receipt/]
+  ]) {
+    const result = project(targets, refs);
+    assert.equal(result.status, "state-invalid");
+    assert.equal(result.authorizes_execution, false);
+    assert.match(result.findings.join("\n"), expected);
+  }
+} finally {
+  db.close();
 }
