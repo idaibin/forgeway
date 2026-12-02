@@ -288,7 +288,7 @@ The view proposes diagnosis through the existing owner; it creates no Task, cand
 installation, activation or external evaluation. Existing maintenance/independent
 comparison/acceptance policies still gate those actions.
 
-Run `node --test fixtures/maintenance/test-feedback.mjs`. Fixtures are synthetic
+From the repository root, run `node --test tests/workspace/test-maintenance-feedback.mjs` (also included in `npm test`). Fixtures are synthetic
 qualification adapters and never evidence of real user usage or production loading.
 
 Feedback output retains whitelisted `qualifications` linking each accepted Run or Observation ref to its exact record hash and host qualification ref. Raw qualification text is not exported; a reference is traceability to host evidence, not source authenticity by itself.

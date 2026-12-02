@@ -284,7 +284,8 @@ UsageReport authority. Trusted host code must qualify completed/stable Run and e
 Observation hashes plus actual source/Task/acceptance bindings; JSON labels cannot
 qualify a reader. The currently implemented reader admits only an explicitly copied
 fixed Graph snapshot; native production qualification remains Not verified. Consumer
-fixture validation is `fixtures/maintenance/test-feedback.mjs`; rerun after source,
+fixture validation is `node --test tests/workspace/test-maintenance-feedback.mjs` from
+the repository root; rerun after source,
 acceptance, collector or contract drift, and retire with the existing host maintenance
 consumer. This connects evidence to diagnosis only; all existing candidate, independent
 comparison and separately authorized adoption/readback gates remain in force.
