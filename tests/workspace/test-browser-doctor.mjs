@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
+const posix = { skip: process.platform === "win32" ? "requires executable POSIX launcher fixtures" : false };
 const cli = fileURLToPath(new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url));
 
 function doctor(t, contents) {
@@ -20,7 +21,7 @@ function doctor(t, contents) {
   });
 }
 
-test("doctor still reports a working browser and ffprobe", (t) => {
+test("doctor still reports a working browser and ffprobe", posix, (t) => {
   const result = doctor(t, "printf 'Chromium 123.4.5.6\\n'\n");
   assert.equal(result.status, 0);
   assert.equal(result.stderr, "");
@@ -31,7 +32,7 @@ test("doctor still reports a working browser and ffprobe", (t) => {
   assert.equal(report.ready_for_existing, false);
 });
 
-test("doctor reports non-ready when the browser launcher fails without echoing stderr", (t) => {
+test("doctor reports non-ready when the browser launcher fails without echoing stderr", posix, (t) => {
   const result = doctor(t, "printf 'private-launcher-message\\n' >&2\nexit 127\n");
   assert.equal(result.status, 0);
   assert.equal(result.stderr, "");
@@ -44,7 +45,7 @@ test("doctor reports non-ready when the browser launcher fails without echoing s
   assert.equal(report.ready_for_existing, false);
 });
 
-test("doctor reports non-ready when the browser version probe exceeds its budget", (t) => {
+test("doctor reports non-ready when the browser version probe exceeds its budget", posix, (t) => {
   const result = doctor(t, `exec "$FIXTURE_NODE" -e 'setTimeout(() => console.log("Chromium late"), 4000)'
 `);
   assert.equal(result.error, undefined);
