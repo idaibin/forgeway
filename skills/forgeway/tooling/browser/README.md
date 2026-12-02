@@ -39,8 +39,8 @@ The existing recording/MP4 path's cleanup after successful launch is unchanged.
 
 The exported function's optional dependencies and shorter timing bounds are an
 internal deterministic-fixture seam, not CLI flags or an alternate production
-launcher. `fixtures/browser/test-core.mjs` includes those fake-process cases.
+launcher. From the repository root, run `node --test tests/workspace/test-browser-launch.mjs`
+for those fake-process cases (also included in `npm test`).
 They follow the [Node 24.15.0 child-process lifecycle](https://nodejs.org/download/release/v24.15.0/docs/api/child_process.html#event-close):
 spawn failure has error rather than spawn; exit can precede stdio closure; close
-confirms the direct child and its stdio have ended. Real Chrome is not exercised
-unless the separately authorized fixture opt-in is set.
+confirms the direct child and its stdio have ended. These tests do not start Chrome or connect to a real CDP endpoint.
