@@ -342,8 +342,8 @@ export function validateWorkflowState(state, registry, { deliveryStore } = {}) {
         || verification.payload?.expected_behavior_ref !== admission.expected_behavior_ref
         || !containsAll(verification.payload?.unchanged_authorities, BROWNFIELD_UNCHANGED_AUTHORITIES)) findings.push("brownfield_admission host_verification_ref must resolve to eligible Run-local Host evidence bound to the same Task, basis, failing check, expected behavior, authorities, and entry Stage");
       const entryOrder = stageById.get(admission.entry_stage)?.order;
-      if (stageStates.some((record) => (stageById.get(record.stage_id)?.order ?? entryOrder) < entryOrder && !(admission.entry_stage === "verification" && record.stage_id === "implementation"))) findings.push("brownfield_admission must not duplicate pre-entry Stage records");
-      if (admission.entry_stage === "verification" && !stageStates.some((record) => record.stage_id === "implementation" && record.status === "completed")) findings.push("verification brownfield_admission requires a completed Implementation result");
+      if (stageStates.some((record) => (stageById.get(record?.stage_id)?.order ?? entryOrder) < entryOrder && !(admission.entry_stage === "verification" && record.stage_id === "implementation"))) findings.push("brownfield_admission must not duplicate pre-entry Stage records");
+      if (admission.entry_stage === "verification" && !stageStates.some((record) => record?.stage_id === "implementation" && record.status === "completed")) findings.push("verification brownfield_admission requires a completed Implementation result");
     }
   }
   for (const duplicate of duplicates(stageStates.map((record) => record?.stage_id))) findings.push(`duplicate stage state: ${duplicate}`);
@@ -425,7 +425,8 @@ export function validateWorkflowState(state, registry, { deliveryStore } = {}) {
     }
   }
 
-  return [...findings, ...deliveryClosureFindings(state, registry, deliveryStore)];
+  // Graph closure assumes the snapshot passed local shape and contract validation.
+  return findings.length > 0 ? findings : deliveryClosureFindings(state, registry, deliveryStore);
 }
 
 function stageStateMap(state) {
