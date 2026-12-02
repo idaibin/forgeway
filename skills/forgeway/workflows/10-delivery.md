@@ -45,6 +45,7 @@ The completed Stage record must carry an explicit `delivery_outcome`. `succeeded
 
 ## Stop states
 
+- `review-blocking-finding`: an eligible blocking Review observation targets the exact input package; do not start a new Delivery attempt.
 - `delivery-authorization-required`: one requested delivery effect lacks explicit authorization.
 - `strategy-unresolved`: an applicable history/integration strategy is not selected.
 - `basis-conflict`: reviewed basis, branch, remote, package, or target changed.

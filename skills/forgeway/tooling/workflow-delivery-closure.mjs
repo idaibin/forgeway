@@ -59,6 +59,37 @@ function observationTargetsExit(observation, stage, claim, resultPackageId) {
   return false;
 }
 
+// Closing a read-only review and being ready to start Delivery are different.
+export function deliveryReviewConflict(state, reviewStage, reviewRecord, deliveryStore) {
+  if (!reviewStage || !reviewRecord || !deliveryStore) return null;
+
+  const packageId = reviewRecord.stage_result_package_id;
+  const result = deliveryStore.getPackage(packageId);
+  if (!result) return null;
+  for (const observation of deliveryStore.listObservations(state.run_id)) {
+    if (observation.run_id !== state.run_id || observation.kind !== "review-finding"
+      || observation.outcome !== "unsatisfied" || observation.result_package_id !== packageId
+      || observation.validation?.eligible !== true
+      || observation.validation?.validator_id !== (reviewStage.exit_evidence?.observation_validator_id ?? OBSERVATION_VALIDATOR_ID)
+      || observation.validation?.result_package_aggregate_sha256 !== result.aggregate_sha256
+      || !reviewStage.exit_evidence?.producer_capabilities?.includes(observation.producer?.capability_id)) continue;
+
+    // Attempt success is required to complete Review, not to honor a bound
+    // blocking observation from a Review attempt that ended unsuccessfully.
+    const attempt = deliveryStore.getAttempt(observation.attempt_id);
+    if (attempt?.run_id !== state.run_id || attempt.action?.stage_id !== reviewStage.id
+      || attempt.result_package_id !== packageId) continue;
+
+    if (reviewStage.exit_conditions.some((condition) => {
+      const claim = exitClaim(reviewStage.id, condition);
+      return evidenceRule(reviewStage, condition)?.kinds?.includes(observation.kind)
+        && observation.claim_refs?.includes(claim)
+        && observationTargetsExit(observation, reviewStage, claim, packageId);
+    })) return observation.observation_id;
+  }
+  return null;
+}
+
 const MUTATION_CLASSES_BY_EFFECT = Object.freeze({
   "read-only": new Set(["read-only"]),
   "artifact-write": new Set(["read-only", "artifact-write"]),

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createDeliveryStore, OBSERVATION_KINDS } from "./delivery/index.mjs";
 import {
   deliveryClosureFindings,
+  deliveryReviewConflict,
   driftInvalidation,
   validateCapabilityAlignment
 } from "./workflow-delivery-closure.mjs";
@@ -664,6 +665,26 @@ export function projectNextAction(registry, state, { root = ROOT, deliveryStore 
         basis_fingerprint: state.basis.fingerprint,
         registry_version: registry.registry_version,
         selected_stage: selectedStageProjection(stage, record, record.reason, invalidated),
+        completed_stage_ids: completed,
+        admitted_stage_ids: admitted,
+        skipped_stage_ids: skipped,
+        authorizes_execution: false
+      };
+    }
+    if (stage.id === "delivery") {
+      const conflict = deliveryReviewConflict(state, stages.find(({ id }) => id === "review"), records.get("review"), deliveryStore);
+      if (conflict) return {
+        schema_version: PROJECTION_SCHEMA_VERSION,
+        status: "blocked",
+        run_id: state.run_id,
+        goal: state.goal,
+        basis_fingerprint: state.basis.fingerprint,
+        registry_version: registry.registry_version,
+        selected_stage: {
+          ...selectedStageProjection(stage, record, "the reviewed package has an unresolved blocking review finding"),
+          stop_state: "review-blocking-finding"
+        },
+        findings: [`review: blocking Observation for the Delivery input package: ${conflict}`],
         completed_stage_ids: completed,
         admitted_stage_ids: admitted,
         skipped_stage_ids: skipped,

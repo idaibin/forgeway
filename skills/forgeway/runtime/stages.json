@@ -498,6 +498,7 @@
         "delivered-basis-fixed-for-close"
       ],
       "stop_states": [
+        "review-blocking-finding",
         "delivery-authorization-required",
         "strategy-unresolved",
         "basis-conflict",
