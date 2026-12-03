@@ -516,6 +516,33 @@ or environment changes; independently authorized checks continue.
 
 ## Evidence volume and retention
 
+The project test runner owns the current result and its screenshot files.
+Browser operators return observations to the runner. Store screenshot references
+and hashes in current results, and keep raw binary data and full diagnostics out
+of durable JSON. Run temporary checkouts, archive extraction and app copies in
+host-managed scratch. Reuse the project's current result path and the host's
+existing rotation mechanism across repeated verification and build runs.
+
+Keep one canonical case inventory. Reuse stable case IDs across reruns and update
+one current verification record per case, target/environment and evidence layer.
+Record the tested source/build basis, outcome, time, and the matching screenshot
+where visual proof applies. Updating a run MUST preserve results for cases that
+were not re-executed and keep distinct targets and evidence layers separate.
+A 500-case rerun of the same scope updates up to 500 records. It MUST NOT write
+another complete case inventory, a duplicate full result JSON, or bulk DOM,
+network, or screenshot dumps into durable evidence.
+
+Use the project's existing record format and location. If it already partitions
+results by day or branch, keep one current result set per selected partition,
+update its records in place, and reference the common inventory by identity.
+Do not create a per-run partition. Retain the screenshot supporting each verified
+visual assertion and reuse identical images by reference. A temporary diagnostic
+needed for an unresolved failure must have an owner and expiry; keep it in
+managed scratch and retain only the minimum proof required to resolve the failure.
+At close, reclaim expired scratch and superseded results/screenshots after
+checking replacement evidence, references and active use under the host's
+retention policy.
+
 Before a large capture matrix, the coordinator SHOULD sample a representative case,
 measure its evidence bytes and project total growth from the required cases, states
 and retries. Set a task-appropriate capture budget and check growth between batches.
@@ -529,6 +556,13 @@ position. Full snapshots remain appropriate when the investigation requires them
 Unchanged content SHOULD be referenced once by identity; lossless compression is
 appropriate only when the evidence consumer can still read and verify it. A summary
 MUST NOT replace raw observations needed to reproduce a failure or substantiate a claim.
+
+Route reproducible logs, duplicate captures and recording intermediates to the
+host's run-local scratch before execution. On close, acknowledge the result in
+the existing receipt and verify that any referenced, required evidence remains
+readable independently of scratch. The host MAY expire explicitly owned terminal
+scratch runs under its retention policy. Age alone cannot classify existing
+project material as scratch.
 
 At close or an authorized cleanup, distinguish current referenced evidence, original
 failures and their repair results, superseded diagnostics, reproducible intermediates
