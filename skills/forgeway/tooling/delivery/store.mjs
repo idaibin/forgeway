@@ -217,7 +217,21 @@ function validateObservation(observation, { resultPackage } = {}) {
   assert(typeof observation.validation.authorization_receipt === "string" && observation.validation.authorization_receipt.length > 0, "observation validation authorization receipt is required", "OBSERVATION_VALIDATION_ELIGIBILITY_MISMATCH");
 }
 
-function validateReceipt(receipt) {
+function parseReceiptTime(value) {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4}-\d{2}-\d{2})[Tt]((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d+))?([Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
+  if (!match) return null;
+  const [, date, clock, fraction = "", zone] = match;
+  const calendar = `${date}T${clock}`;
+  const utc = Date.parse(`${calendar}Z`);
+  if (!Number.isFinite(utc) || new Date(utc).toISOString().slice(0, 19) !== calendar) return null;
+  return {
+    milliseconds: Date.parse(`${calendar}${zone.toUpperCase()}`),
+    fraction: fraction.replace(/0+$/, "")
+  };
+}
+
+function validateReceipt(receipt, { historical = false } = {}) {
   assert(receipt?.schema_version === "1.0", "receipt.schema_version must be 1.0", "RECEIPT_SCHEMA_UNSUPPORTED");
   assert(typeof receipt.receipt_id === "string" && receipt.receipt_id.startsWith("receipt:"), "receipt_id is invalid", "RECEIPT_ID_INVALID");
   assert(["delivery", "deployment"].includes(receipt.receipt_type), "receipt_type must be delivery or deployment", "RECEIPT_TYPE_INVALID");
@@ -225,8 +239,19 @@ function validateReceipt(receipt) {
   assert(receipt.target?.kind && receipt.target?.identity, "receipt.target kind and identity are required", "RECEIPT_TARGET_REQUIRED");
   const expectedTargetKind = receipt.receipt_type === "delivery" ? "git-remote" : "deployment-target";
   assert(receipt.target.kind === expectedTargetKind, `${receipt.receipt_type} receipt target.kind must be ${expectedTargetKind}`, "RECEIPT_TARGET_KIND_INVALID");
+  const operationField = expectedTargetKind === "git-remote" ? "ref" : "environment";
+  const otherOperationField = operationField === "ref" ? "environment" : "ref";
+  assert(receipt.target[otherOperationField] === undefined &&
+    (receipt.target[operationField] === undefined ||
+      (typeof receipt.target[operationField] === "string" && receipt.target[operationField].length > 0)),
+    "receipt target has an invalid ref or deployment environment", "RECEIPT_TARGET_OPERATION_INVALID");
   assert(typeof receipt.authorization?.granted === "boolean" && typeof receipt.authorization?.actor === "string", "receipt.authorization is invalid", "RECEIPT_AUTHORIZATION_INVALID");
   assert(RECEIPT_READBACK.has(receipt.readback?.status), "receipt readback.status is invalid", "RECEIPT_READBACK_INVALID");
+  if (!historical) {
+    assert(parseReceiptTime(receipt.created_at), "receipt.created_at must be a comparable timestamp with a time zone", "RECEIPT_CREATED_AT_INVALID");
+    assert(receipt.readback.observed_at === undefined || parseReceiptTime(receipt.readback.observed_at),
+      "receipt.readback.observed_at must be a comparable timestamp with a time zone", "RECEIPT_READBACK_OBSERVED_AT_INVALID");
+  }
   if (receipt.readback.status === "confirmed") {
     assert(receipt.authorization.granted === true, "confirmed receipt requires granted authorization", "RECEIPT_CONFIRMED_UNAUTHORIZED");
     assert(receipt.readback.identity === receipt.target.identity, "confirmed receipt readback identity must match target", "RECEIPT_READBACK_IDENTITY_MISMATCH");
@@ -234,10 +259,12 @@ function validateReceipt(receipt) {
     if (receipt.target.kind === "git-remote") {
       assert(/^[0-9a-f]{40}$/.test(receipt.readback.commit_sha ?? ""), "confirmed git-remote receipt requires a commit_sha", "RECEIPT_COMMIT_SHA_REQUIRED");
       assert(typeof receipt.readback.ref === "string" && receipt.readback.ref.length > 0, "confirmed git-remote receipt requires a ref", "RECEIPT_REF_REQUIRED");
+      if (receipt.target.ref !== undefined) assert(receipt.target.ref === receipt.readback.ref, "confirmed git-remote ref must match target", "RECEIPT_REF_MISMATCH");
       if (receipt.target.commit_sha !== undefined) assert(receipt.target.commit_sha === receipt.readback.commit_sha, "confirmed git-remote commit_sha must match target", "RECEIPT_COMMIT_SHA_MISMATCH");
     } else {
       assert(typeof receipt.readback.deployment_id === "string" && receipt.readback.deployment_id.length > 0, "confirmed deployment receipt requires deployment_id", "RECEIPT_DEPLOYMENT_ID_REQUIRED");
       assert(typeof receipt.readback.environment === "string" && receipt.readback.environment.length > 0, "confirmed deployment receipt requires environment", "RECEIPT_DEPLOYMENT_ENVIRONMENT_REQUIRED");
+      if (receipt.target.environment !== undefined) assert(receipt.target.environment === receipt.readback.environment, "confirmed deployment environment must match target", "RECEIPT_DEPLOYMENT_ENVIRONMENT_MISMATCH");
     }
   }
   const expectedOutcome = RECEIPT_OUTCOME[receipt.readback.status];
@@ -360,6 +387,52 @@ function bindingMatches(requirement, observation, run, currentResultPackage) {
   return observation.result_package_id === currentResultPackage;
 }
 
+function latestReceiptObservation(candidate, current) {
+  if (!current) return candidate;
+  const { time, observation } = candidate;
+  if (time.milliseconds !== current.time.milliseconds) {
+    return time.milliseconds > current.time.milliseconds ? candidate : current;
+  }
+  if (time.fraction !== current.time.fraction) {
+    return time.fraction > current.time.fraction ? candidate : current;
+  }
+  // A tied confirmation cannot establish recovery.
+  const rank = outcome => outcomeNegative(outcome) ? 2 : outcome === "not-verified" ? 1 : 0;
+  return rank(observation.outcome) > rank(current.observation.outcome) ? candidate : current;
+}
+
+function currentReceiptObservations(observations) {
+  const byOperation = new Map();
+  for (const observation of observations) {
+    const { target, readback } = observation.payload;
+    const operation = target.kind === "git-remote"
+      ? target.ref ?? readback.ref
+      : target.environment ?? readback.environment;
+    const identity = operation
+      ? [observation.result_package_id, observation.environment, target.kind, target.identity, operation]
+      : [observation.observation_id];
+    const key = JSON.stringify(identity);
+    const state = byOperation.get(key) ?? {};
+    const recordedAt = parseReceiptTime(observation.observed_at);
+    const time = readback.observed_at === undefined ? recordedAt : parseReceiptTime(readback.observed_at);
+    if (recordedAt && time) {
+      const timed = { time, observation };
+      state.latest = latestReceiptObservation(timed, state.latest);
+      if (observation.outcome !== "not-verified") {
+        state.terminal = latestReceiptObservation(timed, state.terminal);
+      }
+    } else if (outcomeNegative(observation.outcome)) {
+      // An immutable failure with no comparable time cannot be ordered before a confirmation.
+      state.untimedFailure ??= observation;
+    }
+    byOperation.set(key, state);
+  }
+  // Unknown readbacks invalidate a prior success, but only a confirmation can clear a failure.
+  return [...byOperation.values()].map(({ latest, terminal, untimedFailure }) =>
+    untimedFailure ?? (outcomeNegative(terminal?.observation.outcome) ? terminal.observation : latest?.observation))
+    .filter(Boolean);
+}
+
 function requirementProjection(requirement, observations, run, currentResultPackage) {
   const kindMatches = observations.filter((observation) => observation.kind === requirement.kind);
   const claimMatches = requirement.claim_refs?.length
@@ -369,15 +442,15 @@ function requirementProjection(requirement, observations, run, currentResultPack
   const environmentMatches = requirement.environments?.length
     ? bound.filter((observation) => requirement.environments.includes(observation.environment))
     : bound;
-  const positive = environmentMatches.filter((observation) => requirement.outcomes.includes(observation.outcome));
-  const negative = environmentMatches.filter((observation) => outcomeNegative(observation.outcome));
+  const current = RECEIPT_OBSERVATION_KINDS.has(requirement.kind)
+    ? currentReceiptObservations(environmentMatches)
+    : environmentMatches;
+  const positive = current.filter((observation) => requirement.outcomes.includes(observation.outcome));
+  const negative = current.filter((observation) => outcomeNegative(observation.outcome));
   const stale = requirement.package_binding === "result" && currentResultPackage
     ? claimMatches.filter((observation) => observation.result_package_id !== currentResultPackage)
     : [];
-  const receiptsMayBeConfirmedAfterAnEarlierReadback = RECEIPT_OBSERVATION_KINDS.has(requirement.kind);
-  const state = receiptsMayBeConfirmedAfterAnEarlierReadback && positive.length >= requirement.min_count
-    ? "satisfied"
-    : negative.length > 0
+  const state = negative.length > 0
       ? "unsatisfied"
       : positive.length >= requirement.min_count
         ? "satisfied"
@@ -844,7 +917,7 @@ export class DeliveryStore {
       authorization: clone(input.authorization ?? { granted: false, actor: "unknown" }),
       readback,
       outcome: RECEIPT_OUTCOME[readback.status],
-      created_at: input.created_at ?? nowIso(this.now)
+      created_at: input.created_at === undefined ? nowIso(this.now) : input.created_at
     };
     validateReceipt(receipt);
     const receiptAuthorization = this.authorizeReceipt(asPublic(receipt));
@@ -1023,6 +1096,12 @@ export class DeliveryStore {
       const record = fromSqlJson(receipt.receipt_json);
       assert(record.run_id === observation.run_id && record.attempt_id === observation.attempt_id && record.result_package_id === observation.result_package_id && record.outcome === observation.outcome, `import receipt observation does not bind receipt: ${observation.observation_id}`, "EVENT_IMPORT_REF_MISSING");
       assert((record.receipt_type === "delivery" ? "delivery-receipt" : "deployment-receipt") === observation.kind, `import receipt observation kind mismatch: ${observation.observation_id}`, "EVENT_IMPORT_REF_MISSING");
+      assert(sameJson(record.target, observation.payload.target) &&
+        sameJson(record.readback, observation.payload.readback) &&
+        sameJson(record.authorization, observation.payload.authorization) &&
+        record.created_at === observation.observed_at,
+        `import receipt observation details do not match receipt: ${observation.observation_id}`,
+        "EVENT_IMPORT_RECEIPT_MISMATCH");
     }
     const existing = this.db.prepare("SELECT observation_json FROM observations WHERE observation_id = ?").get(observation.observation_id);
     if (!existing) this.db.prepare("INSERT INTO observations (observation_id, run_id, attempt_id, result_package_id, kind, environment, outcome, observation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(observation.observation_id, observation.run_id, observation.attempt_id, observation.result_package_id, observation.kind, observation.environment, observation.outcome, canonicalJson(observation));
@@ -1030,7 +1109,7 @@ export class DeliveryStore {
   }
 
   _insertImportedReceipt(receipt) {
-    validateReceipt(receipt);
+    validateReceipt(receipt, { historical: true });
     const attempt = this.getAttempt(receipt.attempt_id);
     assert(attempt && attempt.run_id === receipt.run_id && attempt.result_package_id === receipt.result_package_id, `import receipt references do not close: ${receipt.receipt_id}`, "EVENT_IMPORT_REF_MISSING");
     const existing = this.db.prepare("SELECT receipt_json FROM receipts WHERE receipt_id = ?").get(receipt.receipt_id);

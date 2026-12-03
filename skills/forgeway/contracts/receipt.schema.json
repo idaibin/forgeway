@@ -31,7 +31,9 @@
       "properties": {
         "kind": { "enum": ["git-remote", "deployment-target"] },
         "identity": { "type": "string", "minLength": 1 },
-        "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+        "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "ref": { "type": "string", "minLength": 1 },
+        "environment": { "type": "string", "minLength": 1 }
       }
     },
     "authorization": {
@@ -68,27 +70,28 @@
   "allOf": [
     {
       "if": { "properties": { "receipt_type": { "const": "delivery" } }, "required": ["receipt_type"] },
-      "then": { "properties": { "target": { "properties": { "kind": { "const": "git-remote" } }, "required": ["kind"] } } }
+      "then": { "properties": { "target": { "type": "object", "properties": { "kind": { "const": "git-remote" }, "environment": false }, "required": ["kind"] } } }
     },
     {
       "if": { "properties": { "receipt_type": { "const": "deployment" } }, "required": ["receipt_type"] },
-      "then": { "properties": { "target": { "properties": { "kind": { "const": "deployment-target" } }, "required": ["kind"] } } }
+      "then": { "properties": { "target": { "type": "object", "properties": { "kind": { "const": "deployment-target" }, "ref": false }, "required": ["kind"] } } }
     },
     {
       "if": { "properties": { "outcome": { "const": "satisfied" } }, "required": ["outcome"] },
       "then": {
         "properties": {
-          "authorization": { "properties": { "granted": { "const": true } }, "required": ["granted"] },
-          "readback": { "properties": { "status": { "const": "confirmed" } }, "required": ["status"] }
+          "authorization": { "type": "object", "properties": { "granted": { "const": true } }, "required": ["granted"] },
+          "readback": { "type": "object", "properties": { "status": { "const": "confirmed" } }, "required": ["status"] }
         }
       }
     },
     {
-      "if": { "properties": { "readback": { "properties": { "status": { "const": "confirmed" } }, "required": ["status"] } }, "required": ["readback"] },
+      "if": { "properties": { "readback": { "type": "object", "properties": { "status": { "const": "confirmed" } }, "required": ["status"] } }, "required": ["readback"] },
       "then": {
         "properties": {
-          "authorization": { "properties": { "granted": { "const": true } }, "required": ["granted"] },
+          "authorization": { "type": "object", "properties": { "granted": { "const": true } }, "required": ["granted"] },
           "readback": {
+            "type": "object",
             "required": ["identity", "result_package_id"],
             "properties": {
               "identity": { "type": "string", "minLength": 1 },
