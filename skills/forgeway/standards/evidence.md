@@ -516,6 +516,22 @@ or environment changes; independently authorized checks continue.
 
 ## Evidence volume and retention
 
+Resolve the runner's versioned receipt before accepting a result. The caller
+and runner agree on a handoff or structured command result that declares the
+result location and evidence basis. Do not infer the report filename or output
+layout. Before changing a producer, trace the normal aggregation entrypoint
+and validate its readback with the new receipt. An invalid rerun leaves the
+previous valid case and its screenshot intact. Clear unreferenced failed-write
+assets and recover interrupted writer state. Use owned, expiring scratch for
+recording and diagnostics; keep the files required to revalidate a current
+receipt readable for as long as that receipt references them. Before a
+verification or build allocates process output, set an enforced byte, entry
+and runtime budget. Stop an over-budget producer and reclaim its owned
+temporary output. Verify the current result before cleaning the previous one.
+When host supervision is available, use it for interrupted runs and verify
+that a subsequent run recovers an abandoned registered directory without
+touching a live writer or unregistered files.
+
 The project test runner owns the current result and its screenshot files.
 Browser operators return observations to the runner. Store screenshot references
 and hashes in current results, and keep raw binary data and full diagnostics out
