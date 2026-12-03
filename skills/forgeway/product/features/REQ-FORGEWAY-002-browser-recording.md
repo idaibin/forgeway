@@ -10,7 +10,7 @@
 - `validate` 检查流程，`doctor` 检查本机 Chrome、CDP 和 ffprobe，`targets` 列出本机端点的页面，`record` 执行。
 - 流程只允许声明式 `wait`、`assert`、`click`、`hover`、`move`、`scroll` 和 `pause`；禁止任意页面脚本步骤和自动探索。前置条件在录制前检查，步骤在录制中顺序执行。
 - `--launch-headless` 使用临时 Chrome profile 并在结束后清理；`--endpoint` 仅连接明确指定的本机 CDP 页面 ID，要求页面 URL 与流程完全一致，不修改已有浏览器的 viewport、设备模式或其他标签页。已有页面模式要求 Chrome 事先暴露 CDP；不替用户启动调试端口。
-- 使用 Chrome 原生 CDP screen recording 生成 MP4，再用 ffprobe 检查可播放性、帧数、实际帧率及帧间隔。输出路径必须新建；低于阈值返回 `partial`，不声称流畅。
+- 使用 Chrome 原生 CDP screen recording 生成 MP4，再用 ffprobe 检查可播放性、帧数、实际帧率及帧间隔。帧数和帧间隔只统计首个视频流，不把音频帧当作画面帧。输出路径必须新建；低于阈值返回 `partial`，不声称流畅。
 - `max_duration_ms` 限制录制开始后的动作耗时，不含前置检查和媒体处理。动作返回后（包括最后一步）发现超限时，停止录制并拒绝交付；这个限制不会强行中断正在执行的浏览器动作。媒体时长另做校验，其容差不放宽动作上限。
 - 失败时不交付半成品；成功视频不自动授权发布、上传或门禁通过。视觉和业务正确性仍按目标页面单独验收。
 

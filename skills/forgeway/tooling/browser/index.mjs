@@ -202,8 +202,8 @@ async function saveRecording(session, handle, file) {
   }
 }
 
-function inspectVideo(file) {
-  const raw = execFileSync("ffprobe", ["-v", "error", "-show_frames", "-show_entries", "format=duration,size:stream=codec_name,width,height:frame=best_effort_timestamp_time", "-of", "json", file], { encoding: "utf8", maxBuffer: 20_000_000 });
+export function inspectVideo(file, probe = execFileSync) {
+  const raw = probe("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_frames", "-show_entries", "format=duration,size:stream=codec_name,width,height:frame=best_effort_timestamp_time", "-of", "json", file], { encoding: "utf8", maxBuffer: 20_000_000 });
   const data = JSON.parse(raw);
   const video = data.streams?.find((stream) => stream.width && stream.height);
   const duration = Number(data.format?.duration);
