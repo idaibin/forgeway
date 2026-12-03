@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { createDeliveryStore, createPackageManifest } from "../../skills/forgeway/tooling/delivery/index.mjs";
 import { projectNextAction, readStageRegistry } from "../../skills/forgeway/tooling/workflow-stage.mjs";
 
@@ -94,4 +100,86 @@ try {
   }
 } finally {
   db.close();
+}
+
+
+// A stale workflow snapshot must not turn a cancelled attempt into new work after
+// reopening the persistent Delivery Graph. An active attempt remains identifiable.
+const snapshotDir = mkdtempSync(join(tmpdir(), "forgeway-dispatch-resume-"));
+try {
+  const filename = join(snapshotDir, "delivery.sqlite");
+  const workflowPath = join(snapshotDir, "workflow-state.json");
+  const stage = registry.stages[0];
+  const persistent = createDeliveryStore({ filename });
+  let fixture;
+  let attempts;
+  try {
+    const pkg = persistent.registerPackage(createPackageManifest({
+      repository_id: "fixture:dispatch-resume",
+      files: [],
+      basis: { head_sha: "a".repeat(40) }
+    }));
+    const { run_id } = persistent.createRun({
+      capability_id: "fixture",
+      input_basis_package_id: pkg.package_id,
+      policy: {
+        policy_id: "fixture", version: 1,
+        failure_behavior: { missing: "not-verified", negative: "unsatisfied", stale: "stale" },
+        predicates: {}
+      }
+    });
+    fixture = { ...state, run_id, run_input_package_id: pkg.package_id };
+    attempts = Object.fromEntries(["started", "cancelled"].map((status) => [
+      status,
+      persistent.createAttempt({
+        run_id, status,
+        action: {
+          stage_id: stage.id,
+          stage_execution_id: `fixture:dispatch:${status}`,
+          stage_input_package_id: pkg.package_id
+        }
+      })
+    ]));
+  } finally {
+    persistent.close();
+  }
+  const journalSetup = new DatabaseSync(filename);
+  try {
+    assert.equal(journalSetup.prepare("PRAGMA journal_mode = DELETE").get().journal_mode, "delete");
+  } finally {
+    journalSetup.close();
+  }
+  const cli = fileURLToPath(new URL("../../skills/forgeway/tooling/workflow-stage.mjs", import.meta.url));
+  const originalDb = readFileSync(filename);
+  for (const [status, outcome, dispatch] of [
+    ["started", "resume-running-stage", "resume-existing-attempt"],
+    ["cancelled", "state-invalid", "not-dispatched"]
+  ]) {
+    const input = JSON.stringify({ ...fixture, stage_states: [{
+      stage_id: stage.id, applicability: "applicable", status: "running",
+      attempt_ref: attempts[status].attempt_id
+    }] });
+    writeFileSync(workflowPath, input);
+    const beforeFiles = readdirSync(snapshotDir).sort();
+    for (let run = 0; run < 2; run += 1) {
+      const output = spawnSync(process.execPath, [
+        cli, "next", "--view", "dispatch", "--copy-snapshot",
+        "--state", workflowPath, "--delivery-db", filename, "--compact"
+      ], { encoding: "utf8", timeout: 10000 });
+      assert.ifError(output.error);
+      assert.equal(output.status, 3, output.stderr);
+      const result = JSON.parse(output.stdout);
+      assert.equal(result.status, outcome);
+      assert.equal(result.dispatch.status, dispatch);
+      assert.equal(result.authorizes_execution, false);
+      assert.equal(result.dispatch.authorizes_execution, false);
+      if (status === "started") assert.equal(result.dispatch.attempt_ref, attempts.started.attempt_id);
+      else assert.match(result.findings.join("\n"), /running attempt is terminal/);
+      assert.deepEqual(readFileSync(filename), originalDb);
+      assert.equal(readFileSync(workflowPath, "utf8"), input);
+      assert.deepEqual(readdirSync(snapshotDir).sort(), beforeFiles);
+    }
+  }
+} finally {
+  rmSync(snapshotDir, { recursive: true, force: true });
 }
