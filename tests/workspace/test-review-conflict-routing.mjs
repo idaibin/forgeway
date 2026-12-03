@@ -10,17 +10,20 @@ const dir = mkdtempSync(join(tmpdir(),"forgeway-review-projection-"));
 const registry = readStageRegistry();
 const basis = "sha256:"+"1".repeat(64);
 const stageClaim = "stage:review:exit:independent-review-result-recorded";
-function run(label, goal = "deliver") {
-  const db = createDeliveryStore({filename:join(dir,label+".sqlite"),authorizeObservation:()=>({granted:true,receipt:"fixture:local"})});
+function run(label, goal = "deliver", deliveryCase = null) {
+  const db = createDeliveryStore({filename:join(dir,label+".sqlite"),authorizeObservation:()=>({granted:true,receipt:"fixture:local"}),authorizeReceipt:()=>({granted:true,receipt:"fixture:receipt-authority"})});
   try {
     const p = db.registerPackage(createPackageManifest({repository_id:"fixture:local",files:[],basis:{head_sha:"1".repeat(40)}}));
     const {run_id}=db.createRun({capability_id:"fixture",input_basis_package_id:p.package_id,
       policy:{policy_id:"fixture",version:1,failure_behavior:{missing:"not-verified",negative:"unsatisfied",stale:"stale"},predicates:{review:{applicable:true,mode:"all",missing_state:"not-verified",negative_state:"unsatisfied",stale_state:"stale",requirements:[{id:"review",kind:"review-finding",min_count:1,outcomes:["satisfied"],package_binding:"result",claim_refs:[stageClaim]}]}}}});
     const stage_states = [];
     for(const s of registry.stages){
-      if(s.id==="delivery")break;
+      if (s.id === "close" || (s.id === "delivery" && !deliveryCase)) break;
+      const authorizedTarget = {
+        kind: "git-remote", identity: "fixture:origin", ref: "refs/heads/main", commit_sha: "1".repeat(40)
+      };
       const stage_execution_id="stage-execution:"+s.id;
-      const a=db.createAttempt({run_id,status:"succeeded",result_package_id:p.package_id,action:{stage_id:s.id,stage_execution_id,stage_input_package_id:p.package_id}});
+      const a=db.createAttempt({run_id,status:"succeeded",result_package_id:p.package_id,action:{stage_id:s.id,stage_execution_id,stage_input_package_id:p.package_id,...(s.id === "delivery" ? {authorized_targets:[authorizedTarget]} : {})}});
       const evidence_refs=[];
       for(const c of s.exit_conditions){
         const claim="stage:"+s.id+":exit:"+c;
@@ -61,7 +64,22 @@ function run(label, goal = "deliver") {
         });
         assert.equal(observation.validation.eligible, true);
       }
-      stage_states.push({stage_id:s.id,status:"completed",contract_version:s.contract_version,basis_fingerprint:basis,attempt_ref:a.attempt_id,stage_execution_id,run_input_package_id:p.package_id,stage_input_package_id:p.package_id,stage_result_package_id:p.package_id,result_fingerprint:"sha256:"+p.aggregate_sha256,evidence_refs});
+      let deliveryState = {};
+      if (s.id === "delivery") {
+        // The producer validates a real, independently authorized receipt. It
+        // has no declared SHA; only the workflow attempt knows the expected SHA.
+        const {commit_sha, ...receiptTarget} = authorizedTarget;
+        const readbackSha = deliveryCase === "wrong-sha" ? "2".repeat(40) : commit_sha;
+        const receipt = db.createDeliveryReceipt({
+          run_id, attempt_id:a.attempt_id, result_package_id:p.package_id, target:receiptTarget,
+          authorization:{granted:true,actor:"fixture:delivery"},
+          readback:{status:"confirmed",identity:receiptTarget.identity,ref:receiptTarget.ref,commit_sha:readbackSha}
+        });
+        assert.equal(receipt.outcome, "satisfied");
+        assert.deepEqual(db.listReceipts(run_id), [receipt]);
+        deliveryState = {receipt_refs:[receipt.receipt_id],delivery_outcome:"succeeded"};
+      }
+      stage_states.push({stage_id:s.id,status:"completed",contract_version:s.contract_version,basis_fingerprint:basis,attempt_ref:a.attempt_id,stage_execution_id,run_input_package_id:p.package_id,stage_input_package_id:p.package_id,stage_result_package_id:p.package_id,result_fingerprint:"sha256:"+p.aggregate_sha256,evidence_refs,...deliveryState});
     }
     const state = { schema_version: "forgeway-workflow-state/1", run_id, run_input_package_id: p.package_id, goal, basis: { fingerprint: basis }, stage_states };
     const view = projectNextAction(registry, state, { deliveryStore: db });
@@ -70,6 +88,14 @@ function run(label, goal = "deliver") {
       assert.ok(view.selected_stage.stop_states.includes(view.selected_stage.stop_state));
       const projected = projectDispatch(view, registry, state, db);
       assert.equal(projected.dispatch.status, "not-dispatched");
+      assert.equal(projected.authorizes_execution, false);
+    }
+    if (deliveryCase === "wrong-sha") {
+      assert.equal(view.status, "state-invalid");
+      assert.match(view.findings.join("\n"), /receipt target was not authorized by the Stage attempt/);
+      const projected = projectDispatch(view, registry, state, db);
+      assert.equal(projected.dispatch.status, "not-dispatched");
+      assert.equal(projected.dispatch.input, null);
       assert.equal(projected.authorizes_execution, false);
     }
     return {label,predicate:db.projectPredicates({run_id}).predicates.review.state,stageView:view.status,stage:view.selected_stage?.stage_id,findings:view.findings,execution:view.authorizes_execution};
@@ -113,7 +139,12 @@ try {
     assert.equal(unrelated.stageView, "next-stage", label);
     assert.equal(unrelated.execution, false);
   }
-  console.log("Review result and Delivery entry remain separate");
+  const correctReceipt = run("matching-delivery-sha", "deliver", "matching-sha");
+  assert.equal(correctReceipt.stageView, "next-stage");
+  assert.equal(correctReceipt.stage, "close");
+  assert.equal(correctReceipt.execution, false);
+  run("wrong-delivery-sha", "deliver", "wrong-sha");
+  console.log("Review result, Delivery entry and Delivery receipt binding verified");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
