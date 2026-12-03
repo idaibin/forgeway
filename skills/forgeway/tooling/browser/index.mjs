@@ -214,6 +214,20 @@ function inspectVideo(file) {
   return { duration_seconds: duration, frames, measured_fps: Number((frames / duration).toFixed(2)), p95_frame_gap_ms: Number(gaps[Math.ceil(gaps.length * 0.95) - 1].toFixed(1)), max_frame_gap_ms: Number(gaps.at(-1).toFixed(1)), width: video.width, height: video.height, codec: video.codec_name, bytes: Number(data.format.size) };
 }
 
+export async function runRecordingActions(steps, maxDurationMs, execute, now = () => performance.now()) {
+  const startedAt = now();
+  const actions = [];
+  for (const [index, step] of steps.entries()) {
+    const actionStarted = now();
+    if (actionStarted - startedAt > maxDurationMs) fail("flow exceeded max_duration_ms", "BROWSER_FLOW_TIMEOUT", 3);
+    await execute(step);
+    const actionFinished = now();
+    if (actionFinished - startedAt > maxDurationMs) fail("flow exceeded max_duration_ms", "BROWSER_FLOW_TIMEOUT", 3);
+    actions.push({ index, action: step.action, elapsed_ms: Math.round(actionFinished - actionStarted) });
+  }
+  return actions;
+}
+
 async function record(flags) {
   allow(flags, ["flow", "out", "endpoint", "target-id", "launch-headless", "chrome", "compact", "json"]);
   const { flow, sha256 } = readFlow(one(flags, "flow"));
@@ -264,16 +278,10 @@ async function record(flags) {
     for (const step of flow.preflight ?? []) await executeStep(session, step, cursor);
     const start = await session.send("Page.startScreenRecording", { audio: flow.capture.audio, maxWidth: flow.capture.max_width, maxHeight: flow.capture.max_height, frameRate: flow.capture.frame_rate });
     started = true;
-    const startedAt = Date.now();
-    const actions = [];
+    let actions;
     let actionError;
     try {
-      for (const [index, step] of flow.steps.entries()) {
-        if (Date.now() - startedAt > flow.max_duration_ms) fail("flow exceeded max_duration_ms", "BROWSER_FLOW_TIMEOUT", 3);
-        const actionStarted = Date.now();
-        await executeStep(session, step, cursor);
-        actions.push({ index, action: step.action, elapsed_ms: Date.now() - actionStarted });
-      }
+      actions = await runRecordingActions(flow.steps, flow.max_duration_ms, (step) => executeStep(session, step, cursor));
     } catch (error) { actionError = error; }
     const stop = await session.send("Page.stopScreenRecording");
     started = false;
