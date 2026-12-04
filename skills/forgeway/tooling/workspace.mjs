@@ -15,7 +15,8 @@ const SOURCE_PACKAGE = ".forgeway/source-package.json";
 const OVERRIDES = ".forgeway/http-api-overrides.json";
 const SLOT = /^[a-z][a-z0-9-]{0,39}$/;
 const RESERVED_SLOT = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-const AUTHORITY_REFS = ["standards/project-capabilities.md", "standards/interfaces-and-data.md", "standards/business-scenarios.md", "standards/security-and-privacy.md", "standards/code-design.md", "handbook/authority-model.md", "templates/project-capabilities.md", "templates/http-api-adoption.md"];
+const AGENTS_RULES = "templates/project-agents-rules.md";
+const AUTHORITY_REFS = [AGENTS_RULES, "standards/project-capabilities.md", "standards/interfaces-and-data.md", "standards/business-scenarios.md", "standards/security-and-privacy.md", "standards/code-design.md", "handbook/authority-model.md", "templates/project-capabilities.md", "templates/http-api-adoption.md"];
 // Single mapping owner for profile composition and project-type compatibility.
 const STACKS = {
   undecided: { refs: [], types: ["undecided"] },
@@ -124,6 +125,7 @@ export function initializeWorkspace({ target, name, applications, starter, proje
   // Preflight Git without reading or mutating the target parent repository.
   git(path.dirname(root), ["--version"]);
   const source = currentSource();
+  const rules = readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8");
   const record = { schema_version: "forgeway-workspace/1", workspace_id: `workspace:${randomUUID()}`, name: name.trim(), source_package_id: source.package_id, project_type, applications: applications.map((id) => ({ id, path: `apps/${id}`, stack: selected.get(id) ?? (starter === "http-demo" ? (id === "frontend" ? "vanilla" : "node") : "undecided") })) };
   if (starter) record.starter = starter;
   checkRecord(record);
@@ -134,10 +136,10 @@ export function initializeWorkspace({ target, name, applications, starter, proje
     writeNew(root, ".gitignore", "/apps/\n/.codex/\n");
     writeNew(root, RECORD, `${JSON.stringify(record, null, 2)}\n`);
     writeNew(root, SOURCE_PACKAGE, `${JSON.stringify(source, null, 2)}\n`);
-    writeNew(root, "AGENTS.md", `# Project governance\n\nWorkspace identity: ${record.workspace_id}.\n\nRead .forgeway/workspace.json and validate this workspace using the matching Forgeway checkout:\n\n\`forgeway workspace check <workspace-root>\`\n\nResolve each application with \`forgeway workspace resolve <workspace-root> --app <id>\`. Read project_type and application.stack from that result, not a copied selection. Consume its shared_authority_refs: common business-scenarios/security/code-design plus only that application's selected profile. Record applicable rules and exceptions at the project's existing native authority. The source package binds shared standards without copying their bodies. Missing or drifted authority blocks adoption. External Skills require host discovery; this file does not activate them.\n\nUndecided means selection is still required, not a detected stack. Explicit selections describe planned standards, not installed frameworks. Actual scaffolding requires the user's scope and an available native capability. Existing applications retain their layout, toolchain and native rules; bootstrap never authorizes migration.\n\nNative Product, UI, API, database and source owners retain authority. No PRD, Task, Project delivery manifest, application commit or acceptance is generated or approved by bootstrap.\n`);
+    writeNew(root, "AGENTS.md", `# Project governance\n\nWorkspace identity: ${record.workspace_id}.\n\nRun \`forgeway workspace check <workspace-root>\`; use \`forgeway workspace resolve <workspace-root> --app <id>\` for the selected stack and applicable authority references. A planned stack is not runtime evidence. Keep native project rules; bootstrap neither migrates apps nor grants execution or approves PRD, Task or acceptance.\n\n${rules}`);
     for (const app of record.applications) {
       mkdirSync(path.join(root, app.path));
-      writeNew(root, `${app.path}/AGENTS.md`, `# Application guidance\n\nApplication ID: ${app.id}. Governance workspace: ${record.workspace_id}.\n\nUse the matching Forgeway CLI: \`forgeway workspace resolve <workspace-root> --app ${app.id}\`. Read project_type and application.stack from that result. Read the returned shared_authority_refs before authorized implementation: common business-scenarios/security/code-design and only this application's profile. Record applicable rules and exceptions at the project's existing native authority. Bind the explicit host-local workspace root to that identity; do not assume instructions outside this application's Git root load automatically.\n\nShared standards remain external. Undecided requires user selection before framework scaffolding; a selected stack is planned, not runtime evidence. Existing source, manifests and native rules remain authoritative; do not rebuild or migrate automatically. Project Product/UI/role decisions live with their owners; source, API, migrations and native verification commands belong to this application. Do not infer execution permission or completed requirements from bootstrap.\n`);
+      writeNew(root, `${app.path}/AGENTS.md`, `# Application guidance\n\nApplication ID: ${app.id}. Governance workspace: ${record.workspace_id}.\n\nUse \`forgeway workspace resolve <workspace-root> --app ${app.id}\` for the selected stack and applicable authority references. Use the explicitly bound workspace root; outer instructions may not load in a separate Git root. Project PRD, API, UI, migrations and native commands stay authoritative. Apply only the relevant rules; a missing authority is not approval to invent one or scaffold.\n\n${rules}`);
     }
     if (starter === "http-demo") {
       const demoFiles = ["README.md", "backend/server.mjs", "backend/001-initial.sql", "frontend/server.mjs", "frontend/index.html", "frontend/client.js"];

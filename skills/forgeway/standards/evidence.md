@@ -383,11 +383,10 @@ Browser tests, screenshots, recordings and page inspection MUST run in the backg
 Playwright automation MUST default to `headless: true` in a task-owned browser/context.
 A headed demonstration or debugging session requires an explicit user request with a
 bounded target and duration; a headless failure MUST NOT trigger a headed fallback.
-For a built-in browser or a task-owned Playwright context, the verifier SHOULD
-choose and set the applicable viewport without asking the user to choose dimensions:
-use the accepted project matrix or effective host default, otherwise one minimal
-representative viewport. Read back the effective state. This does not authorize
-shared-state changes beyond the host's policy and the user's task authority.
+Apply the [short browser rules](../templates/project-agents-rules.md) for browser
+selection and tab reuse. Use the built-in browser's effective default viewport unless
+acceptance specifies dimensions; for an isolated Playwright context use the accepted
+matrix or one representative viewport. Read back the effective state.
 For an existing local user browser, use its current viewport without resizing or
 blocking ordinary inspection on a size mismatch. Only an explicit responsive or
 exact-viewport acceptance requirement makes another size necessary; use an

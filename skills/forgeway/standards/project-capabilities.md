@@ -23,6 +23,10 @@ MUST identify the affected rule, scope, rationale, accepting owner and revalidat
 condition. A local exception MUST NOT waive MUST requirements, safety, authorization
 or evidence boundaries.
 
+## Project AGENTS.md
+
+Workspace initialization emits the [short project rules](../templates/project-agents-rules.md) in its root and standalone app guidance. For existing projects, when asked to adopt or supplement the rules, merge only the applicable missing or conflicting lines into the effective `AGENTS.md`; retain local choices and other instructions. Do not re-initialize, replace the file, or copy entire standards or the Skill catalog. If the effective scope or authority is unclear, resolve it before editing.
+
 ## Rule applicability and verification
 
 Shared standards MUST distinguish applicability from the method used to verify a

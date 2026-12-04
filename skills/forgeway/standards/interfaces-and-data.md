@@ -72,11 +72,11 @@ Authorization: Bearer <accessToken>
 
 ## OpenAPI Wire Contract
 
-- OpenAPI 只描述线上接口：服务地址、method/path、参数位置、请求字段、响应字段、认证和已确认的 HTTP/业务错误。页面状态、请求封装、提示方式、重试 UI、部署结论和 `Not verified` 记录属于各自 owner，不得塞入 OpenAPI。
+- 每条接口按[项目研发规则](../templates/project-agents-rules.md)只记实际请求方法和地址、入参与响应；认证是请求约束，错误码与状态码是响应事实。共享异常定义复用，不逐接口定义独立处理。业务规则仅写在 PRD，页面反馈、请求封装、重试 UI、部署结论和验证结果不写入 OpenAPI。
 - OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 扩展 MAY 补充部署或权限细节，但 MUST NOT 替代通用文档、SDK、验证和测试消费者所需的标准安全语义。
 - 每个有输入的 operation MUST 明确参数位于 path、query、header、cookie 或 JSON/multipart body；不得因为使用 POST 就推断为 `requestBody`。请求体和其中字段的必填性 MUST 分开表达。
 - 每个非空成功响应 MUST 定义实际 wire schema。只有后端明确返回空 body 时，成功响应才 MAY 只保留状态说明。上传等前序接口返回且被后续接口消费的值 MUST 明确建模。
-- 字段 MUST 按真实 wire 语义描述 object、array、required、nullable、enum、默认值、ID、日期时间、分页和约束，并为不明显的业务含义提供项目语言描述。条件必填、至少一项、互斥字段和 discriminator 分支 MUST 由可支持的 schema 组合或简洁描述加可执行合同测试表达，不得只留在实现注释中。`format` 只表达跨消费者有意义的 wire 格式，不为某个 Java 类型机械添加；`additionalProperties: false` 只在服务端确实拒绝未知字段时使用。
+- 字段 MUST 按真实 wire 语义描述 object、array、required、nullable、enum、默认值、ID、日期时间、分页和约束，并为不明显的业务含义提供简短字段语义，不重复 PRD。条件必填、至少一项、互斥字段和 discriminator 分支 MUST 由可支持的 schema 组合或简洁描述加可执行合同测试表达，不得只留在实现注释中。`format` 只表达跨消费者有意义的 wire 格式，不为某个 Java 类型机械添加；`additionalProperties: false` 只在服务端确实拒绝未知字段时使用。
 - 响应对象 MUST 标明消费者可以稳定依赖的 required 字段。示例在能改善评审、文档、fixture、SDK 或联调测试时 SHOULD 提供；空 schema、无语义字段和机械复制的错误响应集合 MUST 在晋升前解决。
 - 单个 operation 独有且以人工审阅为主的 schema SHOULD 就地展开。只有多个 operation 共享同一稳定 wire 类型，或真实生成器/消费者需要统一 owner 时，才 SHOULD 提取到 `components/schemas`；不得仅为减少行数制造 `$ref` 跳转。
 - `operationId`、`tags`、公共响应和其他生成元数据只在命名生成器、文档查看器或自动化消费者实际使用时要求。`info` 只保存文档元数据，服务前缀属于 `servers`。

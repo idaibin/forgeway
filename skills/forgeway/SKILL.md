@@ -42,6 +42,8 @@ Apply [project test asset ownership](standards/evidence.md#project-test-asset-ow
 
 ## Contract
 
+For project initialization or a requested `AGENTS.md` update, apply only the [short project rules](standards/project-capabilities.md#project-agentsmd); preserve existing project guidance.
+
 Every run must have a fixed target, a basis (commit/worktree or a bounded non-Git file inventory), a goal/intent, and an explicit mutation boundary. Read the target's effective `AGENTS.md` guidance before routing. Treat target Product/Domain/source/API/data/UI owners as authoritative for their meanings; Forgeway owns only workflow, delivery metadata, handoff, Gate, and Evidence contracts. Preserve conflicts and stop for an explicit owner decision instead of inventing precedence.
 
 The coordinator returns one documented terminal or stop state with: fixed basis and worktree status; selected earliest Stage and nearest semantic capability; current scope, inputs, outputs, decisions, and limitations; changed paths and commands actually run; evidence classified at the exact level achieved; and downstream invalidation and resume information when applicable. Do not infer completion from a missing record, reviewer agreement, a clean worktree, a build, or a test count alone.
