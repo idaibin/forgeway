@@ -14,8 +14,8 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "24.22.1",
-      "onFail": "download"
+      "version": "24.22.3",
+      "onFail": "error"
     }
   },
   "bin": {
