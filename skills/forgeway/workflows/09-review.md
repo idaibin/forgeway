@@ -38,6 +38,10 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 4. Review correctness, security, performance, maintainability, compatibility, migration, generation drift, tests, and evidence sufficiency within the selected scope.
 5. Attribute each finding to a reachable path/behavior, fixed basis, severity, semantic owner, falsifiable condition, and required verification. Deduplicate overlapping specialist or external findings.
 6. Distinguish introduced/regressed issues from pre-existing observations and out-of-scope risks. Do not inflate uncertain or unverified concerns into deterministic failures.
+   When concluding that no change is needed, cite the effective implementation file
+   and symbol, its reachable caller and the matching accepted contract. Reuse relevant
+   current-basis focused evidence, or check the affected behavior if it is missing.
+   A similarly named file or export alone is not proof.
 7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements.
 8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
 

@@ -42,7 +42,7 @@
 
 采用时先读[规则适用性与验证分层](project-capabilities.md#rule-applicability-and-verification)：
 基础原则适用于所有项目，领域规则按当前切片启用；确定性检查与人工/AI 验收分别提供
-各自能证明的证据。Handbook 解释、Skills 执行、CLI 检查、Forgeway 协调，均引用原 owner。
+各自能证明的证据。Handbook 解释、项目原生工具执行、CLI 按需检查，均引用原 owner。
 
 Workspace 按显式 project type/per-app stack 消费共用业务场景/安全/代码设计与对应 profile；
 映射由 `tooling/workspace.mjs` 唯一维护，CLI 合同见 Workspace Bootstrap。

@@ -19,7 +19,7 @@ node "$PWD/.agents/skills/forgeway/tooling/forgeway.mjs" version
 
 ## 更新项目规范
 
-新项目初始化会写入规则段。既有项目先用 `forgeway workspace guidance <项目根>` 预览，与项目原规则有冲突先确认；再用 `--apply --expect <current_sha256>` 更新。只改指定项目 `AGENTS.md` 中的一段，保留项目自己的文字；不会改其他仓库或安装。
+新项目初始化会写入规则段。既有项目先用 `forgeway workspace guidance <项目根>` 预览，核对目标、规则版本和同目录 override，项目规则有冲突先确认，再用同一目标、`--apply --expect <current_sha256>` 更新。只改指定目录 `AGENTS.md` 中的一段；有 `AGENTS.override.md` 时停止写入。子项目有独立规则，就点名子项目目录单独检查，不递归更新。更新后重新预览，并从实际开发目录核实宿主加载；`workspace check` 不能代替。
 
 ## 维护与回归
 

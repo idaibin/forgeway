@@ -6,13 +6,12 @@
 维护的页面结构、CSS/Sass/Less、布局 owner、wrapper 和按需视觉纠偏 MUST 同时遵守
 [`frontend-css.md`](./frontend-css.md)。
 
-- 每个有 UI 影响的 Requirement MUST 引用项目已接受的视觉源或 `DESIGN.md`，以及 feature UI spec。
-- 每个 Requirement MUST 显式记录 UI `applicable` 或 `not-applicable`；后者 MUST
-  有 owner/decision reference 与理由。
-- 对 UI-applicable Requirement，UI readiness 只判断选定视觉源或 `DESIGN.md`
+- 有 UI 影响时使用项目已接受的视觉源、现有页面或生效的 UI 合同。普通小改动在当前任务保留依据及验收，不强制新建 Feature UI Spec。
+- 仅在项目已采用正式 Requirement/UI 门禁时，记录适用性和对应凭据；不适用时记录 owner/decision reference 与理由。
+- 对采用正式门禁且 UI-applicable 的 Requirement，UI readiness 只判断选定视觉源或 `DESIGN.md`
   边界、feature UI spec、适用状态、responsive、accessibility 与未决 UI 决策。
   Product readiness 不得替代或提升 UI readiness。
-- UI spec MUST 描述入口、布局结构、组件、交互、加载、空、成功、失败、重试、无权限、不可用和提交中状态。
+- 核对本次受影响的入口、布局、组件、交互及适用状态；不得为了填全状态而新增产品行为。
 - MUST 记录 responsive、键盘、焦点、语义标签、对比度和错误恢复验收。
 - 页面隐藏操作不能证明后端授权；权限必须同时由服务端强制。
 - 生成截图、DOM 断言、console/network 记录或桌面窗口证据时，MUST 绑定固定 basis、viewport/运行环境和身份类别。
@@ -24,9 +23,7 @@
 - 新项目从设计源提取共享视觉语义时 MUST 使用候选 Google `DESIGN.md`，并经过 official
   lint、completeness 与绑定精确 hash 的非实现者人工确认。页面布局和交互仍属于 feature
   UI spec；不得把整张设计图或页面像素复制为 shared token authority。
-- 尚未选定视觉方向的新页面 MUST 先形成 ignored candidate UI spec 和完整预览生成提示，
-  再交给可用 Product Design/image capability。生成结果只有在用户确认其 output/spec/prompt
-  identity 后才能晋级为 selected source。
+- 新视觉方向未选定时，保持候选，未确认不可当实现或验收依据。仅在任务要求生成预览时，用获准的工具生成；不强制外部能力或固定文档格式。
 - 用户提供并确认设计稿时，逐个必验页面、视口和状态对照原始批准清单：每个目标至少 90%，关键项全部通过，不用全局平均抵消失败。清单、权重及排除项须在实现前确认；复验以原始批准版本为准，不能用最终报告或其附件替换。没有实际浏览器证据不判通过。
 - UI preview image 和 browser screenshot 是 Product UI 证据，不是 Createway 内容生产；
   图片/视频/音频/海报等独立内容产出仍属于 Createway。

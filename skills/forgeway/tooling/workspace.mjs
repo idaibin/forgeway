@@ -124,6 +124,9 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
   const root = safePath(target);
   if (!inspect(root)?.isDirectory()) fail("workspace root must exist", "WORKSPACE_ROOT_MISSING");
   const filename = safePath(path.join(root, "AGENTS.md"));
+  const override = path.join(root, "AGENTS.override.md");
+  const overridePresent = inspect(override) !== null;
+  if (apply && overridePresent) fail("AGENTS.override.md exists in the target; resolve effective guidance before updating AGENTS.md", "WORKSPACE_GUIDANCE_OVERRIDE_PRESENT");
   const entry = inspect(filename);
   if (entry && (!entry.isFile() || entry.size > 256 * 1024 || entry.nlink > 1)) fail("AGENTS.md must be an unlinked regular file of at most 256 KiB", "WORKSPACE_GUIDANCE_UNSAFE");
   const currentBytes = entry ? readFileSync(filename) : Buffer.alloc(0);
@@ -135,6 +138,8 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
   if (current.includes("\0")) fail("AGENTS.md contains a NUL byte", "WORKSPACE_GUIDANCE_UNSAFE");
   const eol = /\r?\n/.exec(current)?.[0] ?? "\n";
   const block = projectRulesBlock(eol);
+  const desiredRulesSha = /^<!-- forgeway:rules sha256=([0-9a-f]{64}) -->/.exec(block)[1];
+  let currentRulesSha = null;
   const count = current.split(RULES_MARK).length - 1;
   let updated;
   const legacyCount = current.split(LEGACY_RULES_START).length - 1;
@@ -146,6 +151,7 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
       fail("unmarked legacy rules were edited or duplicated; resolve manually before syncing", "WORKSPACE_GUIDANCE_CONFLICT");
     }
     operation = "migrate-legacy";
+    currentRulesSha = LEGACY_RULES_SHA256;
     updated = current.slice(0, legacy.index) + (legacy[1] ? block : block.slice(0, -eol.length)) + current.slice(legacy.index + legacy[0].length);
   } else if (count === 0) {
     operation = entry ? "append" : "create";
@@ -158,13 +164,17 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
       fail("managed rules are malformed, duplicated or locally edited; resolve manually before syncing", "WORKSPACE_GUIDANCE_CONFLICT");
     }
     operation = "replace";
+    currentRulesSha = match[1];
     // Keep surrounding content and preserve an existing end-of-file without a newline.
     updated = current.slice(0, match.index) + (match[3] ? block : block.slice(0, -eol.length)) + current.slice(match.index + match[0].length);
   }
   const changed = updated !== current;
   if (Buffer.byteLength(updated) > 256 * 1024) fail("updated AGENTS.md would exceed 256 KiB", "WORKSPACE_GUIDANCE_UNSAFE");
   if (apply && changed) {
-    if (!entry) writeNew(root, "AGENTS.md", updated);
+    if (!entry) {
+      if (inspect(override)) fail("AGENTS.override.md appeared during the update; preview again", "WORKSPACE_GUIDANCE_OVERRIDE_PRESENT");
+      writeNew(root, "AGENTS.md", updated);
+    }
     else {
       const temporary = path.join(root, `.forgeway-guidance-${randomUUID()}`);
       const fd = openSync(temporary, "wx", 0o600);
@@ -177,13 +187,21 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
         if (!latest?.isFile() || latest.nlink !== 1 || latest.ino !== entry.ino || latest.dev !== entry.dev || latest.mode !== entry.mode || sha256(readFileSync(filename)) !== basis) {
           fail("AGENTS.md changed during update; preview again", "WORKSPACE_GUIDANCE_BASIS_CHANGED");
         }
+        if (inspect(override)) fail("AGENTS.override.md appeared during the update; preview again", "WORKSPACE_GUIDANCE_OVERRIDE_PRESENT");
         renameSync(temporary, filename);
       } finally {
         rmSync(temporary, { force: true });
       }
     }
   }
-  return { path: "AGENTS.md", current_sha256: basis, operation: changed ? operation : "none", changed, applied: apply && changed, managed_rules: block, authorizes_execution: false };
+  return {
+    path: "AGENTS.md", target_root: root, current_sha256: basis,
+    current_rules_sha256: currentRulesSha, desired_rules_sha256: desiredRulesSha,
+    rules_status: currentRulesSha === null ? "missing" : currentRulesSha === desiredRulesSha ? "current" : "outdated",
+    override_present: overridePresent,
+    operation: changed ? operation : "none", changed, applied: apply && changed,
+    managed_rules: block, authorizes_execution: false,
+  };
 }
 
 export function initializeWorkspace({ target, name, applications, starter, project_type, stacks = [] }) {

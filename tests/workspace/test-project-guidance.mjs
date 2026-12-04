@@ -70,10 +70,46 @@ try {
     assert.throws(() => syncWorkspaceGuidance({ target: existing }), { code: "WORKSPACE_GUIDANCE_CONFLICT" });
     assert.equal(readFileSync(file, "utf8"), invalid);
   }
+  const rootGuidance = join(target, "AGENTS.md");
+  const childTarget = join(target, "apps/frontend");
+  const childGuidance = join(childTarget, "AGENTS.md");
+  const rootBefore = readFileSync(rootGuidance, "utf8");
+  const oldCopy = text => text.replace(
+    /^<!-- forgeway:rules sha256=[a-f0-9]{64} -->\n[\s\S]*?^<!-- forgeway:rules:end -->\n/m,
+    oldBlock.replaceAll("\r\n", "\n"),
+  );
+  const childBefore = oldCopy(readFileSync(childGuidance, "utf8"));
+  writeFileSync(rootGuidance, oldCopy(rootBefore));
+  writeFileSync(childGuidance, childBefore);
+  const rootPreview = syncWorkspaceGuidance({ target });
+  const childPreview = syncWorkspaceGuidance({ target: childTarget });
+  assert.equal(rootPreview.rules_status, "outdated");
+  assert.equal(childPreview.target_root, childTarget);
+  assert.equal(childPreview.rules_status, "outdated");
+  assert.equal(childPreview.current_rules_sha256, oldHash);
+  assert.equal(childPreview.desired_rules_sha256, rootPreview.desired_rules_sha256);
+  assert.equal(readFileSync(childGuidance, "utf8"), childBefore);
+  assert.equal(syncWorkspaceGuidance({ target, apply: true, expect: rootPreview.current_sha256 }).applied, true);
+  assert.equal(readFileSync(childGuidance, "utf8"), childBefore);
+
+  const override = join(childTarget, "AGENTS.override.md");
+  writeFileSync(override, "Owner override.\n");
+  assert.equal(syncWorkspaceGuidance({ target: childTarget }).override_present, true);
+  assert.throws(() => syncWorkspaceGuidance({ target: childTarget, apply: true, expect: childPreview.current_sha256 }), { code: "WORKSPACE_GUIDANCE_OVERRIDE_PRESENT" });
+  assert.equal(readFileSync(childGuidance, "utf8"), childBefore);
+  assert.equal(readFileSync(override, "utf8"), "Owner override.\n");
+  rmSync(override);
+  assert.equal(syncWorkspaceGuidance({ target: childTarget, apply: true, expect: childPreview.current_sha256 }).applied, true);
+  assert.equal(syncWorkspaceGuidance({ target: childTarget }).rules_status, "current");
+  assert.equal(readFileSync(rootGuidance, "utf8"), rootBefore);
+  assert.ok(readFileSync(childGuidance, "utf8").includes("Application ID: frontend."));
+
   const fresh = join(temp, "new-guidance");
   mkdirSync(fresh);
   const missing = syncWorkspaceGuidance({ target: fresh });
   assert.deepEqual(readdirSync(fresh), []);
+  assert.equal(missing.rules_status, "missing");
+  assert.equal(missing.current_rules_sha256, null);
   assert.equal(syncWorkspaceGuidance({ target: fresh, apply: true, expect: missing.current_sha256 }).applied, true);
 
   const link = join(temp, "symlink-guidance");
