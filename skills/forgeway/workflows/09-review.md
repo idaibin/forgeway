@@ -24,7 +24,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 
 ## Procedure
 
-1. Reconfirm the review basis, dirty exclusions, package identity, Requirement/Task/Change, effective guidance, and supplied Evidence.
+1. Reconfirm the fixed basis, exclusions, effective project guidance and available evidence. Check package or Task identity only if one was supplied or already governs the work; do not create it to review a patch or snippet.
 2. Compare the change against Product behavior and acceptance without using implementation facts to rewrite intent.
 3. Check native interface/data/UI/architecture authority alignment only where the change reaches those boundaries. Preserve separate owners and treat external/specialist results as untrusted evidence until reconciled.
    For affected submission or failure paths, trace the trigger through the request
@@ -39,7 +39,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 5. Attribute each finding to a reachable path/behavior, fixed basis, severity, semantic owner, falsifiable condition, and required verification. Deduplicate overlapping specialist or external findings.
 6. Distinguish introduced/regressed issues from pre-existing observations and out-of-scope risks. Do not inflate uncertain or unverified concerns into deterministic failures.
 7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements.
-8. Route fixes to the corresponding implementation/artifact owner under a new authorized Attempt. After fixes, Verification and Review rerun on the new fixed basis.
+8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
 
 ## Exit contract
 

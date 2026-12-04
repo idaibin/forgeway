@@ -44,7 +44,7 @@ format or add bootstrap-only fields to Project v1.0/v1.1.
 - Explicit `--starter http-demo` additionally materializes the fixed local example
   in `templates/starters/http-demo/` into `apps/`. It requires the default slots and
   does not start services. The generated source belongs to the example project;
-  external Forgeway standards/Skills are still referenced, not copied.
+  applicable Forgeway standards are referenced, not copied.
   It binds fullstack with `frontend=vanilla` and `backend=node`; contradictory type
   or stack overrides are rejected rather than falsely labeling the example.
 - The target parent must already exist. Existing targets (even empty directories),

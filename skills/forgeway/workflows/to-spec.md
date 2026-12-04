@@ -1,6 +1,6 @@
 # To Spec Goal Flow
 
-`to-spec` is a Forgeway goal flow, not a new semantic owner and not a replacement for `product-spec`, `domain-modeling`, `ui-spec`, or target-native interface/data/architecture authorities.
+`to-spec` is a Forgeway goal flow, not a replacement for the project PRD, domain decisions, UI specification, or native technical authorities. It does not invoke other Skills.
 
 ## Goal
 

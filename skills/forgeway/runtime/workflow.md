@@ -1,5 +1,7 @@
 # Forgeway Workflow Runtime
 
+This is the compatibility contract for explicitly requested inspection or recovery of existing workflow records. It is not the ordinary Forgeway path and its projections never invoke a Skill or execute a Stage.
+
 Forgeway projects one next bounded responsibility from a fixed basis. It does not add a queue, retry service, model router, provider registry, command registry, or multi-agent runtime.
 
 ## Authorities

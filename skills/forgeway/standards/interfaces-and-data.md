@@ -2,7 +2,6 @@
 
 ## Interface
 
-- API 合同设计、修订与验证按 [API Contract Skill](./api-contract-skill.md) 使用外部 `api-spec` 能力；通用 Skill 由 Skills 仓库维护，项目原生合同仍是权威。
 - 产品需求在接口设计前 MUST 明确业务语义、身份、权限、数据范围、成功和失败场景。
 - 项目 MUST 为每个服务指定唯一原生接口权威，例如 annotated controller、typed router、IDL 或手写 OpenAPI。未另行声明时，语义 owner 默认是后端服务 owner，不要求在契约中记录人员信息。
 - 项目 MUST 明确采用 code-first 或 contract-first，且不得同时手写两套请求、响应和错误权威：

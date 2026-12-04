@@ -19,6 +19,8 @@ contracts remain authoritative; these rules do not authorize restructuring a pro
 - MUST preserve native runtime, dependency manager, lockfile, module system and
   generation authority unless their migration is explicitly in scope.
 
+后端受影响时，在实际服务边界校验身份、业务资格、权限和数据范围；不信任客户端推断。沿用项目的 Controller/路由、服务、数据层和异常处理，不新建平行框架、返回包装或异常处理链。仅在相关时验事务、幂等和失败恢复；复用原生迁移并分开验证空库和升级。
+
 Acceptance: identify the changed owner/public seam, native checks actually run,
 error/cleanup paths and applicable security checks. Record unavailable source,
 build, runtime/browser, integration and deployment evidence as `Not verified`

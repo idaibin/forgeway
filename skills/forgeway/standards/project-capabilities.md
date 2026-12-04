@@ -2,10 +2,7 @@
 
 ## Ownership and composition
 
-Forgeway MUST keep only its coordinator, reusable standards, templates, metadata
-contracts and validators in its distribution. It MUST NOT vendor a user's installed
-Skills, mirror a package catalog, or make a particular host, model or executable a
-project prerequisite.
+Forgeway supplies shared standards, templates, and local tools. Ordinary tasks run directly in the current AI host using native project tools. Forgeway neither requires nor invokes external Skills.
 
 An adopted project MUST distinguish these owners:
 
@@ -25,7 +22,8 @@ or evidence boundaries.
 
 ## Project AGENTS.md
 
-Workspace initialization emits the [short project rules](../templates/project-agents-rules.md) in its root and standalone app guidance. For existing projects, when asked to adopt or supplement the rules, merge only the applicable missing or conflicting lines into the effective `AGENTS.md`; retain local choices and other instructions. Do not re-initialize, replace the file, or copy entire standards or the Skill catalog. If the effective scope or authority is unclear, resolve it before editing.
+Initialize new workspaces with the [short rules](../templates/project-agents-rules.md).
+On an explicit update to an existing project, review its effective guidance and resolve conflicts with the owner first. Preview `forgeway workspace guidance <root>`, then apply with `--apply --expect <current_sha256>` only within the authorized target. It inserts or replaces one marked block in that project's root `AGENTS.md`. Project-local text stays outside the block. An exact unmarked block from the previous template can migrate in place. A stale preview, duplicate marker, or locally edited managed/old block stops the update. Keep one writer for the file during apply; the digest check do not lock other processes. It does not traverse other roots or verify semantic conflicts.
 
 ## Rule applicability and verification
 
@@ -51,17 +49,13 @@ excluded outcomes under the [Evidence standard](evidence.md).
 Project contracts determine concrete directories, public APIs, UI feedback and
 commands. Follow the effective instruction hierarchy; a local convention cannot
 lower safety, credential/data protection, explicit authorization or evidence
-boundaries. An unresolved authority conflict blocks only dependent work. These
-baseline principles also guide standalone work; Forgeway activation is not required
-to use an independent professional Skill.
+boundaries. An unresolved authority conflict blocks only dependent work. These baseline principles also guide standalone work.
 
 ### Rule ownership and enforcement
 
 - Standards own shared obligations. Handbook material explains rationale and points
   to owners; it MUST NOT become a competing normative copy.
-- Skills own domain execution methods and acceptance requirements, and consume the
-  task's applicable project/shared references. Standalone Skill discovery does not
-  prove it loaded a Forgeway reference; verify loading when making that claim.
+- Execute from the current project context. Read only the relevant standards and project authorities, without discovering or loading external Skills.
 - CLIs perform checks supported by explicit contracts. A hard failure is justified
   by a current deterministic rule and falsifiable assertion; heuristic similarity,
   names or text matches are review candidates requiring project context. Do not
@@ -72,7 +66,7 @@ to use an independent professional Skill.
 
 Before extending rules, inventory the affected existing owners, compare overlapping
 requirements and fill only demonstrated gaps. Keep each requirement with one owner
-and link it from consumers; avoid copying professional checklists into every Skill.
+and link it from consumers; avoid copying checklists.
 Verify changed rules with [rule adoption evidence](evidence.md#rule-adoption-evidence).
 
 ## Host guidance and portable defaults
@@ -96,30 +90,12 @@ into its distribution. Portable standards describe the decision and fallback; th
 host supplies its own current values. Other hosts can therefore use the same package
 without inheriting one user's machine settings.
 
-## Activation and independent Skills
+## Activation
 
-The host MUST make Forgeway available for automatic skill selection. For an ordinary
-software-delivery task, effective project guidance that adopts Forgeway selects its
-coordination path without requiring a Skill mention. Natural-language requests for
-software-delivery coordination MAY select Forgeway in a project that has not adopted
-it; a dollar-prefixed invocation is one supported entry, not a prerequisite.
-
-The host MUST resolve adoption from current effective project guidance or an accepted
-project decision, not a repository name, installed file, copied example or discovery
-result. Activation MUST NOT enroll a project, write configuration, expand authorization
-or make every workflow stage applicable. An unrelated non-software task does not
-select software-delivery coordination merely because the project has adopted it.
-
-Professional Skills MUST remain independently usable and composable by responsibility.
-A bounded specialist task without project adoption or a coordination request MAY stay
-with the specialist; the presence of Forgeway does not make it a required wrapper.
-Project API/interface Mock verification for a real Web/H5 page MAY invoke Forgeway's
-bundled browser Mock as a bounded capability without adopting the full workflow.
-It still resolves the target project's accepted Mock approach and business contract;
-an ordinary page operation without project interface Mock stays with its browser owner.
-When Forgeway coordinates, select the necessary owners and load applicable shared
-standards before handoff; derive business cases from the target project's authorities
-under [project-derived acceptance](./code-design.md#project-derived-acceptance).
+Use Forgeway when effective project guidance adopts it or the user requests it.
+Activation does not enroll the project, create records, or expand permissions.
+A request for project API/interface Mock on a real Web/H5 page can use the bundled
+Mock in isolation without adopting a delivery workflow.
 
 ## Project knowledge and continuity
 
@@ -146,21 +122,9 @@ may summarize and link these records but MUST NOT become a competing technical a
 Cross-project lessons remain proposals for the owning Skill or standard until accepted;
 ordinary execution never rewrites personal preferences, authorizations or shared rules.
 
-## Skill placement
-
-- General professional capabilities MUST remain independently maintained external
-  dependencies. The host owns discovery, loading and activation.
-- A genuinely project-specific Skill MAY live in a project-approved directory in the
-  project governance repository. Its source stays with that project. Placement alone
-  does not register, install, trust or activate it in any host.
-- Applications SHOULD use a thin local guidance entry that identifies project
-  authorities, applicable constraints and native verification commands. They MUST
-  NOT assume guidance outside an independent Git root is loaded automatically.
-- Role descriptions MUST identify responsibility, accepted inputs, outputs, reviewer
-  and boundaries. They MUST NOT grant permissions, configure models or implicitly
-  spawn agents. One agent may perform several sequential roles when permitted.
-
 ## Bounded dependency check
+
+Compatibility inspection for explicit existing integrations only. This is not an ordinary-task prerequisite or a request to resolve, install or invoke a Skill.
 
 The project owner MUST derive capability requirements from the current slice, not
 from every installed Skill or every conceivable future project stage. Each selected

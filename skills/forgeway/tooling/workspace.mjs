@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { devNull } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -104,6 +104,88 @@ function writeNew(root, relative, contents) {
   writeFileSync(path.join(root, relative), contents, { flag: "wx" });
 }
 
+const RULES_MARK = "<!-- forgeway:rules";
+const RULES_END = `${RULES_MARK}:end -->`;
+// Exact unmarked template shipped in e7b8d3f; edited legacy blocks remain project-owned.
+const LEGACY_RULES_SHA256 = "20555460a9f6b961638e5475247be333bd86481833a14058ccac5cf34aeae088";
+const LEGACY_RULES_START = "## 研发规则（仅在相关任务中适用）";
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function projectRulesBlock(eol = "\n") {
+  const rules = readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n").trimEnd() + "\n";
+  return `${RULES_MARK} sha256=${sha256(rules)} -->\n${rules}${RULES_END}\n`.replaceAll("\n", eol);
+}
+
+export function syncWorkspaceGuidance({ target, apply = false, expect }) {
+  if (typeof target !== "string" || !target || (apply ? !/^[0-9a-f]{64}$/.test(expect ?? "") : expect !== undefined)) {
+    fail("workspace guidance requires a project root; --apply requires --expect <current sha256>", "WORKSPACE_GUIDANCE_INPUT_INVALID");
+  }
+  const root = safePath(target);
+  if (!inspect(root)?.isDirectory()) fail("workspace root must exist", "WORKSPACE_ROOT_MISSING");
+  const filename = safePath(path.join(root, "AGENTS.md"));
+  const entry = inspect(filename);
+  if (entry && (!entry.isFile() || entry.size > 256 * 1024 || entry.nlink > 1)) fail("AGENTS.md must be an unlinked regular file of at most 256 KiB", "WORKSPACE_GUIDANCE_UNSAFE");
+  const currentBytes = entry ? readFileSync(filename) : Buffer.alloc(0);
+  const basis = entry ? sha256(currentBytes) : sha256("forgeway:missing:AGENTS.md");
+  if (apply && expect !== basis) fail("AGENTS.md changed since preview; preview again", "WORKSPACE_GUIDANCE_BASIS_CHANGED");
+  let current;
+  try { current = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(currentBytes); }
+  catch { fail("AGENTS.md must be UTF-8", "WORKSPACE_GUIDANCE_UNSAFE"); }
+  if (current.includes("\0")) fail("AGENTS.md contains a NUL byte", "WORKSPACE_GUIDANCE_UNSAFE");
+  const eol = /\r?\n/.exec(current)?.[0] ?? "\n";
+  const block = projectRulesBlock(eol);
+  const count = current.split(RULES_MARK).length - 1;
+  let updated;
+  const legacyCount = current.split(LEGACY_RULES_START).length - 1;
+  let operation;
+  if (legacyCount) {
+    const legacy = /^## 研发规则（仅在相关任务中适用）\r?\n\r?\n- 浏览器：[^\r\n]*\r?\n- 接口文档：[^\r\n]*\r?\n- 前端：[^\r\n]*(\r?\n|$)/m.exec(current);
+    const normalized = legacy?.[0].replace(/\r\n/g, "\n").trimEnd() + "\n";
+    if (count || legacyCount !== 1 || !legacy || sha256(normalized) !== LEGACY_RULES_SHA256) {
+      fail("unmarked legacy rules were edited or duplicated; resolve manually before syncing", "WORKSPACE_GUIDANCE_CONFLICT");
+    }
+    operation = "migrate-legacy";
+    updated = current.slice(0, legacy.index) + (legacy[1] ? block : block.slice(0, -eol.length)) + current.slice(legacy.index + legacy[0].length);
+  } else if (count === 0) {
+    operation = entry ? "append" : "create";
+    updated = current
+      ? current + (current.endsWith(eol + eol) ? "" : current.endsWith(eol) ? eol : eol + eol) + block
+      : "# Project guidance" + eol + eol + block;
+  } else {
+    const match = /^<!-- forgeway:rules sha256=([0-9a-f]{64}) -->\r?\n([\s\S]*?)^<!-- forgeway:rules:end -->(\r?\n|$)/m.exec(current);
+    if (count !== 2 || !match || sha256(match[2].replace(/\r\n/g, "\n")) !== match[1]) {
+      fail("managed rules are malformed, duplicated or locally edited; resolve manually before syncing", "WORKSPACE_GUIDANCE_CONFLICT");
+    }
+    operation = "replace";
+    // Keep surrounding content and preserve an existing end-of-file without a newline.
+    updated = current.slice(0, match.index) + (match[3] ? block : block.slice(0, -eol.length)) + current.slice(match.index + match[0].length);
+  }
+  const changed = updated !== current;
+  if (Buffer.byteLength(updated) > 256 * 1024) fail("updated AGENTS.md would exceed 256 KiB", "WORKSPACE_GUIDANCE_UNSAFE");
+  if (apply && changed) {
+    if (!entry) writeNew(root, "AGENTS.md", updated);
+    else {
+      const temporary = path.join(root, `.forgeway-guidance-${randomUUID()}`);
+      const fd = openSync(temporary, "wx", 0o600);
+      try {
+        try {
+          writeFileSync(fd, updated);
+          fchmodSync(fd, entry.mode & 0o777);
+        } finally { closeSync(fd); }
+        const latest = inspect(safePath(filename));
+        if (!latest?.isFile() || latest.nlink !== 1 || latest.ino !== entry.ino || latest.dev !== entry.dev || latest.mode !== entry.mode || sha256(readFileSync(filename)) !== basis) {
+          fail("AGENTS.md changed during update; preview again", "WORKSPACE_GUIDANCE_BASIS_CHANGED");
+        }
+        renameSync(temporary, filename);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+    }
+  }
+  return { path: "AGENTS.md", current_sha256: basis, operation: changed ? operation : "none", changed, applied: apply && changed, managed_rules: block, authorizes_execution: false };
+}
+
 export function initializeWorkspace({ target, name, applications, starter, project_type, stacks = [] }) {
   if (typeof target !== "string" || !target || typeof name !== "string" || !name.trim()) fail("init requires a target and --name");
   project_type ??= starter === "http-demo" ? "fullstack" : "undecided";
@@ -125,7 +207,7 @@ export function initializeWorkspace({ target, name, applications, starter, proje
   // Preflight Git without reading or mutating the target parent repository.
   git(path.dirname(root), ["--version"]);
   const source = currentSource();
-  const rules = readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8");
+  const rules = projectRulesBlock();
   const record = { schema_version: "forgeway-workspace/1", workspace_id: `workspace:${randomUUID()}`, name: name.trim(), source_package_id: source.package_id, project_type, applications: applications.map((id) => ({ id, path: `apps/${id}`, stack: selected.get(id) ?? (starter === "http-demo" ? (id === "frontend" ? "vanilla" : "node") : "undecided") })) };
   if (starter) record.starter = starter;
   checkRecord(record);
@@ -211,6 +293,15 @@ export function workspaceCommand(positionals, flags) {
   const [area, action, target] = positionals;
   const init = area === "init";
   const resolve = !init && action === "resolve";
+  if (!init && action === "guidance") {
+    if (positionals.length !== 3 || Object.keys(flags).some(key => !["apply", "expect", "compact"].includes(key))
+      || (flags.apply !== undefined && flags.apply !== true)
+      || (flags.compact !== undefined && flags.compact !== true)
+      || (flags.expect !== undefined && (!Array.isArray(flags.expect) || flags.expect.length !== 1))) {
+      fail("usage: forgeway workspace guidance <root> [--apply --expect <sha256>]", "WORKSPACE_GUIDANCE_INPUT_INVALID");
+    }
+    return syncWorkspaceGuidance({ target, apply: flags.apply === true, expect: flags.expect?.[0] });
+  }
   const allowed = new Set(init ? ["name", "app", "starter", "project-type", "stack", "compact"] : resolve ? ["app", "compact"] : ["compact"]);
   for (const [key, value] of Object.entries(flags)) {
     if (!allowed.has(key) || (key === "compact" ? value !== true : !Array.isArray(value) || value.length < 1 || ((!init || !["app", "stack"].includes(key)) && value.length !== 1))) fail(`invalid workspace option: --${key}`);

@@ -5,9 +5,7 @@
 Apply when an authorized task generates, repairs or accepts browser journey tests.
 Reuse the target's existing test repository, runner, fixtures, case IDs and evidence
 contracts. This is not a new Agent runtime, Skill catalog, test framework or automatic
-project enrollment. `dev-tests` owns coverage and acceptance; the implementation
-owner writes tests/configuration; `ops-browser` owns live page exploration. Host-native
-Planner/Generator/Healer roles are optional adapters, not additional authorities.
+project enrollment. The project owns coverage and acceptance, implementation owns test changes, and the host uses its authorized browser tool for live evidence.
 
 ## Existing-project default
 

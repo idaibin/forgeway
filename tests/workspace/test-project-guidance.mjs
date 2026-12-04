@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkWorkspace, initializeWorkspace } from "../../skills/forgeway/tooling/workspace.mjs";
+import { fileURLToPath } from "node:url";
+import { checkWorkspace, initializeWorkspace, syncWorkspaceGuidance } from "../../skills/forgeway/tooling/workspace.mjs";
 
-const temp = mkdtempSync(join(tmpdir(), "forgeway-project-guidance-"));
+const temp = mkdtempSync(join(realpathSync(tmpdir()), "forgeway-project-guidance-"));
 try {
   const target = join(temp, "sample");
   const result = initializeWorkspace({
@@ -29,6 +32,54 @@ try {
   writeFileSync(join(existing, "AGENTS.md"), "Project-local convention\r\n");
   assert.throws(() => initializeWorkspace({ target: existing, name: "Existing" }), { code: "WORKSPACE_TARGET_EXISTS" });
   assert.equal(readFileSync(join(existing, "AGENTS.md"), "utf8"), "Project-local convention\r\n");
+
+  const original = "\uFEFF# 本地规则\r\n只跑项目命令。\r\n";
+  const file = join(existing, "AGENTS.md");
+  writeFileSync(file, original);
+  const preview = syncWorkspaceGuidance({ target: existing });
+  assert.equal(preview.changed, true);
+  assert.equal(preview.applied, false);
+  assert.equal(readFileSync(file, "utf8"), original);
+  assert.throws(() => syncWorkspaceGuidance({ target: existing, apply: true }), { code: "WORKSPACE_GUIDANCE_INPUT_INVALID" });
+  const cli = new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url);
+  const invoke = (...args) => spawnSync(process.execPath, [fileURLToPath(cli), "workspace", "guidance", existing, ...args], { encoding: "utf8" });
+  assert.notEqual(invoke("--apply", "--apply", "--expect", preview.current_sha256).status, 0);
+  assert.equal(readFileSync(file, "utf8"), original);
+  const applied = invoke("--apply", "--expect", preview.current_sha256);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).applied, true);
+  assert.equal(readFileSync(file, "utf8"), original + "\r\n" + preview.managed_rules);
+
+  const oldRules = "## Old rules\r\n- Existing managed rule\r\n";
+  const oldHash = createHash("sha256").update(oldRules.replaceAll("\r\n", "\n")).digest("hex");
+  const suffix = "\r\n## 仅本项目\r\n检查命令不动。";
+  const oldBlock = `<!-- forgeway:rules sha256=${oldHash} -->\r\n${oldRules}<!-- forgeway:rules:end -->\r\n`;
+  writeFileSync(file, original + oldBlock + suffix);
+  const upgrade = syncWorkspaceGuidance({ target: existing });
+  assert.equal(upgrade.changed, true);
+  assert.throws(() => syncWorkspaceGuidance({ target: existing, apply: true, expect: preview.current_sha256 }), { code: "WORKSPACE_GUIDANCE_BASIS_CHANGED" });
+  assert.equal(readFileSync(file, "utf8"), original + oldBlock + suffix);
+  assert.equal(syncWorkspaceGuidance({ target: existing, apply: true, expect: upgrade.current_sha256 }).applied, true);
+  const expected = original + upgrade.managed_rules + suffix;
+  assert.equal(readFileSync(file, "utf8"), expected);
+  assert.equal(syncWorkspaceGuidance({ target: existing }).changed, false);
+  assert.deepEqual(readdirSync(existing), ["AGENTS.md"]);
+
+  for (const invalid of [original + "## 研发规则（仅在相关任务中适用）\r\n- 项目改写的旧规则", original + oldBlock + oldBlock, original + oldBlock.replace("Existing", "Locally changed"), original + "<!-- forgeway:rules"]) {
+    writeFileSync(file, invalid);
+    assert.throws(() => syncWorkspaceGuidance({ target: existing }), { code: "WORKSPACE_GUIDANCE_CONFLICT" });
+    assert.equal(readFileSync(file, "utf8"), invalid);
+  }
+  const fresh = join(temp, "new-guidance");
+  mkdirSync(fresh);
+  const missing = syncWorkspaceGuidance({ target: fresh });
+  assert.deepEqual(readdirSync(fresh), []);
+  assert.equal(syncWorkspaceGuidance({ target: fresh, apply: true, expect: missing.current_sha256 }).applied, true);
+
+  const link = join(temp, "symlink-guidance");
+  mkdirSync(link);
+  symlinkSync(file, join(link, "AGENTS.md"));
+  assert.throws(() => syncWorkspaceGuidance({ target: link }), { code: "WORKSPACE_PATH_UNSAFE" });
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

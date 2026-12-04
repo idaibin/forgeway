@@ -24,10 +24,7 @@ A `not-applicable` decision requires a named decision reference and reason. Abse
 
 ## Procedure
 
-When this Stage needs API contract design, revision, or validation, resolve
-`api.contract.specify` under [API Contract Skill](../standards/api-contract-skill.md).
-Return its native contract references to the host coordinator. Data and architecture
-lanes retain their own owners and do not require this capability.
+Use the native project contract and checks for applicable API work.
 
 1. Translate accepted business semantics into only the invariants, identity, permission, data-scope, success, failure, idempotency, compatibility, and lifecycle decisions required across boundaries.
 2. Declare one native wire-contract authority per service and select `code-first` or `contract-first` before request/response definitions are changed.

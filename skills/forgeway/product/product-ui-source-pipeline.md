@@ -31,21 +31,19 @@ or making every independent Skill depend on Forgeway.
   under the [visual verification standard](../standards/frontend-css.md#verification).
 - UI confirmation images and browser screenshots are Product UI evidence. Image,
   video, audio, poster and other content-production tasks remain Createway work.
-- Every Skill remains independently callable. Forgeway sequences only the owners
-  needed for the selected run and validates their handoffs; it does not restrict or
-  replace their standalone use.
+- Use project-owned artifacts and host tools directly. No external Skill discovery or handoff is needed.
 
 ## Authority and maintenance
 
 | Artifact | Semantic owner | Forgeway behavior |
 | --- | --- | --- |
-| Product/Feature spec or PRD | `product-spec` or the target product owner | Reuse, clarify or update only when product behavior changes |
-| Feature UI spec | `ui-spec` | Extract from an accepted source or author the next page contract |
-| Shared `DESIGN.md` | `ui-spec` plus named human approver | Create/change only for shared semantics and enforce exact-hash approval |
+| Product/Feature spec or PRD | Project product owner | Reuse, clarify or update only when product behavior changes |
+| Feature UI spec | Project design owner | Extract from an accepted source or author the next page contract |
+| Shared `DESIGN.md` | Project design owner plus named human approver | Create/change only for shared semantics and enforce exact-hash approval |
 | `AGENTS.md` | target repository guidance owner | Update only when durable repository instructions, boundaries or commands change |
-| Repository Asset Graph / derived repo-map | `repo-map` | Scan/query for navigation and impact; never replace source or UI authority |
+| Repository Asset Graph / derived map | Optional built-in graph or native navigation | Scan/query for navigation and impact; never replace source or UI authority |
 | Tests and source | matching implementation owner | Implement the smallest accepted slice and native tests |
-| Browser/design comparison evidence | `ops-browser` plus implementation/review owners | Retain ignored evidence bound to the fixed Result Package |
+| Browser/design comparison evidence | Authorized browser verifier plus implementation/review owners | Retain local evidence bound to the fixed basis; bind an existing Result Package only when adopted |
 
 ## Product UI paths
 
@@ -98,7 +96,7 @@ the exact result basis.
 | `PU-SOURCE-04` | Candidate preview generation stops for named human selection before implementation. |
 | `PU-SOURCE-05` | Implemented pages follow the [visual verification standard](../standards/frontend-css.md#verification) and complete required responsive/accessibility checks. |
 | `PU-SOURCE-06` | PRD, UI spec, DESIGN, guidance, repo graph, source and tests retain separate semantic owners. |
-| `PU-BUG-01` | A repeatable image-plus-text bug experiment reports navigation effort, patch scope, browser outcome and impact-validation coverage for direct and repo-map paths. |
+| `PU-BUG-01` | A repeatable image-plus-text bug experiment reports navigation effort, patch scope, browser outcome and impact-validation coverage for direct and graph-assisted paths. |
 
 ## Non-goals
 

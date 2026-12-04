@@ -27,16 +27,14 @@
 - 尚未选定视觉方向的新页面 MUST 先形成 ignored candidate UI spec 和完整预览生成提示，
   再交给可用 Product Design/image capability。生成结果只有在用户确认其 output/spec/prompt
   identity 后才能晋级为 selected source。
+- 用户提供并确认设计稿时，逐个必验页面、视口和状态对照原始批准清单：每个目标至少 90%，关键项全部通过，不用全局平均抵消失败。清单、权重及排除项须在实现前确认；复验以原始批准版本为准，不能用最终报告或其附件替换。没有实际浏览器证据不判通过。
 - UI preview image 和 browser screenshot 是 Product UI 证据，不是 Createway 内容生产；
   图片/视频/音频/海报等独立内容产出仍属于 Createway。
 - Product UI implementation Gate MUST 与 browser verification Gate 分开。Build、typecheck、
-  静态 DOM 检查或 UI 文本不得满足 browser Gate；browser Gate MUST 消费绑定同一 Result
-  Package 的 `runtime-observation`，覆盖 UI spec 指定的 viewport、交互、responsive 和
-  accessibility 证据，并保留 console/coverage 限制。
+  静态 DOM 检查或 UI 文本不得替代浏览器证据。按 UI 规格核视口、交互、响应式和可访问性，并记录 console 与覆盖限制。只有项目已采用结构化门禁时，才把观察绑定到现有 Result Package，不为普通验收新建它。
 - Forgeway 内部 Product UI module MUST 只消费 Delivery Graph 投影或明确的目标项目 API；
   页面不得写回、重算或根据展示状态提升 Gate。
-- 项目采用 Google `DESIGN.md` shared authority 时，official format lint 只证明格式可读。Forgeway 的
-  UI specified/reviewed Gate MUST 同时消费 `ui.contract.specify@1.2.0` 的
+- 项目采用 Google `DESIGN.md` shared authority 时，official format lint 只证明格式可读。仅在项目明确采用该结构化设计门禁时，现有 UI specified/reviewed Gate 才消费 `ui.contract.specify@1.2.0` 的
   `ui-spec-design-completeness/1` 结果、精确 DESIGN/source/approval artifact hashes、Result
   PackageManifest，以及 host-trusted approval authorization receipt。
 - `ready-for-human-approval`、`not-ready`、本地

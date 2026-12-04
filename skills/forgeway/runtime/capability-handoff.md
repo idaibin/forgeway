@@ -1,8 +1,10 @@
 # Forgeway Capability Handoff Contract
 
+Compatibility reference for explicit inspection of older handoff records; this is not part of the standalone Forgeway execution path and does not authorize loading an external Skill.
+
 Forgeway task dispatch supplies an accepted delivery Artifact and a semantic
 capability request to the host. Forgeway defines domain contracts and gates; the
-host selects the execution owner, loads applicable Skill instructions, and uses
+host selects the execution owner, reads the applicable project guidance, and uses
 its native tools. A Skill or Stage is not an agent or process; selecting either
 does not create a new agent.
 

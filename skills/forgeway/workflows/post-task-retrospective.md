@@ -13,19 +13,19 @@ and [task reconciliation owner](06-task-planning.md).
    supported session fragments/project artifacts. A metadata-only codex snapshot
    does not provide conversation content. Unsupported sources remain explicit;
    existing project artifacts can proceed independently.
-3. Give the existing `work-retro` owner only those authorized private fragments and fixed
+3. Use only those authorized private fragments and fixed
    task/acceptance. Separate observed facts, hypotheses and accepted findings. Route
    actual defects to their owner; do not convert every issue into instruction edits.
    Existing Graph checks use `reviewMaintenanceFeedback`; this helper neither scans
    Graph events nor discovers readers outside the selected CODE ports, invokes a model,
-   calls to-task or starts a source writer. The host maps the existing private evidence
+   updates the task ledger or starts a source writer. The host maps the existing private evidence
    to the portable retrospective input/result; do not copy host storage or checkpoint
    schemas into the Skill.
 4. Save the private review Result using the existing host Result/Package authority.
    A short review-finding Observation may refer to it; do not embed conversation
    text in Observation summaries or portable views. `completeMaintenanceRetrospective`
    verifies that exact Result readback before producing the derived checkpoint.
-5. Only an accepted finding plus ledger write authorization goes to existing to-task.
+5. Update the existing task ledger only for an accepted finding with ledger write authorization.
    Identify it by stable finding_ref + owner + original task/acceptance; update the
    original item or its smallest necessary subtask once. Do not replace goals,
    acceptance, dependencies or historical failures. Missing authority returns a

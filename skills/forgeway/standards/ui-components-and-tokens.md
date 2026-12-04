@@ -46,6 +46,12 @@ including expected absences of extra text, controls and layout regions. Check fo
 raw diagnostics, preserve user input as specified, and record failure
 separately from success and successful empty results.
 
+## Common interaction checks
+
+- 输入和回显分别覆盖多行、长文本与项目长度限制；说明何时换行、截断、省略或允许查看全文，不让重要信息被遮挡。
+- 按场景决定搜索防抖与过期响应处理、点击节流或写操作防重复；不能用一个全局锁误拦无关交互。Loading、空态、错误及重试按已确认的公共组件和产品行为实现，不临时另造。
+- 审查追到真正渲染的文字、箭头和整行命中、悬停、按下及键盘焦点；只套公共外壳而内部重写同类控件，不算复用。纯文案改动不强制重跑组件交互。
+
 ## Project-owned UI boundary
 
 - 前端项目 SHOULD 声明项目拥有的公共 UI 路径，惯例为 `components/ui` 或框架等价目录，并声明一个或多个稳定 public import。

@@ -40,7 +40,7 @@ Goal Flow 只选择生命周期终点，不创建第二套流程：
 - `review`：到 Review；
 - `deliver`：到 Close。
 
-`to-spec` MUST 保留 Product、Domain、Interface/Data/Architecture 与 UI 的独立 authority lane。它只聚合当前适用 lane 的 readiness，不得把 `product-spec`、`ui-spec` 或目标项目原生合同合并成一个万能 Spec owner。
+`to-spec` MUST 保留 Product、Domain、Interface/Data/Architecture 与 UI 的独立 authority lane。它只聚合当前适用 lane 的 readiness，不得把 PRD、UI 规格或目标项目原生合同合并成一个万能 Spec owner。
 
 ## Resume and change control
 

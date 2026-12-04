@@ -373,7 +373,7 @@ only this process's actual frozen plan and trusted Result readback matching its
 review_key, exact selected `read_set_sha256` and result SHA. It returns the checkpoint for host persistence, writes
 nothing and accepts no finding or business result. Cooperative timeout cannot kill
 synchronous code. The workflow owns semantic analysis and separately authorized
-[to-task reconciliation](../../workflows/post-task-retrospective.md).
+[task ledger reconciliation](../../workflows/post-task-retrospective.md).
 
 Production status: no authenticated terminal-batch content/Result bridge is bundled.
 Supported app `read_thread` can return bounded recent turn summaries and pagination,

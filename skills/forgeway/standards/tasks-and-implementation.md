@@ -23,7 +23,7 @@
 
 - Task dispatch MUST 以当前 Stage 所需的语义能力、已接受输入、预期输出、mutation boundary、authorization needs、evidence class 和 terminal contract 进行匹配；不得按 provider/model/CLI 品牌或固定顺序选择 owner。
 - 每次 dispatch MUST 只有一个 owner。无法解析唯一 owner 时必须返回 `capability-unavailable` 或 `capability-ambiguous`，不得静默 fallback。
-- 所有 Skills MUST 保持可独立调用；Forgeway 只能根据当前 Run 编排所需 owner 和 handoff，不得把完整流水线变成单个 Skill 的使用前置条件。
+- 日常任务由当前宿主按授权和项目规则直接执行，不需要外部 Skills、Run 或全套阶段。
 - Handoff 只传递最小 Artifact package 和有界上下文，不传递另一 owner 的权限。静态 Registry、历史选择或安装记忆不能授权调用。
 
 ## Project and Task 1.2 coordinates
@@ -58,11 +58,7 @@
   将复用/扩展/新增理由与相同验收引用传入 Result，不复制另一份场景规范。
 - 跨业务模块修改 MUST 先只读理解被触及组件、模块或页面的业务、调用方、权限、状态和副作用。当前 Task 不自动授权更改其他模块的既有逻辑或代码；现有实现与新增需求不兼容时，MUST 先呈现原行为、冲突、方案、影响及拟修改范围，取得用户对方案和范围的明确同意，再更新相应合同并实施。已有同范围明确批准可复用，独立已授权工作继续。
 - 实现 MUST 使用目标仓原生框架、生成链、迁移机制、模块边界和验证命令；不得为未来猜测增加 fallback、平行 DTO/Schema 或第二套抽象。
-- Agent Prompt MUST 引用 Standard、Task 和当前 authority refs，不能复制并弱化规则。
-- 实现 MUST 在修改前重新确认 basis、Task、guidance、scope 和 pre-existing dirty work；只能修改当前 Attempt 拥有的路径和生成源。
-- 实现 MUST 在修改前重新确认 Product readiness 与适用的 UI readiness 引用仍在
-  同一 basis 上保持 `Ready`；任一失效、`Partial`、`Open` 或 `Not verified` 均进入
-  stop state，不得由实现 owner 自行提升。
+- 修改前确认当前基线、项目指导、范围及已有改动。决定性需求未确认只暂停受影响部分。项目明确采用正式 Task、Attempt 或 Ready 门禁时，复用已有记录和必要检查；普通任务不创建这些结构。
 - 前端实现 MUST 在新增公共控件、直接引入第三方 UI dependency 或新增 token 前读取项目
   UI component adoption record 与真实公共组件源码。已声明受控组件时，业务代码不得绕过
   public import；Registry、adapter、escape hatch 或 token 生成链缺失、冲突或 stale 时进入 UI
@@ -71,7 +67,7 @@
 - 生成文件 MUST 从权威生成源重建并经过漂移检查，不得手改成为新权威。
 - Product、Domain、Interface、Data、UI、`DESIGN.md`、`AGENTS.md`、Repository Asset Graph 和测试只能由各自语义 owner 决定是否更新；Artifact 出现在流水线中不构成修改理由。
 - Bug 修复或 Requirement Change MAY 使用当前 basis 的 Graph impact 缩小范围，但 MUST 回读 live source；graph 缺失、stale 或 miss 不得证明不存在。
-- 实现完成后 MUST 回填 changed files、受影响 acceptance/ID、命令、结果、Result Package 和仍未验证边界。
+- 实现完成后 MUST 回报改动、命令、实际结果和未验边界；仅项目已有 Result Package/验收 ID 时回填。
 
 ## Evidence and handoff
 

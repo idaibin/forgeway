@@ -1,7 +1,7 @@
 interface:
   display_name: "Forgeway"
-  short_description: "Orchestrate spec-driven delivery"
-  default_prompt: "Use $forgeway to inspect this project and route its next delivery stage."
+  short_description: "Develop and verify using project rules"
+  default_prompt: "Use $forgeway to read this project’s guidance and perform the requested task directly."
 
 policy:
   allow_implicit_invocation: true

@@ -140,6 +140,13 @@ Use a host-native choice dialog when available. During the window, prepare only 
 
 Timeout resolves optional scope preferences only. A required decision, missing authority, permission to change production or destructive action remains pending. Reuse the project's evidence policy for simulator, Mock, live gateway and device results. Product defects go to implementation; the verifier reruns the original failing case and affected regression on the corrected basis.
 
+## Native test execution
+
+1. 计划：确定目标、当前 SHA/工作区、影响面、风险、环境、工具、排除范围；小改动不用另写计划文件。
+2. 用例：从原始需求、接口、已确认 UI 或可靠回归建立独立预期。记录前置数据、动作和可观测结果；只选适用的成功、失败、空态、权限和边界。预期未知不能用实际值补写。
+3. 执行：调用项目原生命令或获准宿主工具，隔离数据。对未知或未完成提交，按适用性验证原请求不重复、其他独立动作仍能触发，并分开核点击、请求发出和业务完成。
+4. 回读：保存实际命令、基线、用例结果和证据位置，分开通过、失败、受阻、未运行和明确排除。Mock、静态、构建、真实接口和部署互不替代；修复后只重跑受影响部分。
+
 ## Functional acceptance inventory
 
 Forgeway owns these common acceptance rules. A testing capability consumes the

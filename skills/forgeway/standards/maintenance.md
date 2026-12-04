@@ -293,7 +293,7 @@ comparison and separately authorized adoption/readback gates remain in force.
 ## Post-task retrospective checkpoint
 
 The independent [post-task workflow](../workflows/post-task-retrospective.md) MUST
-reuse the existing Task/Run/Attempt/Observation/Result and to-task authorities. Only
+reuse the existing Task/Run/Attempt/Observation/Result and native task ledger authorities. Only
 supported host readers or explicitly selected authorized artifacts may supply
 content. Metadata-only snapshots, JSON trust labels, a terminal turn, or model
 self-reports MUST NOT establish batch completion or full content coverage.

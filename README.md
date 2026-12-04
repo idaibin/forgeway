@@ -1,6 +1,6 @@
 # Forgeway
 
-Forgeway 为 Codex 提供软件研发标准、交付工作流和本地 CLI。
+Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由当前 AI 直接读取项目规则、改动并运行原生检查，不需要安装或调用其他 Skills。已有工作流或交付记录仍可通过 CLI 核查，不是日常开发前置。
 
 ## 安装到 Codex
 
@@ -16,6 +16,10 @@ npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --yes
 npm --prefix "$PWD/.agents/skills/forgeway" ci --omit=dev --ignore-scripts
 node "$PWD/.agents/skills/forgeway/tooling/forgeway.mjs" version
 ```
+
+## 更新项目规范
+
+新项目初始化会写入规则段。既有项目先用 `forgeway workspace guidance <项目根>` 预览，与项目原规则有冲突先确认；再用 `--apply --expect <current_sha256>` 更新。只改指定项目 `AGENTS.md` 中的一段，保留项目自己的文字；不会改其他仓库或安装。
 
 ## 维护与回归
 

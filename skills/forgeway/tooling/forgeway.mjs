@@ -36,6 +36,7 @@ function parse(argv) {
     const token = argv[index];
     if (!token.startsWith("--")) { positionals.push(token); continue; }
     const key = token.slice(2);
+    if (key === "apply" && flags[key] !== undefined) fail("--apply may be specified only once", "WORKSPACE_GUIDANCE_INPUT_INVALID");
     if (key === "read-only" && flags[key] !== undefined) fail("--read-only may be specified only once", "PACKAGE_READ_ONLY_INVALID");
     const next = argv[index + 1];
     if (!next || next.startsWith("--")) flags[key] = true;
@@ -82,6 +83,7 @@ function help() {
       "forgeway init <target> --name <name> [--project-type frontend|backend|fullstack|cli|library] [--app <id>]... [--stack <app-id=vue|react|java|rust|node|vanilla>]... [--starter http-demo]",
       "forgeway workspace check <root>",
       "forgeway workspace resolve <root> --app <id>",
+      "forgeway workspace guidance <root> [--apply --expect <sha256>]",
       "forgeway profile check <project-root>",
       "forgeway graph scan --db <file> --root <repo> [--repository-id <id>] [--scope <path/**>] [--exclude <path>]",
       "forgeway graph query --db <file> [--repository-id <id>] [--scan-id <id>] [--kind <kind>] [--path <text>] [--text <text>]",

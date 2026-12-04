@@ -4,7 +4,7 @@
 
 Handbook 解释架构与依据，强制规则由 standards 持有。基础/领域适用性与工具/人工证据的
 分工见[规则分层](../standards/project-capabilities.md#rule-applicability-and-verification)；
-专业 Skills 提供执行方法，CLIs 承担确定性检查，Forgeway 组织适用阶段和证据。说明、规则
+当前宿主用项目原生工具直接做事，CLI 承担确定性检查。说明、规则
 文本和安装存在都不证明实际执行已遵守。
 
 | 事实 | 权威 | 本体系如何引用 |
