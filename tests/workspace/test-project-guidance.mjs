@@ -16,9 +16,12 @@ try {
   });
   const rulePath = "templates/project-agents-rules.md";
   const rules = readFileSync(new URL(`../../skills/forgeway/${rulePath}`, import.meta.url), "utf8");
+  assert.doesNotMatch(rules, /Forgeway|Skills?|Agents?|Codex|AI|调度|会话|内置浏览器|标签/u);
   for (const path of ["AGENTS.md", "apps/frontend/AGENTS.md", "apps/backend/AGENTS.md"]) {
     const generated = readFileSync(join(target, path), "utf8");
     assert.ok(generated.includes(result.workspace_id), path);
+    const projectText = generated.replace(/^<!-- forgeway:rules.*-->$/gmu, "");
+    assert.doesNotMatch(projectText, /Forgeway|Skills?|Agents?|Codex|workspace (?:check|resolve)/u, path);
     assert.equal(generated.split(rules).length, 2, path);
   }
   const manifest = JSON.parse(readFileSync(join(target, ".forgeway/source-package.json"), "utf8"));
@@ -111,6 +114,42 @@ try {
   assert.equal(missing.rules_status, "missing");
   assert.equal(missing.current_rules_sha256, null);
   assert.equal(syncWorkspaceGuidance({ target: fresh, apply: true, expect: missing.current_sha256 }).applied, true);
+
+  const oldProject = join(temp, "legacy-skill-project");
+  mkdirSync(join(oldProject, "docs/.agents/skills"), { recursive: true });
+  const oldAgent = join(oldProject, "AGENTS.md");
+  const oldDocs = join(oldProject, "docs/.agents/workflow.md");
+  const oldInstall = join(oldProject, "docs/.agents/skills/README.md");
+  const unaffected = join(oldProject, "docs/history.md");
+  writeFileSync(oldAgent, "# Local\r\nUse `product-spec` for PRD.\r\n");
+  writeFileSync(oldDocs, "doc owner\nRun dev-frontend / repo-review.\nrepo-review-helper\n");
+  writeFileSync(oldInstall, "npx skills add idaibin/skills --skill api-spec\n");
+  writeFileSync(unaffected, "Old api-spec evidence stays intact.\n");
+  const legacy = syncWorkspaceGuidance({ target: oldProject });
+  assert.deepEqual(legacy.legacy_skill_references, [
+    { path: "AGENTS.md", line: 2, skills: ["product-spec"] },
+    { path: "docs/.agents/workflow.md", line: 2, skills: ["dev-frontend", "repo-review"] },
+    { path: "docs/.agents/skills/README.md", line: 1, skills: ["api-spec"] },
+  ]);
+  assert.equal(legacy.legacy_skill_status, "review-required");
+  assert.throws(() => syncWorkspaceGuidance({ target: oldProject, apply: true, expect: legacy.current_sha256 }), { code: "WORKSPACE_GUIDANCE_LEGACY_SKILLS" });
+  assert.equal(readFileSync(oldAgent, "utf8"), "# Local\r\nUse `product-spec` for PRD.\r\n");
+  assert.match(readFileSync(oldDocs, "utf8"), /repo-review/);
+  writeFileSync(oldAgent, "# Local\r\nRead the project PRD.\r\n");
+  writeFileSync(oldDocs, "doc owner\nRun project-native visual review.\n");
+  writeFileSync(oldInstall, "Use Forgeway directly.\n");
+  const resolved = syncWorkspaceGuidance({ target: oldProject });
+  assert.equal(resolved.legacy_skill_status, "clear-in-scanned-files");
+  assert.equal(syncWorkspaceGuidance({ target: oldProject, apply: true, expect: resolved.current_sha256 }).applied, true);
+  assert.equal(readFileSync(unaffected, "utf8"), "Old api-spec evidence stays intact.\n");
+  assert.throws(() => {
+    rmSync(oldInstall);
+    symlinkSync(unaffected, oldInstall);
+    const blocked = syncWorkspaceGuidance({ target: oldProject });
+    assert.equal(blocked.legacy_skill_status, "scan-incomplete");
+    assert.deepEqual(blocked.legacy_skill_uninspected_paths, ["docs/.agents/skills/README.md"]);
+    syncWorkspaceGuidance({ target: oldProject, apply: true, expect: blocked.current_sha256 });
+  }, { code: "WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE" });
 
   const link = join(temp, "symlink-guidance");
   mkdirSync(link);

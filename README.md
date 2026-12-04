@@ -4,22 +4,27 @@ Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由�
 
 ## 安装到 Codex
 
+安装前先确认是否已有可用的 Forgeway。希望多个项目共用一份时，新装一次即可：
+
 ```sh
-npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --yes
+npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --global --yes
 ```
 
-在项目目录运行以上命令，然后重新打开 Codex 会话，用 `$forgeway` 启用。CLI 随 Skill 一起安装。客户端调用时，以实际加载的 `SKILL.md` 所在目录定位 CLI，并以目标项目目录为工作目录，无需另外克隆仓库或配置全局命令。
+用户级入口是 `~/.agents/skills/forgeway`。已有受管安装就沿原方式更新同一路径，不再到各项目重复安装。只有团队明确要随项目分发时，才在项目根目录执行不带 `--global` 的安装命令，入口为 `.agents/skills/forgeway`。不要同时保留可被同一工作目录发现的两份同名 Skill。
 
-需要运行打包、接口 Mock 等依赖运行时包的功能时，在实际 Skill 目录安装依赖。安装锁定依赖使用 Node.js 24.22.3 和 npm 12.0.1。以下示例使用上面命令安装的项目内路径。
+Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请对同一份安装使用 Node.js 24.22.3 和 npm 12.0.1。下面以用户级安装为例：
 
 ```sh
-npm --prefix "$PWD/.agents/skills/forgeway" ci --omit=dev --ignore-scripts
-node "$PWD/.agents/skills/forgeway/tooling/forgeway.mjs" version
+FORGEWAY_DIR="$HOME/.agents/skills/forgeway"
+npm --prefix "$FORGEWAY_DIR" ci --omit=dev --ignore-scripts
+node "$FORGEWAY_DIR/tooling/forgeway.mjs" version
 ```
 
 ## 更新项目规范
 
 新项目初始化会写入规则段。既有项目先用 `forgeway workspace guidance <项目根>` 预览，核对目标、规则版本和同目录 override，项目规则有冲突先确认，再用同一目标、`--apply --expect <current_sha256>` 更新。只改指定目录 `AGENTS.md` 中的一段；有 `AGENTS.override.md` 时停止写入。子项目有独立规则，就点名子项目目录单独检查，不递归更新。更新后重新预览，并从实际开发目录核实宿主加载；`workspace check` 不能代替。
+
+旧项目预览还会列出已知旧研发 Skill 的文件和行号。先把实际执行入口改指项目 PRD、UI 规格、接口契约和原生验收，再重新预览。检测有残留引用或无法读取的规则入口时拒绝应用；不自动改项目自有文档，不遍历子项目。
 
 ## 维护与回归
 

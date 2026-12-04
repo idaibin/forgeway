@@ -110,6 +110,53 @@ const RULES_END = `${RULES_MARK}:end -->`;
 const LEGACY_RULES_SHA256 = "20555460a9f6b961638e5475247be333bd86481833a14058ccac5cf34aeae088";
 const LEGACY_RULES_START = "## 研发规则（仅在相关任务中适用）";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const LEGACY_SKILLS = /(?<![\w-])(?:product-spec|ui-spec|api-spec|dev-frontend|repo-review)(?![\w-])/g;
+const LEGACY_ENTRY_PATHS = ["AGENTS.override.md", ...[".agents", "docs/.agents"].flatMap(base =>
+  ["README.md", "workflow.md", "roles.md", "skills/README.md"].map(file => `${base}/${file}`))];
+
+function scanLegacySkillReferences(root, agents) {
+  const references = [];
+  const scannedPaths = [];
+  const uninspectedPaths = [];
+  const scan = (relative, source) => {
+    scannedPaths.push(relative);
+    let line = 0;
+    for (const text of source.split(/\r?\n/u)) {
+      line++;
+      const skills = [...new Set(text.match(LEGACY_SKILLS) ?? [])];
+      if (!skills.length) continue;
+      if (references.length === 100) {
+        uninspectedPaths.push(relative);
+        break;
+      }
+      references.push({ path: relative, line, skills });
+    }
+  };
+  scan("AGENTS.md", agents);
+  // Only fixed rule entrypoints in the selected root. Never walk trees or read referenced content.
+  for (const relative of LEGACY_ENTRY_PATHS) {
+    try {
+      const filename = safePath(path.join(root, relative));
+      const info = inspect(filename);
+      if (!info) continue;
+      if (!info.isFile() || info.nlink !== 1 || info.size > 256 * 1024) {
+        uninspectedPaths.push(relative);
+        continue;
+      }
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(filename));
+      if (text.includes("\0")) {
+        uninspectedPaths.push(relative);
+        continue;
+      }
+      scan(relative, text);
+    } catch (error) {
+      if (!["WORKSPACE_PATH_UNSAFE", "EACCES", "EPERM", "ENOTDIR", "ERR_ENCODING_INVALID_ENCODED_DATA"].includes(error.code)) throw error;
+      uninspectedPaths.push(relative);
+    }
+  }
+  return { references, scannedPaths, uninspectedPaths };
+}
+
 
 function projectRulesBlock(eol = "\n") {
   const rules = readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8")
@@ -168,6 +215,14 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
     // Keep surrounding content and preserve an existing end-of-file without a newline.
     updated = current.slice(0, match.index) + (match[3] ? block : block.slice(0, -eol.length)) + current.slice(match.index + match[0].length);
   }
+  const legacy = scanLegacySkillReferences(root, current);
+  if (apply && legacy.references.length) {
+    const first = legacy.references[0];
+    fail(`legacy Skill references remain at ${first.path}:${first.line}; migrate project-owned routing before applying guidance`, "WORKSPACE_GUIDANCE_LEGACY_SKILLS");
+  }
+  if (apply && legacy.uninspectedPaths.length) {
+    fail(`could not inspect ${legacy.uninspectedPaths[0]}; resolve that path before applying guidance`, "WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE");
+  }
   const changed = updated !== current;
   if (Buffer.byteLength(updated) > 256 * 1024) fail("updated AGENTS.md would exceed 256 KiB", "WORKSPACE_GUIDANCE_UNSAFE");
   if (apply && changed) {
@@ -199,6 +254,10 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
     current_rules_sha256: currentRulesSha, desired_rules_sha256: desiredRulesSha,
     rules_status: currentRulesSha === null ? "missing" : currentRulesSha === desiredRulesSha ? "current" : "outdated",
     override_present: overridePresent,
+    legacy_skill_status: legacy.references.length ? "review-required" : legacy.uninspectedPaths.length ? "scan-incomplete" : "clear-in-scanned-files",
+    legacy_skill_references: legacy.references,
+    legacy_skill_scanned_paths: legacy.scannedPaths,
+    legacy_skill_uninspected_paths: legacy.uninspectedPaths,
     operation: changed ? operation : "none", changed, applied: apply && changed,
     managed_rules: block, authorizes_execution: false,
   };
@@ -236,10 +295,10 @@ export function initializeWorkspace({ target, name, applications, starter, proje
     writeNew(root, ".gitignore", "/apps/\n/.codex/\n");
     writeNew(root, RECORD, `${JSON.stringify(record, null, 2)}\n`);
     writeNew(root, SOURCE_PACKAGE, `${JSON.stringify(source, null, 2)}\n`);
-    writeNew(root, "AGENTS.md", `# Project governance\n\nWorkspace identity: ${record.workspace_id}.\n\nRun \`forgeway workspace check <workspace-root>\`; use \`forgeway workspace resolve <workspace-root> --app <id>\` for the selected stack and applicable authority references. A planned stack is not runtime evidence. Keep native project rules; bootstrap neither migrates apps nor grants execution or approves PRD, Task or acceptance.\n\n${rules}`);
+    writeNew(root, "AGENTS.md", `# Project governance\n\nWorkspace identity: ${record.workspace_id}.\n\nConfirm the target application, its actual toolchain and the applicable project documents before changing it. A planned stack is not runtime evidence. Project requirements and acceptance remain subject to their normal approval.\n\n${rules}`);
     for (const app of record.applications) {
       mkdirSync(path.join(root, app.path));
-      writeNew(root, `${app.path}/AGENTS.md`, `# Application guidance\n\nApplication ID: ${app.id}. Governance workspace: ${record.workspace_id}.\n\nUse \`forgeway workspace resolve <workspace-root> --app ${app.id}\` for the selected stack and applicable authority references. Use the explicitly bound workspace root; outer instructions may not load in a separate Git root. Project PRD, API, UI, migrations and native commands stay authoritative. Apply only the relevant rules; a missing authority is not approval to invent one or scaffold.\n\n${rules}`);
+      writeNew(root, `${app.path}/AGENTS.md`, `# Application guidance\n\nApplication ID: ${app.id}. Governance workspace: ${record.workspace_id}.\n\nConfirm this application’s repository root and applicable documents. If it has a separate Git root, verify its own project rules. Its PRD, API contract, UI specifications, migrations and native commands stay authoritative.\n\n${rules}`);
     }
     if (starter === "http-demo") {
       const demoFiles = ["README.md", "backend/server.mjs", "backend/001-initial.sql", "frontend/server.mjs", "frontend/index.html", "frontend/client.js"];
