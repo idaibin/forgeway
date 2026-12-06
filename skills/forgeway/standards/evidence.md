@@ -389,12 +389,17 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 
 ## Browser testing without foreground interruption
 
-Browser tests, screenshots, recordings and page inspection MUST run in the background.
-Playwright automation MUST default to `headless: true` in a task-owned browser/context.
-A headed demonstration or debugging session requires an explicit user request with a
-bounded target and duration; a headless failure MUST NOT trigger a headed fallback.
-Apply the [short browser rules](../templates/project-agents-rules.md) for browser
-selection and tab reuse. Use the built-in browser's effective default viewport unless
+Choose an available, authorized route that can verify the required target and
+state without interrupting the user. Prefer a task-owned background surface for
+automated checks; no browser, driver or headless mode is mandatory. If that route
+fails, switch to an authorized equivalent (for example, an isolated browser or
+the host's browser or computer controls) rather than retrying a broken route.
+A visible browser on an isolated desktop does not count as taking over the user's
+foreground. Host-supported locked use is an option only if already enabled and
+authorized. Get approval before taking over the user's foreground or expanding
+device, account or data access. Where users specify the actual browser or device
+as part of acceptance, a different surface is not equivalent.
+Apply the [short browser rules](../templates/project-agents-rules.md) for acceptance. Use the built-in browser's effective default viewport unless
 acceptance specifies dimensions; for an isolated Playwright context use the accepted
 matrix or one representative viewport. Read back the effective state.
 For an existing local user browser, use its current viewport without resizing or
@@ -407,13 +412,14 @@ final state; it MUST NOT claim task-level isolation for a shared setting.
 A viewport size alone does not prove a physical device or its browser configuration;
 report those acceptance layers separately.
 
-Execution MUST preserve the user's active app, window and selected browser tab. This
-includes indirect effects: page clicks, `window.open`, popups, redirects and extension
-preview navigation MUST NOT activate a window or switch the user's selected tab.
+Unless the user authorizes foreground interaction for a specific target and scope,
+execution MUST preserve their active app, window and selected browser tab. This
+includes indirect effects from clicks, `window.open`, popups, redirects and extension previews.
 Creating a tab with a background flag alone does not prove that its later interactions
 preserve focus. Daily browser tabs MUST NOT be reused as automated test targets merely
 to obtain session state. Operations explicitly authorized for a local browser/profile
-still require a verified background route and the user's existing state boundaries.
+still require preserving the user's existing state and verifying that the route
+does not interrupt their foreground, unless that interaction was expressly authorized.
 
 The test owner MUST inventory task-created targets and correlate each list-to-detail
 case with its resulting page. A passing case MUST NOT be reopened repeatedly for extra
@@ -422,9 +428,10 @@ Mock detail pages MUST stay inside the background test surface and MUST NOT accu
 as repeated tabs in the user's browser. Close only identity-matched task-created pages
 and read back cleanup without activating or selecting user windows or tabs.
 
-When the available capability cannot preserve these conditions, stop the affected
-browser operation and report its evidence as `Not verified`; continue independent
-authorized work without using foreground interaction as a substitute.
+When no authorized equivalent can preserve these conditions, report only the
+affected claim as `Not verified` and continue independent work. Record the
+actual environment and what the replacement verified; Mock or static evidence
+does not replace a required real run.
 
 Parallel page verification MAY use independent agents when the service, accepted
 reference state and target sessions are stable and the work packages do not share a
