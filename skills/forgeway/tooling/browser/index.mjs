@@ -177,14 +177,6 @@ export async function launchHeadless(chrome, {
   }
 }
 
-async function nativeRecordingSupported(endpoint) {
-  const response = await fetch(`${endpointUrl(endpoint)}/json/protocol`, { signal: AbortSignal.timeout(5000) });
-  if (!response.ok) return false;
-  const protocol = await response.json();
-  const page = protocol.domains?.find((domain) => domain.domain === "Page");
-  return !!page?.commands?.some((command) => command.name === "startScreenRecording") && !!page?.commands?.some((command) => command.name === "stopScreenRecording");
-}
-
 async function saveRecording(session, handle, output) {
   let bytes = 0;
   for (let index = 0; index < 100000; index += 1) {
@@ -382,10 +374,13 @@ export async function browserCommand(action, flags, positionals) {
     const chromeVersion = chrome && existsSync(chrome) ? readProbeVersion(chrome, "--version") : null;
     let connection = null;
     if (endpoint) {
-      try { connection = { reachable: true, targets: (await discoverTargets(endpoint)).length, native_recording: await nativeRecordingSupported(endpoint) }; }
-      catch { connection = { reachable: false, targets: 0, native_recording: false }; }
+      // Target discovery is read-only. A browser can reject or crash on protocol
+      // schema discovery, and probing an active page would change its state.
+      const probe = { reachable: false, targets: 0, native_recording: false, native_recording_status: "not_checked" };
+      try { connection = { ...probe, reachable: true, targets: (await discoverTargets(endpoint, { redirect: "error" })).length }; }
+      catch { connection = probe; }
     }
-    return { schema_version: "forgeway-browser-doctor/1", ffprobe, chrome: chromeVersion, connection, launch_prerequisites_present: !!(ffprobe && chromeVersion), ready_for_existing: !!(ffprobe && connection?.native_recording) };
+    return { schema_version: "forgeway-browser-doctor/2", ffprobe, chrome: chromeVersion, connection, launch_prerequisites_present: !!(ffprobe && chromeVersion), ready_for_existing: !!(ffprobe && connection?.native_recording) };
   }
   if (action === "targets") {
     allow(flags, ["endpoint", "compact", "json"]);

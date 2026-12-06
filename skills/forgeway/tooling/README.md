@@ -135,6 +135,12 @@ the inspected artifact. Results are JSON and retain the original inspector's
 A missing, failing, silent or timed-out version probe is shown as `null`;
 `launch_prerequisites_present: false` means the launcher prerequisites did
 not pass. A version response by itself does not demonstrate real recording.
+Doctor emits `forgeway-browser-doctor/2`. With `--endpoint`, it only reads
+the loopback target list, rejecting redirects. It does not attach to any page
+or query the protocol schema. For callers migrating from `/1`, read
+`connection.reachable` for discovery and `native_recording_status: "not_checked"`
+for the recording state; the old boolean fields stay false and no longer indicate
+lack of browser support. Only an authorized `record` run checks recording.
 `forgeway browser record --flow flow.json --out recording.mp4 --launch-headless --chrome /path/to/chrome`
 uses an isolated temporary Chrome profile. For an existing Chrome that already exposes
 loopback CDP, use `targets --endpoint http://127.0.0.1:PORT` and then `record` with

@@ -70,9 +70,9 @@ export function endpointUrl(input) {
   return url.origin;
 }
 
-export async function discoverTargets(endpoint) {
+export async function discoverTargets(endpoint, { redirect = "follow" } = {}) {
   const base = endpointUrl(endpoint);
-  const response = await fetch(`${base}/json/list`, { signal: AbortSignal.timeout(5000) });
+  const response = await fetch(`${base}/json/list`, { signal: AbortSignal.timeout(5000), redirect });
   if (!response.ok) throw browserError(`CDP target listing returned HTTP ${response.status}`);
   const targets = await response.json();
   if (!Array.isArray(targets)) throw browserError("CDP target listing is invalid");
