@@ -136,7 +136,7 @@ layout, not a physical keyboard, device safe area or native WebView.
 - Design Tokens 只拥有颜色、字体、间距、尺寸、形状、阴影、层级和动效等设计值；不得拥有页面信息架构、权限、状态机、交互流程或验收。
 - Page/UI contract MUST 继续记录页面区域、组件选择、loading/empty/error/populated、responsive、权限呈现、交互和验收。
 - Markdown 是默认的人类 UI 合同。只有目标项目已声明非 LLM consumer、schema、validator、drift 和 retirement 时，才 MAY 增加 Page UI JSON/YAML；Forgeway 不要求项目为 AI 单独建立该格式。
-- Build、lint、token generation 和 Registry validation 只证明各自静态边界。键盘、focus、responsive、theme、视觉和真实交互仍需对应 browser 或 desktop evidence；未执行项保持 `Not verified`。
+- Build、lint、token generation 和 Registry validation 只证明各自静态边界。键盘、focus、responsive、theme、视觉和真实交互仍需对应 browser 或 desktop evidence；未执行项保持 `Not verified`。声称键盘可达时，须从真实前序状态按键到达并确认实际焦点；直接聚焦目标或仅用鼠标打开不算可达证据。
 - 声称视觉等价时，immutable evidence MUST 绑定当前实现 basis、任务拥有的截图字节和 viewport/state；baseline 与 candidate 不得静默覆盖。全图 RMSE、像素相似度或其它聚合图像指标是 diagnostic only，不能替代关键状态、可访问性、computed style 和 geometry 断言。容差必须来自页面合同或已接受基线，不得把某个项目的 `1px` 规则升级为通用常量。
 - 证据采集 MUST 到达真实可访问的目标状态或页面。为截图方便而使用不可达 DOM、拼接失真的 full-page capture 或静态 mock，不得证明运行等价；限制必须记录为 `Not verified`。
 
