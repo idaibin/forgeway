@@ -114,3 +114,27 @@ test("successful launch transfers profile, process and CDP ownership to the call
   result.session.close();
   assert.equal(closes, 1);
 });
+
+
+test("successful launcher waits for process close before removing the profile", async (t) => {
+  const f = fixture(t, (child, profile) => {
+    child.emit("spawn");
+    writeFileSync(join(profile, "DevToolsActivePort"), "1234\n");
+  });
+  f.options.connect = async () => ({ close() {} });
+  const r = await launchHeadless(process.execPath, f.options);
+  let cleanup;
+  f.child.kill = (signal) => {
+    f.kills.push(signal);
+    assert.equal(existsSync(r.profile), true);
+    setImmediate(() => {
+      f.child.signalCode = signal;
+      f.child.emit("exit", null, signal);
+      f.child.emit("close", null, signal);
+    });
+  };
+  cleanup = r.shutdown();
+  await Promise.all([cleanup, r.shutdown()]);
+  assert.deepEqual(f.kills, ["SIGTERM"]);
+  assert.equal(existsSync(r.profile), false);
+});

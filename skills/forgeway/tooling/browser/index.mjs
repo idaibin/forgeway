@@ -1,11 +1,10 @@
 import { mockCommand } from './mock/index.mjs';
 import { spawn, execFileSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { link, unlink } from "node:fs/promises";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { link, open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { constants as osConstants, tmpdir } from "node:os";
 import path from "node:path";
-import { finished } from "node:stream/promises";
 import { CdpSession, delay, discoverTargets, endpointUrl, evaluate, executeStep } from "./cdp.mjs";
 import { flowFingerprint, validateBrowserFlow } from "./flow.mjs";
 
@@ -87,6 +86,22 @@ export async function launchHeadless(chrome, {
   };
   const waitForClose = () => closed ? Promise.resolve(true) : boundedWait(settled.then(() => true), cleanupMs, false);
   const knownLive = () => child && Number.isInteger(child.pid) && child.pid > 0 && child.exitCode === null && child.signalCode === null && !exited && !closed && spawnCode === null;
+  const cleanupOwned = async () => {
+    if (child && !closed) {
+      if (knownLive()) { try { child.kill("SIGTERM"); } catch {} }
+      await waitForClose();
+      if (knownLive()) { try { child.kill("SIGKILL"); } catch {} await waitForClose(); }
+      // Exit without close is incomplete drain, not confirmed cleanup.
+      if (exited && !closed) { drainIncomplete = true; child.stderr?.destroy(); }
+    }
+    let cleanupConfirmed = (!child || closed) && !drainIncomplete;
+    if (cleanupConfirmed && profile) {
+      try { removeProfile(profile); } catch { cleanupConfirmed = false; }
+    }
+    return cleanupConfirmed;
+  };
+  let cleanupPromise;
+  const cleanupOnce = () => (cleanupPromise ??= cleanupOwned());
   try {
     profile = mkdtempSync(path.join(tmpdir(), "forgeway-browser-"));
     stage = "spawn";
@@ -146,21 +161,13 @@ export async function launchHeadless(chrome, {
     stage = "ready";
     stopCapture();
     pendingSession = undefined; // Transfer ownership only on successful return.
-    return { endpoint, target: pages[0], session, child, profile, launchDiagnostics: stats(null) };
+    return { endpoint, target: pages[0], session, child, profile, shutdown: async () => {
+      if (!await cleanupOnce()) fail("isolated Chrome shutdown was not confirmed", "BROWSER_RECORDING_CLEANUP_FAILED", 3);
+    }, launchDiagnostics: stats(null) };
   } catch (cause) {
     noteFailure(cause);
     closePendingSession();
-    if (child && !closed) {
-      if (knownLive()) { try { child.kill("SIGTERM"); } catch {} }
-      await waitForClose();
-      if (knownLive()) { try { child.kill("SIGKILL"); } catch {} await waitForClose(); }
-      // Exit without close is incomplete drain, not confirmed cleanup.
-      if (exited && !closed) { drainIncomplete = true; child.stderr?.destroy(); }
-    }
-    let cleanupConfirmed = (!child || closed) && !drainIncomplete;
-    if (cleanupConfirmed && profile) {
-      try { removeProfile(profile); } catch { cleanupConfirmed = false; }
-    }
+    const cleanupConfirmed = await cleanupOnce();
     const diagnostic = Object.freeze(stats(cleanupConfirmed));
     stopCapture();
     const code = Object.hasOwn(messages, failure.code) ? failure.code : "BROWSER_LAUNCH_FAILED";
@@ -178,28 +185,17 @@ async function nativeRecordingSupported(endpoint) {
   return !!page?.commands?.some((command) => command.name === "startScreenRecording") && !!page?.commands?.some((command) => command.name === "stopScreenRecording");
 }
 
-async function saveRecording(session, handle, file) {
-  const output = createWriteStream(file, { flags: "wx", mode: 0o600 });
+async function saveRecording(session, handle, output) {
   let bytes = 0;
-  try {
-    for (let index = 0; index < 100000; index += 1) {
-      const chunk = await session.send("IO.read", { handle, size: 1048576 });
-      const data = chunk.base64Encoded ? Buffer.from(chunk.data, "base64") : Buffer.from(chunk.data ?? "", "utf8");
-      bytes += data.length;
-      if (bytes > 2_000_000_000) fail("recording exceeds 2 GB limit", "BROWSER_RECORDING_TOO_LARGE", 3);
-      if (data.length && !output.write(data)) await new Promise((resolve) => output.once("drain", resolve));
-      if (chunk.eof) break;
-      if (index === 99999) fail("recording stream did not finish", "BROWSER_RECORDING_INCOMPLETE", 3);
-    }
-    output.end();
-    await finished(output);
-    await session.send("IO.close", { handle });
-    return bytes;
-  } catch (error) {
-    output.destroy();
-    await unlink(file).catch(() => {});
-    throw error;
+  for (let index = 0; index < 100000; index += 1) {
+    const chunk = await session.send("IO.read", { handle, size: 1048576 });
+    const data = chunk.base64Encoded ? Buffer.from(chunk.data, "base64") : Buffer.from(chunk.data ?? "", "utf8");
+    bytes += data.length;
+    if (bytes > 2_000_000_000) fail("recording exceeds 2 GB limit", "BROWSER_RECORDING_TOO_LARGE", 3);
+    if (data.length) await output.writeFile(data);
+    if (chunk.eof) return;
   }
+  fail("recording stream did not finish", "BROWSER_RECORDING_INCOMPLETE", 3);
 }
 
 export function inspectVideo(file, probe = execFileSync) {
@@ -242,7 +238,19 @@ async function record(flags) {
   let session;
   let target;
   let started = false;
+  let result;
+  let primary;
+  const cleanup = [];
+  const streams = new Set();
+  const rememberStream = (response) => {
+    if (response?.stream) streams.add(response.stream);
+    return response?.stream;
+  };
+  const attempt = async (step, run) => {
+    try { return await run(); } catch { cleanup.push(step); }
+  };
   const temporary = path.resolve(out) + `.partial-${randomUUID()}`;
+  let temporaryCreated = false;
   try {
     if (launch) {
       owned = await launchHeadless(one(flags, "chrome"));
@@ -256,8 +264,6 @@ async function record(flags) {
       if (target.url !== flow.target_url) fail("target URL differs from the fixed flow", "BROWSER_TARGET_MISMATCH", 3);
       session = await CdpSession.connect(target.webSocketDebuggerUrl);
     }
-    const endpoint = owned?.endpoint ?? one(flags, "endpoint");
-    if (!await nativeRecordingSupported(endpoint)) fail("this Chrome does not expose native screen recording", "BROWSER_RECORDING_UNAVAILABLE", 3);
     await session.send("Page.enable");
     await session.send("Runtime.enable");
     if (owned) {
@@ -276,38 +282,76 @@ async function record(flags) {
     }
     const cursor = { x: null, y: null };
     for (const step of flow.preflight ?? []) await executeStep(session, step, cursor);
-    const start = await session.send("Page.startScreenRecording", { audio: flow.capture.audio, maxWidth: flow.capture.max_width, maxHeight: flow.capture.max_height, frameRate: flow.capture.frame_rate });
+    let start;
+    // Method dispatch gives an authoritative capability result without relying on /json/protocol.
+    try {
+      start = await session.send("Page.startScreenRecording", { audio: flow.capture.audio, maxWidth: flow.capture.max_width, maxHeight: flow.capture.max_height, frameRate: flow.capture.frame_rate });
+    } catch (error) {
+      if (error.code === "BROWSER_CDP_ERROR" && error.protocolCode === -32601) {
+        fail("this Chrome does not expose native screen recording", "BROWSER_RECORDING_UNAVAILABLE", 3);
+      }
+      throw error;
+    }
+    const startHandle = rememberStream(start);
     started = true;
     let actions;
     let actionError;
     try {
       actions = await runRecordingActions(flow.steps, flow.max_duration_ms, (step) => executeStep(session, step, cursor));
     } catch (error) { actionError = error; }
-    const stop = await session.send("Page.stopScreenRecording");
-    started = false;
-    const handle = stop.stream ?? start.stream;
-    if (!handle) fail("native recording returned no stream", "BROWSER_RECORDING_INCOMPLETE", 3);
+    let stop;
+    try { stop = await session.send("Page.stopScreenRecording"); started = false; }
+    catch (error) {
+      if (!actionError) throw error;
+      cleanup.push("stop_recording");
+    }
+    const handle = rememberStream(stop) ?? startHandle;
     if (actionError) {
-      await session.send("IO.close", { handle }).catch(() => {});
+      if (!handle && stop) cleanup.push("missing_stream");
       throw actionError;
     }
-    await saveRecording(session, handle, temporary);
+    if (!handle) fail("native recording returned no stream", "BROWSER_RECORDING_INCOMPLETE", 3);
+    let output;
+    try {
+      output = await open(temporary, "wx", 0o600);
+      temporaryCreated = true;
+      await saveRecording(session, handle, output);
+    }
+    catch (error) {
+      if (output) await attempt("close_partial", () => output.close());
+      throw error;
+    }
+    await output.close();
     const video = inspectVideo(temporary);
     if (video.duration_seconds > flow.max_duration_ms / 1000 + 2) fail("recording duration exceeds the fixed flow", "BROWSER_VIDEO_INVALID", 3);
-    await link(temporary, out);
-    await unlink(temporary);
     const smooth = video.measured_fps >= flow.capture.min_fps && video.p95_frame_gap_ms <= 100 && video.max_frame_gap_ms <= 500;
-    return { schema_version: "forgeway-browser-recording/1", status: smooth ? "pass" : "partial", target_id: target.id, target_url_sha256: flowFingerprint(Buffer.from(flow.target_url)), flow_sha256: sha256, action_count: actions.length, actions, video: { ...video, path: path.resolve(out), min_fps: flow.capture.min_fps, smoothness_verified: smooth }, authorizes_delivery: false };
-  } finally {
-    if (started) await session?.send("Page.stopScreenRecording").catch(() => {});
-    session?.close();
-    await unlink(temporary).catch(() => {});
-    if (owned) {
-      owned.child.kill("SIGTERM");
-      await delay(300);
-      rmSync(owned.profile, { recursive: true, force: true });
-    }
+    result = { schema_version: "forgeway-browser-recording/1", status: smooth ? "pass" : "partial", target_id: target.id, target_url_sha256: flowFingerprint(Buffer.from(flow.target_url)), flow_sha256: sha256, action_count: actions.length, actions, video: { ...video, path: path.resolve(out), min_fps: flow.capture.min_fps, smoothness_verified: smooth }, authorizes_delivery: false };
+  } catch (error) { primary = error; }
+  if (started) {
+    await attempt("stop_retry", async () => rememberStream(await session.send("Page.stopScreenRecording")));
   }
+  for (const handle of streams) await attempt("close_stream", () => session.send("IO.close", { handle }));
+  if (session) await attempt("close_session", () => session.close());
+  if (owned) await attempt("close_owned_browser", () => owned.shutdown());
+  if (!primary && !cleanup.length) {
+    try { await link(temporary, out); } catch (error) { primary = error; }
+  }
+  if (temporaryCreated) await attempt("remove_partial", async () => {
+    try { await unlink(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  });
+  if (primary) {
+    // Capture and publication have already started; preserve the underlying error code.
+    primary.exitCode ??= 3;
+    if (cleanup.length) {
+      primary.message += ` (recording cleanup: ${cleanup.join(", ")})`;
+    }
+    throw primary;
+  }
+  if (cleanup.some((step) => step !== "remove_partial")) {
+    fail(`recording cleanup failed: ${cleanup.join(", ")}`, "BROWSER_RECORDING_CLEANUP_FAILED", 3);
+  }
+  if (cleanup.length) result.cleanup_warning = cleanup;
+  return result;
 }
 
 // A present launcher can still be broken. Keep version probes bounded and

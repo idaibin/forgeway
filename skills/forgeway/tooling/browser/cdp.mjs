@@ -16,7 +16,11 @@ export class CdpSession {
       const pending = this.pending.get(message.id);
       this.pending.delete(message.id);
       clearTimeout(pending.timer);
-      if (message.error) pending.reject(browserError(`${pending.method}: ${message.error.message}`, "BROWSER_CDP_ERROR"));
+      if (message.error) {
+        const failure = browserError(`${pending.method}: ${message.error.message}`, "BROWSER_CDP_ERROR");
+        if (Number.isInteger(message.error.code)) failure.protocolCode = message.error.code;
+        pending.reject(failure);
+      }
       else pending.resolve(message.result ?? {});
     });
     socket.addEventListener("close", () => {
