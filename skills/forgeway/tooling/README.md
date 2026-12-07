@@ -5,9 +5,8 @@
 `forgeway pack doctor` checks local Info-ZIP availability. After an authorized build
 has completed, `forgeway pack create dist --project project-name` creates a checked
 ZIP on the desktop; `--out <existing-directory>` selects another destination.
-`--dry-run` previews without writing. `npm run build:product-ui:pack` explicitly
-builds Forgeway Product UI and packs its `product-ui/dist` only after build success.
-Normal build commands do not package automatically. See
+`--dry-run` previews without writing. Run the project's own build first; Forgeway
+packages existing output and does not start a build. See
 [REQ-FORGEWAY-003](../product/features/REQ-FORGEWAY-003-pack-and-cli-install.md).
 
 The CLI ships with the Skill. Resolve the verified absolute directory of the
@@ -322,11 +321,15 @@ It does not clone projects, guess commands, execute target repositories, modify 
 
 ## External read-only validation
 
+Run the bundled validator from the target working directory. Paths after the
+flags are relative to that directory; the verified Skill copy must have its
+locked runtime dependencies installed.
+
 ```bash
-npm run validate -- --artifact project ../target/delivery/project.yaml
-npm run validate -- --artifact requirement ../target/delivery/requirements/REQ-DEMO-001.yaml
-npm run validate -- --portfolio evaluation/portfolio.example.yaml
-npm run validate -- \
+node "<skill-directory>/tooling/validate.mjs" --artifact project delivery/project.yaml
+node "<skill-directory>/tooling/validate.mjs" --artifact requirement delivery/requirements/REQ-DEMO-001.yaml
+node "<skill-directory>/tooling/validate.mjs" --portfolio .codex/artifacts/portfolio.lock.yaml
+node "<skill-directory>/tooling/validate.mjs" \
   --portfolio-result .codex/artifacts/portfolio-result.yaml \
   --portfolio .codex/artifacts/portfolio.lock.yaml
 ```
@@ -418,7 +421,7 @@ in [project capabilities](../standards/project-capabilities.md).
 
 `exportNativeWorkspace(projection, { verifyExport })` maps validated Context Projection v1 to the existing Product UI v2 read-only shape. Its required host verifier binds projection/event hashes, Run, input/result Packages and basis; content hashes alone cannot grant trust. It does not install a provider, open private storage, create a native session, calculate new gates, or silently return the demo. This port has no new persistent format: existing contracts/validators and host-owned codecs retain their version, drift and retirement ownership.
 
-Run `npm run test:context` for the existing context fixture and the native capture fixture. A passing fresh-process machine readback is distinct from second-AI, browser and full engineering acceptance.
+A passing fresh-process machine readback is distinct from second-AI, browser and full engineering acceptance.
 
 ## Browser Mock verification
 
@@ -561,5 +564,3 @@ establish effective permission, accepted design, source authenticity or freshnes
 An existing host may separately read the useful selected locator and verify its
 hash, but this command never fetches a body, starts a Skill/Agent, or executes a
 prompt. See [optional-reference rules and limits](../standards/project-capabilities.md#optional-handbook-references).
-Run the ordinary-file focused contract with `npm run test:references`; it does not
-exercise special-file readers, browser execution or live host adoption.
