@@ -427,220 +427,55 @@ if (externalCase) {
     ["urn:forgeway:portfolio:v1", "templates/portfolio.yaml"],
     ["urn:forgeway:portfolio-result:v1", "templates/portfolio-result.yaml"]
   ];
-  for (const [schemaId, relative] of templateCases) validate(schemaId, readYaml(relative), relative);
-
-  const systemCases = [
-    ["urn:forgeway:requirement:v1", "product/features/REQ-FORGEWAY-001.yaml"]
-  ];
-  for (const [schemaId, relative] of systemCases) validate(schemaId, readYaml(relative), relative);
-
-  for (const kind of ["project", "requirement", "task", "change", "evidence", "portfolio", "portfolio-result"]) {
-    const schemaId = `urn:forgeway:${kind}:v1`;
-    validate(schemaId, readYaml(`fixtures/valid/${kind}.yaml`), `fixtures/valid/${kind}.yaml`);
-    validate(schemaId, readYaml(`fixtures/invalid/${kind}.yaml`), `fixtures/invalid/${kind}.yaml`, false);
+  const templates = new Map();
+  for (const [schemaId, relative] of templateCases) {
+    const data = readYaml(relative);
+    templates.set(schemaId, data);
+    validate(schemaId, data, relative);
+    validate(schemaId, { ...data, schema_version: "unsupported" }, `${relative}:invalid-version`, false);
   }
 
-  validatePortfolioBinding(
-    readYaml("fixtures/valid/portfolio.yaml"),
-    readYaml("fixtures/valid/portfolio-result.yaml"),
-    fs.readFileSync(path.join(root, "fixtures/valid/portfolio.yaml")),
-    "fixtures/valid/portfolio-result-binding"
-  );
+  validate("urn:forgeway:context-projection:v1", {}, "context-projection:missing-fields", false);
 
-  validate(
-    "urn:forgeway:project:v1",
-    readYaml("fixtures/valid/project-1.1-polyrepo.yaml"),
-    "fixtures/valid/project-1.1-polyrepo.yaml"
-  );
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/valid/portfolio-1.1.yaml"),
-    "fixtures/valid/portfolio-1.1.yaml"
-  );
-  validate(
-    "urn:forgeway:portfolio-result:v1",
-    readYaml("fixtures/valid/portfolio-result-1.1-partial.yaml"),
-    "fixtures/valid/portfolio-result-1.1-partial.yaml"
-  );
-  validatePortfolioBinding(
-    readYaml("fixtures/valid/portfolio-1.1.yaml"),
-    readYaml("fixtures/valid/portfolio-result-1.1-partial.yaml"),
-    fs.readFileSync(path.join(root, "fixtures/valid/portfolio-1.1.yaml")),
-    "fixtures/valid/portfolio-result-1.1-binding"
-  );
+  const requirement = "product/features/REQ-FORGEWAY-001.yaml";
+  validate("urn:forgeway:requirement:v1", readYaml(requirement), requirement);
 
-  for (const relative of [
-    "fixtures/invalid/project-1.1-topology.yaml",
-    "fixtures/invalid/project-1.1-component-ref.yaml",
-    "fixtures/invalid/project-1.1-duplicates.yaml",
-    "fixtures/invalid/project-1.1-repository-identity.yaml"
-  ]) {
-    validate("urn:forgeway:project:v1", readYaml(relative), relative, false);
-  }
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/invalid/portfolio-1.1-manifest-ref.yaml"),
-    "fixtures/invalid/portfolio-1.1-manifest-ref.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/invalid/portfolio-1.1-campaign-path.yaml"),
-    "fixtures/invalid/portfolio-1.1-campaign-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/invalid/portfolio-1.1-required-gate-unowned.yaml"),
-    "fixtures/invalid/portfolio-1.1-required-gate-unowned.yaml",
-    false
-  );
-  for (const relative of [
-    "fixtures/invalid/portfolio-result-1.1-gate-evidence.yaml",
-    "fixtures/invalid/portfolio-result-1.1-pass-partial.yaml",
-    "fixtures/invalid/portfolio-result-1.1-pass-not-run.yaml",
-    "fixtures/invalid/portfolio-result-1.1-evidence-reuse.yaml",
-    "fixtures/invalid/portfolio-result-1.1-required-not-applicable.yaml",
-    "fixtures/invalid/portfolio-result-1.1-partial-empty-evidence.yaml",
-    "fixtures/invalid/portfolio-result-1.1-fail-empty-evidence.yaml",
-    "fixtures/invalid/portfolio-result-1.1-blocked-empty-evidence.yaml"
-  ]) {
-    validate("urn:forgeway:portfolio-result:v1", readYaml(relative), relative, false);
-  }
-  const invalidComponentBinding = readYaml("fixtures/invalid/portfolio-result-1.1-binding-component.yaml");
-  validate(
-    "urn:forgeway:portfolio-result:v1",
-    invalidComponentBinding,
-    "fixtures/invalid/portfolio-result-1.1-binding-component.yaml:schema"
-  );
-  validatePortfolioBinding(
-    readYaml("fixtures/valid/portfolio-1.1.yaml"),
-    invalidComponentBinding,
-    fs.readFileSync(path.join(root, "fixtures/valid/portfolio-1.1.yaml")),
-    "fixtures/invalid/portfolio-result-1.1-binding-component.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:evidence:v1",
-    readYaml("fixtures/invalid/evidence-1.0-reason-code.yaml"),
-    "fixtures/invalid/evidence-1.0-reason-code.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:evidence:v1",
-    readYaml("fixtures/invalid/evidence-artifact-absolute-path.yaml"),
-    "fixtures/invalid/evidence-artifact-absolute-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:project:v1",
-    readYaml("fixtures/invalid/project-home-path.yaml"),
-    "fixtures/invalid/project-home-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:project:v1",
-    readYaml("fixtures/invalid/project-parent-path.yaml"),
-    "fixtures/invalid/project-parent-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:project:v1",
-    readYaml("fixtures/invalid/project-backslash-path.yaml"),
-    "fixtures/invalid/project-backslash-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:project:v1",
-    readYaml("fixtures/invalid/project-windows-drive-path.yaml"),
-    "fixtures/invalid/project-windows-drive-path.yaml",
-    false
-  );
-  validate(
-    "urn:forgeway:evidence:v1",
-    readYaml("fixtures/invalid/evidence-unsafe-limitation-path.yaml"),
-    "fixtures/invalid/evidence-unsafe-limitation-path.yaml",
-    false
-  );
-  for (const relative of [
-    "fixtures/invalid/evidence-unsafe-home-text.yaml",
-    "fixtures/invalid/evidence-unsafe-parent-text.yaml",
-    "fixtures/invalid/evidence-unsafe-windows-text.yaml",
-    "fixtures/invalid/evidence-unsafe-unc-text.yaml"
-  ]) {
-    validate("urn:forgeway:evidence:v1", readYaml(relative), relative, false);
-  }
-  validate(
-    "urn:forgeway:portfolio-result:v1",
-    readYaml("fixtures/valid/portfolio-result-1.1-blocked.yaml"),
-    "fixtures/valid/portfolio-result-1.1-blocked.yaml"
-  );
-  validatePortfolioBinding(
-    readYaml("fixtures/valid/portfolio-1.1.yaml"),
-    readYaml("fixtures/valid/portfolio-result-1.1-blocked.yaml"),
-    fs.readFileSync(path.join(root, "fixtures/valid/portfolio-1.1.yaml")),
-    "fixtures/valid/portfolio-result-1.1-blocked-binding"
-  );
+  // Reuse the shipped examples as synthetic inputs without adding an install-only fixture tree.
+  const projectId = "urn:forgeway:project:v1";
+  const project = templates.get(projectId);
+  validate(projectId, { ...project, topology: "polyrepo" }, "project:invalid-topology", false);
+  const orphanComponent = structuredClone(project);
+  orphanComponent.components[0].repository_id = "unknown-repository";
+  validate(projectId, orphanComponent, "project:invalid-component-reference", false);
+  const escapingProject = structuredClone(project);
+  escapingProject.components[0].path = "../outside";
+  validate(projectId, escapingProject, "project:escaping-component-path", false);
 
-  for (const relative of ["fixtures/valid/evidence-artifact.yaml", "fixtures/valid/evidence-runtime.yaml", "fixtures/valid/evidence-runtime-blocked.yaml"]) {
-    validate("urn:forgeway:evidence:v1", readYaml(relative), relative);
-  }
-
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/invalid/portfolio-duplicate.yaml"),
-    "fixtures/invalid/portfolio-duplicate.yaml",
-    false
-  );
-
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("fixtures/invalid/portfolio-profile.yaml"),
-    "fixtures/invalid/portfolio-profile.yaml",
-    false
-  );
-
-  for (const relative of [
-    "fixtures/invalid/portfolio-result-count.yaml",
-    "fixtures/invalid/portfolio-result-duplicate.yaml",
-    "fixtures/invalid/portfolio-result-profile.yaml"
-  ]) {
-    validate("urn:forgeway:portfolio-result:v1", readYaml(relative), relative, false);
-  }
-
-  for (const relative of [
-    "fixtures/invalid/portfolio-result-binding-hash.yaml",
-    "fixtures/invalid/portfolio-result-binding-system.yaml",
-    "fixtures/invalid/portfolio-result-binding-project-id.yaml",
-    "fixtures/invalid/portfolio-result-binding-project.yaml",
-    "fixtures/invalid/portfolio-result-binding-gates.yaml",
-    "fixtures/invalid/portfolio-result-binding-requirements.yaml"
-  ]) {
-    const result = readYaml(relative);
-    validate("urn:forgeway:portfolio-result:v1", result, `${relative}:schema`);
-    validatePortfolioBinding(
-      readYaml("fixtures/valid/portfolio.yaml"),
-      result,
-      fs.readFileSync(path.join(root, "fixtures/valid/portfolio.yaml")),
-      relative,
-      false
-    );
-  }
-
-  validate(
-    "urn:forgeway:portfolio:v1",
-    readYaml("evaluation/portfolio.example.yaml"),
-    "evaluation/portfolio.example.yaml"
-  );
-
-  const brokenFixture = path.join(root, "fixtures/invalid/markdown-broken.md");
-  if (markdownLinkFindings(brokenFixture).length === 0) {
-    errors.push({ label: "fixtures/invalid/markdown-broken.md", issue: "negative link fixture unexpectedly passed" });
-  } else {
-    validated.push("fixtures/invalid/markdown-broken.md");
-  }
-
-  for (const file of walk(root).filter((name) => name.endsWith(".md") && name !== brokenFixture)) {
+  const portfolioId = "urn:forgeway:portfolio:v1";
+  const portfolio = templates.get(portfolioId);
+  validate(portfolioId, { ...portfolio, expected_projects: portfolio.expected_projects + 1 }, "portfolio:invalid-count", false);
+  const wrongCampaign = structuredClone(portfolio);
+  wrongCampaign.projects[0].project_manifest = "evaluation/campaigns/other-campaign/sample-project/project.yaml";
+  validate(portfolioId, wrongCampaign, "portfolio:wrong-campaign-path", false);
+  const resultId = "urn:forgeway:portfolio-result:v1";
+  const portfolioBytes = fs.readFileSync(path.join(root, "templates/portfolio.yaml"));
+  const result = {
+    ...templates.get(resultId),
+    portfolio_sha256: createHash("sha256").update(portfolioBytes).digest("hex")
+  };
+  const emptyGateEvidence = structuredClone(result);
+  emptyGateEvidence.projects[0].components[0].gate_evidence.runtime = [];
+  validate(resultId, emptyGateEvidence, "portfolio-result:missing-partial-gate-evidence", false);
+  const reusedGateEvidence = structuredClone(result);
+  const gates = reusedGateEvidence.projects[0].gate_evidence;
+  gates.runtime = [...gates.source];
+  validate(resultId, reusedGateEvidence, "portfolio-result:reused-gate-evidence", false);
+  validatePortfolioBinding(portfolio, result, portfolioBytes, "portfolio-result:bound");
+  validatePortfolioBinding(portfolio, { ...result, portfolio_sha256: "0".repeat(64) }, portfolioBytes, "portfolio-result:wrong-hash", false);
+  const wrongBasis = structuredClone(result);
+  wrongBasis.projects[0].repositories[0].commit_sha = "0".repeat(40);
+  validatePortfolioBinding(portfolio, wrongBasis, portfolioBytes, "portfolio-result:wrong-basis", false);
+  for (const file of walk(root).filter((name) => name.endsWith(".md"))) {
     errors.push(...markdownLinkFindings(file));
   }
 }

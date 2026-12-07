@@ -37,11 +37,7 @@ forgeway browser mock native-status --directory <channel>
 
 ## 真实运行验证
 
-```sh
-node fixtures/browser-mock/native-browser.mjs --chrome <Chrome-for-Testing-executable> --output <new-evidence-directory>
-```
-
-运行器只创建任务自有的1920×1080无界面Profile，在其 NativeMessagingHosts 目录注册 host；测试页面和登录 Cookie 均为合成 fixture。经实际 Chrome→host→CLI→扩展→页面验证同步、分片、更新、刷新、新标签页、在线状态、来源权限拒绝、host崩溃恢复和浏览器重启；结束关闭自有浏览器。该结果不替代当前用户Chrome或目标业务项目验收。
+公开仓库未分发独立浏览器验收脚本。需要验证时，用任务自有的隔离 Chrome Profile 和合成页面，检查 Chrome → host → CLI → 扩展 → 页面链路中的同步、分片、刷新、新标签页、在线状态、来源拒绝、host 恢复和浏览器重启。隔离验收不能代替用户 Chrome 或业务项目验收。
 
 ## 官方 DevTools MCP 最小接入
 

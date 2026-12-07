@@ -178,8 +178,9 @@ Example flow:
 - `delivery/` owns immutable PackageManifest, Run, Attempt, Observation, Receipt and
   data-driven gate projection. Derived reports are never projection inputs.
 
-Run `npm test` to execute Schema semantics plus both machine-core fixtures. The
-SQLite stores and rendered maps are run-local outputs and are not committed.
+Run `npm test` from the repository root for the maintained regressions, including
+the bundled artifact checks and HTTP/SQLite benchmarks. The SQLite stores and
+rendered maps are run-local outputs and are not committed.
 
 ## Development toolchain and checks
 
@@ -189,14 +190,20 @@ executables; npm retains dependency installation, scripts and `package-lock.json
 Check `node --version`, `npm --version` and the CLI `--help` from this repository.
 The declared runtime engine floor is distinct from the fixed development version;
 a pass on the development version does not prove every supported lower version.
-CI explicitly prepares the same managed versions before `npm ci`.
+From the repository root, install the locked Skill dependencies and run only the
+relevant workspace tests while iterating. The Skill package has no separate
+`test:*` scripts.
 
-During iteration select the affected `test:workflow`, `test:delivery`,
-`test:context`, `test:capability` or `test:product-ui:model` script. Typecheck uses
-noEmit. Workflow recovery checks create and clean temporary databases and invoke
-fresh local CLI processes; they do not require a target-project database.
-`npm test` also starts the HTTP demo; run it only when that service boundary is
-authorized. Full-suite, browser and installation evidence remain separate.
+```sh
+npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+node skills/forgeway/tooling/validate.mjs --all
+node tests/workspace/test-workflow-state-validation.mjs
+node --test tests/workspace/test-delivery-receipts.mjs
+npm test
+```
+
+The root test suite starts an isolated HTTP demo for its benchmark. Full-suite,
+real browser and host installation evidence remain separate.
 
 ## Workspace initialization and physical checks
 
@@ -302,22 +309,19 @@ The resolver accepts strict JSON only. It rejects duplicate object keys recursiv
 including escaped spellings of the same key, before semantic validation; parse errors
 do not echo caller-provided JSON.
 
-`validate.mjs` is the Artifact validation entry point in v1. It:
+From the repository root, run `node skills/forgeway/tooling/validate.mjs --all`.
+From an installed Skill directory with locked dependencies, run
+`node tooling/validate.mjs --all`. This bundled, read-only check:
 
-- compiles every JSON Schema;
-- validates machine templates and positive fixtures;
-- requires every negative fixture to fail;
-- enforces Portfolio count/profile/unique-ID rules;
-- enforces topology cardinality, repository/component uniqueness and references;
-- validates campaign-owned and project-owned manifest placement without reading target repositories;
-- binds 1.1 Portfolio Results to repository/component basis and required gates;
-- aggregates required component gates, rejects required `not-applicable`, and requires gate-specific Evidence IDs for `pass`, `fail`, `partial` and `blocked`;
-- rejects duplicate repository identity values, cross-gate Evidence reuse within one result scope and campaign manifest paths outside their exact campaign;
-- rejects absolute or parent-traversal paths and secret-value fields;
-- checks repository-local Markdown links;
-- emits a concise JSON result and exits non-zero on any finding.
+- validates the shipped Artifact and Portfolio templates and example Requirement;
+- checks selected invalid versions, topology, references, paths, gate evidence,
+  and Portfolio Result binding using synthetic variants of the shipped templates;
+- checks relative Markdown link targets inside the Skill, not anchors or remote URLs;
+- emits JSON and exits non-zero when a check fails.
 
-It does not clone projects, guess commands, execute target repositories, modify files, or collect credentials. Target execution remains a separately authorized consumer.
+It registers the shipped schemas, but does not certify every runtime schema or
+execute a target repository. The root test suite runs it from the source and
+checks the installed distribution separately.
 
 ## External read-only validation
 
@@ -365,10 +369,9 @@ accidental snapshot replacement. It has no auth, network, installation or execut
 step. See the [handoff contract](../runtime/capability-handoff.md) for lifecycle and
 the [optional project decision template](../templates/project-capabilities.md).
 
-Focused acceptance: `node fixtures/capability/test-check.mjs`. This module extends
-the existing Node ESM CLI and its declared Node engine floor; it deliberately uses
-the existing filesystem/hash APIs rather than introducing a Bun-only dependency.
-It does not claim Bun or Deno runtime parity or change package-manager ownership.
+Verify capability behavior with the CLI above against fixed Registry and adapter
+snapshots. The public checkout ships no standalone capability fixture command.
+The CLI uses Node ESM; Bun and Deno runtime parity is not claimed.
 
 ## Capability directory
 
@@ -411,9 +414,8 @@ and 64 links are bounded. Malformed/oversized inputs exit 2 with no success repo
 Rerun after source snapshot changes; link targets are not read or certified.
 Default inspect/resolve/check retain their current output and permission semantics.
 
-Acceptance stays in `node fixtures/capability/test-check.mjs`, which also runs the
-directory consumer fixtures. Scope/ownership/version/drift/retirement are defined
-in [project capabilities](../standards/project-capabilities.md).
+Directory acceptance uses the same fixed snapshots and the command above. See
+[project capabilities](../standards/project-capabilities.md) for lifecycle rules.
 
 ## Native artifact capture and fixed export
 
@@ -499,8 +501,9 @@ or stopped/running stages never load supplied catalog snapshots. See
 [the owner contract](../standards/workflow-stages.md#single-step-dispatch-view).
 Canonical resolver/manifest checks in `capability-core.mjs` now serve both existing
 capability CLI and this consumer; no process, file, argv or stdout API exists there.
-Run `node fixtures/workflow-stage/test-dispatch.mjs` plus existing capability,
-workflow and full repository gates. This view triggers no usage collection or analysis.
+From the repository root, run `node tests/workspace/test-dispatch-snapshot-encoding.mjs`
+for the snapshot-encoding regression. To verify dispatch results, use the command
+above with the exact graph and catalog snapshots. This view collects no usage data.
 
 The read-only Graph reader currently requires a completed rollback-journal SQLite
 snapshot with no WAL/SHM/journal sidecars. It rejects WAL before opening SQLite

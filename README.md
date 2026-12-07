@@ -30,12 +30,15 @@ node "$FORGEWAY_DIR/tooling/forgeway.mjs" version
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行仓库回归及 HTTP、SQLite 两份基准；浏览器启动诊断使用替身进程，包校验、分发、真实浏览器与宿主加载需分别验证。
+在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
 
 ```sh
 npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+node skills/forgeway/tooling/validate.mjs --all
 npm test
 ```
+
+依赖目录由 Git 忽略，锁文件和未忽略的新增源码仍计入只读源码包。
 
 HTTP 基准在临时目录调用包内 CLI 生成示例，检查回环服务响应、分页、同用户双令牌和重启读回。12 个负载阶段共校验 1,440 次列表读取，另计 12 次预热和功能检查，输出逐请求耗时与终态。SQLite 基准使用示例迁移和合成数据，断言全表扫描和索引查找各自的查询计划；每组预热 10 次、计时 100 次，每次均核对同一组 20 条结果。两项基准的耗时仅用于同条件比较。
 

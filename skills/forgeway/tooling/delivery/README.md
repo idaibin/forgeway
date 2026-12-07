@@ -293,10 +293,8 @@ and Observation via `listReceipts`/`getObservation`, then use `projectPredicates
 `deliveryClosureFindings` and `projectNextAction` against its actual workflow state.
 Missing stage-exit evidence stays missing; this adapter does not complete stages.
 
-Run the deterministic synthetic fixture with
-`node fixtures/delivery-v2/test-codex-post-tool-use.mjs`. It supplies test-only
-ports; no native hook is configured/emitted, no model or business command runs,
-and no actual target is contacted. Live acceptance additionally requires a
+The public checkout does not ship a standalone synthetic fixture for this adapter.
+Root receipt regressions do not configure or emit a native hook. Live acceptance requires a
 separately authorized host registration, authentic emitted event, actual loaded
 handler byte hash, trusted owner binding and independent target readback. Native
 configuration `currentHash` alone does not hash external handler bytes.
