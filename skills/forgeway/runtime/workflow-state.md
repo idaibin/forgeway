@@ -166,10 +166,8 @@ reject absent, valued and repeated copy flags without source-byte changes.
 For an already completed, fixed rollback-journal snapshot, change the caller explicitly:
 
 ```bash
-# Direct source invocation; the caller supplies both fixed input paths.
-node tooling/workflow-stage.mjs next --copy-snapshot --state <workflow-state.json> --delivery-db <completed-snapshot.sqlite>
-# Existing npm script: forward arguments after the npm separator.
-npm run workflow:next -- --copy-snapshot --state <workflow-state.json> --delivery-db <completed-snapshot.sqlite>
+# Run from the Skill directory and replace both filenames with your fixed input paths.
+node tooling/workflow-stage.mjs next --copy-snapshot --state workflow-state.json --delivery-db completed-snapshot.sqlite
 ```
 
 Opt-in dispatch adds `--view dispatch` and the selected Stage's exact capability

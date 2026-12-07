@@ -246,7 +246,7 @@ existing `node tooling/validate.mjs --artifact project <manifest.yaml>` once a p
 owner has real commits, owners, contracts and commands to record.
 
 Lifecycle, limitations and required acceptance: [Workspace Bootstrap v1](../standards/workspace-bootstrap.md).
-Focused gate: `npm run test:workspace`. This extends the existing Node ESM CLI; no
+Verify the generated target with the `workspace check` and `workspace resolve` commands above. This extends the existing Node ESM CLI; no
 runtime/package-manager migration or Bun/Deno compatibility claim is made.
 
 The opt-in HTTP demo materializes example backend/frontend source and SQLite migration,
@@ -271,7 +271,7 @@ is producer, this CLI is the non-LLM consumer, `tooling/http-api-profile.mjs` is
 validator, the fixed hash/version is the drift rule, and versioned replacement is the
 retirement rule. Any byte/lifecycle change requires a new `profile_version`; it does
 not replace project-native OpenAPI, DTOs or authentication.
-Focused acceptance: `npm run test:http-api-profile`.
+From the Skill directory, run `node tooling/forgeway.mjs standards resolve` to check the shipped default profile. To verify adoption, also resolve the target project’s actual override, if any.
 
 Minimal override input (JSON only; it is read but never rewritten):
 

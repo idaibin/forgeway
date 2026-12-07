@@ -17,11 +17,11 @@ The Registry is not a Skill catalog and never identifies a model, Provider, CLI,
 
 ## Runtime selection
 
-For one Run, the host supplies a current workflow-state snapshot containing the Run input Package, Stage input/result Packages, Attempts, Evidence refs, typed drift events, and active interrupts. The selector reopens the persistent Delivery Graph and validates every referenced entity. The portable contract names the operations, not a host-specific command-line invocation:
+For one Run, the host supplies a current workflow-state snapshot containing the Run input Package, Stage input/result Packages, Attempts, Evidence refs, typed drift events, and active interrupts. The selector reopens the persistent Delivery Graph and validates every referenced entity. From the Forgeway Skill directory, validate the registry and inspect a fixed snapshot:
 
 ```bash
-npm run workflow:validate
-npm run workflow:next
+node tooling/workflow-stage.mjs validate
+node tooling/workflow-stage.mjs next --copy-snapshot --state workflow-state.json --delivery-db completed-snapshot.sqlite
 ```
 
 CLI v2 requires explicit bounded-copy admission for both views; see [migration and failure recovery](./workflow-state.md#cli-v2-snapshot-admission-migration). This queries a derived view; it does not execute a Stage or update an installed host.
