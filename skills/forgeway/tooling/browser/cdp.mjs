@@ -87,8 +87,31 @@ export async function evaluate(session, expression) {
 
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function elementState(session, selector) {
-  return evaluate(session, `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return { found: false, visible: false }; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return { found: true, visible: !!(r.width && r.height && s.visibility !== 'hidden' && s.display !== 'none'), x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: el.matches(':disabled,[aria-disabled="true"]') }; })()`);
+export async function elementState(session, selector, point) {
+  return evaluate(session, `(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return { found: false, visible: false };
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    const { x, y } = ${JSON.stringify(point ?? null)} ?? {
+      x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2)
+    };
+    return {
+      found: true,
+      visible: !!(r.width && r.height && s.visibility !== 'hidden' && s.display !== 'none'),
+      x, y,
+      disabled: el.matches(':disabled,[aria-disabled="true"]'),
+      hittable: el.contains(document.elementFromPoint(x, y))
+    };
+  })()`);
+}
+
+async function pointerTarget(session, selector, point) {
+  const state = await elementState(session, selector, point);
+  if (!state.visible || state.disabled || !state.hittable) {
+    throw browserError("pointer cannot reach the visible, enabled action target", "BROWSER_TARGET_NOT_ACTIONABLE");
+  }
+  return { x: state.x, y: state.y };
 }
 
 export async function waitForState(session, selector, state, timeoutMs) {
@@ -110,13 +133,7 @@ export async function executeStep(session, step, cursor) {
   }
   if (step.action === "pause") return delay(step.duration_ms);
   if (step.action === "scroll") return session.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: step.x, y: step.y, deltaX: 0, deltaY: step.delta_y });
-  let target;
-  if (step.action === "move") target = { x: step.x, y: step.y };
-  else {
-    const state = await elementState(session, step.selector);
-    if (!state.visible || state.disabled) throw browserError("action target is not visible or enabled", "BROWSER_TARGET_NOT_ACTIONABLE");
-    target = { x: state.x, y: state.y };
-  }
+  const target = step.action === "move" ? { x: step.x, y: step.y } : await pointerTarget(session, step.selector);
   const duration = step.action === "click" ? 0 : step.duration_ms;
   const count = Math.max(1, Math.ceil(duration / 16));
   const from = cursor.x === null ? target : cursor;
@@ -130,6 +147,8 @@ export async function executeStep(session, step, cursor) {
   cursor.x = target.x;
   cursor.y = target.y;
   if (step.action === "click") {
+    // Moving the pointer can trigger layout changes or reveal an overlay.
+    await pointerTarget(session, step.selector, target);
     await session.send("Input.dispatchMouseEvent", { type: "mousePressed", x: target.x, y: target.y, button: "left", clickCount: 1 });
     await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: target.x, y: target.y, button: "left", clickCount: 1 });
   }

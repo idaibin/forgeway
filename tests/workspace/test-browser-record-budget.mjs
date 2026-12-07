@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CdpSession } from "../../skills/forgeway/tooling/browser/cdp.mjs";
+import { runInNewContext } from "node:vm";
+import { CdpSession, executeStep } from "../../skills/forgeway/tooling/browser/cdp.mjs";
 import { browserCommand, inspectVideo, runRecordingActions } from "../../skills/forgeway/tooling/browser/index.mjs";
 
 function run(durations, maxDurationMs) {
@@ -64,6 +65,51 @@ test("recording smoothness only counts frames from the primary video stream", ()
   assert.equal(result.measured_fps, 8);
   assert.equal(result.p95_frame_gap_ms, 125);
   assert.equal(result.max_frame_gap_ms, 125);
+});
+
+
+function pointerFixture({ blocked = false, blockOnMove = false } = {}) {
+  const events = [];
+  const child = {};
+  const element = {
+    getBoundingClientRect: () => ({ x: 10, y: 15, width: 40, height: 10 }),
+    matches: () => false,
+    contains: node => node === child,
+  };
+  const context = {
+    document: {
+      querySelector: selector => selector === "#target" ? element : null,
+      elementFromPoint: (x, y) => !blocked && x === 30 && y === 20 ? child : {},
+    },
+    getComputedStyle: () => ({ visibility: "visible", display: "block" }),
+  };
+  const session = {
+    async send(method, params) {
+      if (method === "Runtime.evaluate") return { result: { value: runInNewContext(params.expression, context) } };
+      assert.equal(method, "Input.dispatchMouseEvent");
+      assert.equal(params.x, 30);
+      assert.equal(params.y, 20);
+      events.push(params.type);
+      if (blockOnMove && params.type === "mouseMoved") blocked = true;
+    },
+  };
+  return { events, run: (action = "click") => executeStep(session, { action, selector: "#target", duration_ms: 0 }, { x: null, y: null }) };
+}
+
+test("recording does not dispatch a click or hover onto an obstructing element", async () => {
+  const fixture = pointerFixture({ blocked: true });
+  await assert.rejects(fixture.run(), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  await assert.rejects(fixture.run("hover"), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  assert.deepEqual(fixture.events, []);
+});
+
+test("recording accepts a nested hit and checks again after moving the pointer", async () => {
+  const normal = pointerFixture();
+  await normal.run();
+  assert.deepEqual(normal.events, ["mouseMoved", "mousePressed", "mouseReleased"]);
+  const blocked = pointerFixture({ blockOnMove: true });
+  await assert.rejects(blocked.run(), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  assert.deepEqual(blocked.events, ["mouseMoved"]);
 });
 
 
