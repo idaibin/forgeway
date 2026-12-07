@@ -84,6 +84,16 @@ recording, footage that does not show the visible changes required by its case, 
 an omitted required operation MUST NOT satisfy capture coverage or be replaced by
 a green timing report.
 
+## Initial asset loading
+
+For changes to loading strategy (such as font subsets or split bundles), compare
+the same production-built route and visible content with a cold cache. Record
+the asset requests, response body bytes and any loads triggered by later content,
+rather than inferring savings from files emitted by the build. For font subsets,
+check a representative first screen and a character outside the initial subset;
+verify intended glyph coverage and required weights. Fewer transferred bytes alone
+do not establish faster rendering or interaction.
+
 ## Event Timing and INP interpretation
 
 Apply this section only when the existing verifier selects Event Timing or INP. Record
