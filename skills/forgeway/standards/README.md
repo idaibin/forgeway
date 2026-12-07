@@ -2,7 +2,7 @@
 
 ## 按任务选读
 
-- 前端：先读[公共组件、请求反馈与交互](./ui-components-and-tokens.md)，样式改动再查 [CSS](./frontend-css.md)。
+- 前端：先读[组件复用红线](./ui-components-and-tokens.md#component-reuse-red-lines)；改交互、反馈、样式或性能时再查各自正文。
 - 后端：读[代码与服务边界](./code-design.md)、涉及的[接口与数据](./interfaces-and-data.md)和[安全与隐私](./security-and-privacy.md)；语言细节只选项目对应 profile。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
 - 测试与浏览器：按[测试执行](./evidence.md#native-test-execution)和[后台验收](./evidence.md#browser-testing-without-foreground-interruption)取证；审查读[审查步骤](../workflows/09-review.md#procedure)。
