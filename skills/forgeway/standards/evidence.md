@@ -371,7 +371,15 @@ and business effects require actual target observations. Report unexecuted layer
 general effectiveness. Reuse unaffected evidence with a basis/impact rationale;
 changed authority, rule or relevant source invalidates the dependent verdict.
 
+## Reuse one build project
+
+- 同一应用的开发、诊断、验收和构建 MUST 复用一个已选定的构建项目及其原生入口。改动和并行任务用同一仓库的 Git 分支或 worktree 隔离，后续构建复用已选定的 checkout。每次执行前核对仓库、分支或 worktree、目标提交和当前项目路径。
+- 构建版本、平台、环境、试验轮次和失败重试 MUST NOT 触发复制应用源码、新建构建项目或在 IDE／构建工具中重复导入、打开或注册同一应用。可用分支承载差异，可在授权范围内使用独立 worktree；切换 checkout 时复用同一项目入口。必要的中间文件、日志、签名产物和验收证据可按轮次输出到项目规定的位置，输出目录不作为项目打开。
+- 复验记录 MUST 能从产物追溯到原项目、实际 checkout 和提交。构建工具无法复用项目时，只暂停受影响的构建并记录具体限制；禁止通过再建一份工程绕过。
+
 ## Delivery readiness and recovery
+
+- 构建和装机复验先应用[构建项目复用](#reuse-one-build-project)。
 
 - 交付 MUST 对齐最终 basis 与项目已有的格式、静态、类型、构建和测试门禁，按目标及授权
   判断适用性。开发期不默认启动独立构建；构建仅在已授权的交付/发版要求或显式请求时
@@ -544,9 +552,10 @@ touching a live writer or unregistered files.
 The project test runner owns the current result and its screenshot files.
 Browser operators return observations to the runner. Store screenshot references
 and hashes in current results, and keep raw binary data and full diagnostics out
-of durable JSON. Run temporary checkouts, archive extraction and app copies in
-host-managed scratch. Reuse the project's current result path and the host's
-existing rotation mechanism across repeated verification and build runs.
+of durable JSON. Use host-managed scratch for archive extraction and isolated
+artifact inspection. Repeated builds and verification use the [existing build
+project](#reuse-one-build-project), the project's current result path and the
+host's existing rotation mechanism.
 
 Keep one canonical case inventory. Reuse stable case IDs across reruns and update
 one current verification record per case, target/environment and evidence layer.

@@ -19,6 +19,7 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 ## 审查与交付
 
+- 构建、诊断和装机复验先按[构建项目复用](standards/evidence.md#reuse-one-build-project)核对原项目及 Git 分支或 worktree。同一应用的各轮构建禁止复制或重复注册项目。
 - 审查固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对异常读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。
 - 要求独立审查时，仅使用宿主已有且获准的独立只读审查方式；没有就标未做独审，不让实现者自批。提交、推送、合并、部署各按实际授权执行；有交付要求才核目标和产物读回。
 
