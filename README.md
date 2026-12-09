@@ -24,7 +24,7 @@ node "$FORGEWAY_DIR/tooling/forgeway.mjs" version
 
 新项目初始化会写入规则段。既有项目先用 `forgeway workspace guidance <项目根>` 预览，核对目标、规则版本和同目录 override，项目规则有冲突先确认，再用同一目标、`--apply --expect <current_sha256>` 更新。只改指定目录 `AGENTS.md` 中的一段；有 `AGENTS.override.md` 时停止写入。子项目有独立规则，就点名子项目目录单独检查，不递归更新。更新后重新预览，并从实际开发目录核实宿主加载；`workspace check` 不能代替。
 
-旧项目预览还会列出已知旧研发 Skill 的文件和行号。先把实际执行入口改指项目 PRD、UI 规格、接口契约和原生验收，再重新预览。检测有残留引用或无法读取的规则入口时拒绝应用；不自动改项目自有文档，不遍历子项目。
+旧项目的预览会按文件和行号列出疑似旧研发 Skill 引用。文档名、历史说明和禁止调用等文本命中只作待审提示，应用规则段后仍可复查。结果最多列出 100 条命中，超出时标记 `legacy_skill_references_truncated`。无法读取规则入口时拒绝应用。根据项目上下文核对实际调用入口，必要时改用项目 PRD、UI 规格、接口契约和原生验收。
 
 ## 维护与回归
 

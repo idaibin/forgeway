@@ -132,8 +132,11 @@ try {
     { path: "docs/.agents/skills/README.md", line: 1, skills: ["api-spec"] },
   ]);
   assert.equal(legacy.legacy_skill_status, "review-required");
-  assert.throws(() => syncWorkspaceGuidance({ target: oldProject, apply: true, expect: legacy.current_sha256 }), { code: "WORKSPACE_GUIDANCE_LEGACY_SKILLS" });
-  assert.equal(readFileSync(oldAgent, "utf8"), "# Local\r\nUse `product-spec` for PRD.\r\n");
+  const candidateUpdate = syncWorkspaceGuidance({ target: oldProject, apply: true, expect: legacy.current_sha256 });
+  assert.equal(candidateUpdate.applied, true);
+  assert.equal(candidateUpdate.legacy_skill_status, "review-required");
+  assert.deepEqual(candidateUpdate.legacy_skill_references, legacy.legacy_skill_references);
+  assert.ok(readFileSync(oldAgent, "utf8").startsWith("# Local\r\nUse `product-spec` for PRD.\r\n"));
   assert.match(readFileSync(oldDocs, "utf8"), /repo-review/);
   writeFileSync(oldAgent, "# Local\r\nRead the project PRD.\r\n");
   writeFileSync(oldDocs, "doc owner\nRun project-native visual review.\n");
@@ -142,14 +145,57 @@ try {
   assert.equal(resolved.legacy_skill_status, "clear-in-scanned-files");
   assert.equal(syncWorkspaceGuidance({ target: oldProject, apply: true, expect: resolved.current_sha256 }).applied, true);
   assert.equal(readFileSync(unaffected, "utf8"), "Old api-spec evidence stays intact.\n");
-  assert.throws(() => {
-    rmSync(oldInstall);
-    symlinkSync(unaffected, oldInstall);
-    const blocked = syncWorkspaceGuidance({ target: oldProject });
-    assert.equal(blocked.legacy_skill_status, "scan-incomplete");
-    assert.deepEqual(blocked.legacy_skill_uninspected_paths, ["docs/.agents/skills/README.md"]);
-    syncWorkspaceGuidance({ target: oldProject, apply: true, expect: blocked.current_sha256 });
-  }, { code: "WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE" });
+  rmSync(oldInstall);
+  symlinkSync(unaffected, oldInstall);
+  writeFileSync(oldAgent, "Project documentation: docs/ui-spec.md\n");
+  const blocked = syncWorkspaceGuidance({ target: oldProject });
+  assert.equal(blocked.legacy_skill_status, "scan-incomplete");
+  assert.deepEqual(blocked.legacy_skill_uninspected_paths, ["docs/.agents/skills/README.md"]);
+  assert.deepEqual(blocked.legacy_skill_references, [{ path: "AGENTS.md", line: 1, skills: ["ui-spec"] }]);
+  assert.throws(() => syncWorkspaceGuidance({ target: oldProject, apply: true, expect: blocked.current_sha256 }), {
+    code: "WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE"
+  });
+  assert.equal(readFileSync(oldAgent, "utf8"), "Project documentation: docs/ui-spec.md\n");
+  assert.deepEqual(readdirSync(oldProject).sort(), ["AGENTS.md", "docs"]);
+
+  rmSync(oldInstall);
+  writeFileSync(oldInstall, Buffer.from([0xff]));
+  const blockedCli = spawnSync(process.execPath, [
+    fileURLToPath(cli), "workspace", "guidance", oldProject, "--apply", "--expect", blocked.current_sha256
+  ], { encoding: "utf8", timeout: 10000 });
+  assert.ifError(blockedCli.error);
+  assert.equal(blockedCli.status, 2, blockedCli.stderr);
+  assert.match(blockedCli.stderr, /WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE/);
+  assert.equal(blockedCli.stdout, "");
+  assert.equal(readFileSync(oldAgent, "utf8"), "Project documentation: docs/ui-spec.md\n");
+
+  for (const [index, text] of [
+    "UI 以 [界面规范](docs/ui-spec.md) 为准。\n",
+    "API 以 docs/api-spec.yaml 为准。\n",
+    "不要调用 ui-spec Skill。\n",
+    "Do not invoke `repo-review`; run native tests.\n",
+    "历史记录：曾用 dev-frontend，现已移除。\n",
+    "UI 以 docs/ui-spec.md 为准。\n".repeat(101),
+  ].entries()) {
+    const root = join(temp, `candidate-${index}`);
+    mkdirSync(root);
+    writeFileSync(join(root, "AGENTS.md"), text);
+    const candidate = syncWorkspaceGuidance({ target: root });
+    assert.equal(candidate.legacy_skill_status, "review-required");
+    assert.equal(candidate.applied, false);
+    const lineCount = text.trimEnd().split("\n").length;
+    assert.equal(candidate.legacy_skill_references.length, Math.min(lineCount, 100));
+    assert.equal(candidate.legacy_skill_references_truncated, lineCount > 100);
+    assert.deepEqual(candidate.legacy_skill_uninspected_paths, []);
+    const update = syncWorkspaceGuidance({ target: root, apply: true, expect: candidate.current_sha256 });
+    assert.equal(update.applied, true);
+    assert.equal(update.legacy_skill_status, "review-required");
+    assert.equal(update.authorizes_execution, false);
+    assert.ok(readFileSync(join(root, "AGENTS.md"), "utf8").startsWith(text));
+    const repeated = syncWorkspaceGuidance({ target: root });
+    assert.equal(repeated.changed, false);
+    assert.deepEqual(repeated.legacy_skill_references, candidate.legacy_skill_references);
+  }
 
   const link = join(temp, "symlink-guidance");
   mkdirSync(link);

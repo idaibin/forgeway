@@ -118,6 +118,7 @@ function scanLegacySkillReferences(root, agents) {
   const references = [];
   const scannedPaths = [];
   const uninspectedPaths = [];
+  let referencesTruncated = false;
   const scan = (relative, source) => {
     scannedPaths.push(relative);
     let line = 0;
@@ -126,7 +127,7 @@ function scanLegacySkillReferences(root, agents) {
       const skills = [...new Set(text.match(LEGACY_SKILLS) ?? [])];
       if (!skills.length) continue;
       if (references.length === 100) {
-        uninspectedPaths.push(relative);
+        referencesTruncated = true;
         break;
       }
       references.push({ path: relative, line, skills });
@@ -154,7 +155,7 @@ function scanLegacySkillReferences(root, agents) {
       uninspectedPaths.push(relative);
     }
   }
-  return { references, scannedPaths, uninspectedPaths };
+  return { references, referencesTruncated, scannedPaths, uninspectedPaths };
 }
 
 
@@ -216,10 +217,6 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
     updated = current.slice(0, match.index) + (match[3] ? block : block.slice(0, -eol.length)) + current.slice(match.index + match[0].length);
   }
   const legacy = scanLegacySkillReferences(root, current);
-  if (apply && legacy.references.length) {
-    const first = legacy.references[0];
-    fail(`legacy Skill references remain at ${first.path}:${first.line}; migrate project-owned routing before applying guidance`, "WORKSPACE_GUIDANCE_LEGACY_SKILLS");
-  }
   if (apply && legacy.uninspectedPaths.length) {
     fail(`could not inspect ${legacy.uninspectedPaths[0]}; resolve that path before applying guidance`, "WORKSPACE_GUIDANCE_LEGACY_SCAN_INCOMPLETE");
   }
@@ -254,8 +251,9 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
     current_rules_sha256: currentRulesSha, desired_rules_sha256: desiredRulesSha,
     rules_status: currentRulesSha === null ? "missing" : currentRulesSha === desiredRulesSha ? "current" : "outdated",
     override_present: overridePresent,
-    legacy_skill_status: legacy.references.length ? "review-required" : legacy.uninspectedPaths.length ? "scan-incomplete" : "clear-in-scanned-files",
+    legacy_skill_status: legacy.uninspectedPaths.length ? "scan-incomplete" : legacy.references.length ? "review-required" : "clear-in-scanned-files",
     legacy_skill_references: legacy.references,
+    legacy_skill_references_truncated: legacy.referencesTruncated,
     legacy_skill_scanned_paths: legacy.scannedPaths,
     legacy_skill_uninspected_paths: legacy.uninspectedPaths,
     operation: changed ? operation : "none", changed, applied: apply && changed,
