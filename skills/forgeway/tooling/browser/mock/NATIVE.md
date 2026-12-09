@@ -37,11 +37,31 @@ forgeway browser mock native-status --directory <channel>
 
 ## 真实运行验证
 
+在 macOS 或 Linux 上准备 Node.js `24.22.3`、npm `12.0.1` 和 Chrome for Testing。以下命令均从仓库根目录执行。安装命令按锁文件安装 Forgeway 的运行时依赖，包括 `playwright-core`。
+
 ```sh
-node fixtures/browser-mock/native-browser.mjs --chrome <Chrome-for-Testing-executable> --output <new-evidence-directory>
+(cd skills/forgeway && npm ci --omit=dev --ignore-scripts)
+npm run test:browser:native -- --chrome '/path/to/chrome-for-testing' --output '/tmp/forgeway-native-evidence'
+npm run test:browser:native -- --quick --chrome '/path/to/chrome-for-testing' --output '/tmp/forgeway-native-quick-evidence'
 ```
 
-运行器只创建任务自有的1920×1080无界面Profile，在其 NativeMessagingHosts 目录注册 host；测试页面和登录 Cookie 均为合成 fixture。经实际 Chrome→host→CLI→扩展→页面验证同步、分片、更新、刷新、新标签页、在线状态、来源权限拒绝、host崩溃恢复和浏览器重启；结束关闭自有浏览器。该结果不替代当前用户Chrome或目标业务项目验收。
+- `--chrome` 指向 Chrome for Testing 的可执行文件。macOS 上传入 `.app` 内 `Contents/MacOS/Google Chrome for Testing` 的路径。
+- `--output` 指定尚不存在的结果目录。父目录需已存在，每次复跑使用新目录。
+- `--quick` 仅检查 MV3 扩展加载、Native Messaging 小配置同步和当前页面读回。省略时运行完整验收。
+- `--natural-reconnect` 运行完整验收并等待 Chrome 按原定时间触发重连。默认完整模式会先核对扩展安排了约 30 秒后触发的一次性闹钟，再将独立测试 Profile 中的同一个闹钟提前，仍由 Chrome 触发扩展的重连处理。两种完整运行都核对断连时请求超时、新 host 连接及配置读回。
+- `npm run test:browser:native -- --help` 查看参数。
+
+验收记录写入 `--output` 指定目录下的 `result.json`，包含模式（`quick` 或 `full`）、浏览器版本、视口、逐项结果、分步毫秒数和总状态。分步时间按相邻检查完成的间隔记录，共用回读的检查可能在同一毫秒完成。完整验收还记录重连计时方式。运行失败时命令返回非零退出码。输出目录初始化后，运行错误也会写入结果文件。
+
+运行器创建独立的 1920×1080 无界面 Profile，在 Chrome 首次启动前完成该 Profile 的 host 注册，启动后核对 Chrome 实际加载的扩展 ID 和页面初始响应。完整验收覆盖在线状态、分片同步、页面刷新和新标签页、来源权限拒绝、host 崩溃恢复、浏览器重启及管理页保存冲突。结束时关闭测试浏览器并清理临时 Profile。验收范围为该独立 Chrome 实例和合成页面。
+
+### 默认完整验收耗时基线
+
+2026 年 12 月 8 日，使用 Google Chrome for Testing 156.0.8078.4 和 Node.js `24.22.3`，从仓库根目录顺序执行 5 次 `npm run test:browser:native` 默认完整模式。每次使用新的隔离 Profile 和结果目录。计时从 npm 命令启动到退出，包含浏览器启动、验收与清理，依赖安装另计。
+
+五次耗时依次为 9.191、9.075、9.363、9.039、8.924 秒，平均 **9.118 秒**，最慢 **9.363 秒**。每次 9 项全部通过，均在 10 秒以内。后续按同一 Chrome 版本、运行模式和计时口径复测，对比平均值和最慢值。
+
+此处仅记录对比基线，不触发自动复跑，也不额外生成结果文件或其他资产；需要对比时再手动运行验收。
 
 ## 官方 DevTools MCP 最小接入
 

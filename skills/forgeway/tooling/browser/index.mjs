@@ -87,6 +87,39 @@ export async function launchHeadless(chrome, {
   };
   const waitForClose = () => closed ? Promise.resolve(true) : boundedWait(settled.then(() => true), cleanupMs, false);
   const knownLive = () => child && Number.isInteger(child.pid) && child.pid > 0 && child.exitCode === null && child.signalCode === null && !exited && !closed && spawnCode === null;
+  const cleanupErrors = [];
+  let disposal;
+  const cleanupOwned = () => disposal ??= (async () => {
+    const terminate = (signal) => {
+      try { child.kill(signal); } catch { cleanupErrors.push(`isolated Chrome ${signal} failed`); }
+    };
+    if (child && !closed) {
+      if (knownLive()) terminate("SIGTERM");
+      await waitForClose();
+      if (knownLive()) { terminate("SIGKILL"); await waitForClose(); }
+      // An exit event alone does not confirm that child stdio is drained.
+      if (exited && !closed) { drainIncomplete = true; child.stderr?.destroy(); }
+    }
+    let profileRemoved = !profile;
+    if ((!child || closed) && !drainIncomplete && profile) {
+      try { removeProfile(profile); profileRemoved = true; }
+      catch { cleanupErrors.push("isolated Chrome profile removal failed"); }
+    }
+    return Object.freeze({
+      cleanup_confirmed: (!child || closed) && !drainIncomplete && profileRemoved && !cleanupErrors.length,
+      exit_confirmed: !child || exited || closed, close_confirmed: !child || closed,
+      profile_removed: profileRemoved, errors: [...cleanupErrors]
+    });
+  })();
+  const dispose = async () => {
+    const diagnostic = await cleanupOwned();
+    if (!diagnostic.cleanup_confirmed) {
+      const error = new Error(`isolated Chrome cleanup unconfirmed ${JSON.stringify(diagnostic)}`);
+      error.code = "BROWSER_CLEANUP_FAILED"; error.exitCode = 3; error.cleanupDiagnostics = diagnostic;
+      throw error;
+    }
+    return diagnostic;
+  };
   try {
     profile = mkdtempSync(path.join(tmpdir(), "forgeway-browser-"));
     stage = "spawn";
@@ -99,6 +132,7 @@ export async function launchHeadless(chrome, {
     child.once("spawn", () => { spawned = true; });
     // Keep error handled even if the process emits a later cleanup error.
     child.on("error", (cause) => {
+      if (!capturing) cleanupErrors.push("isolated Chrome process error");
       if (!failure && !spawned) spawnCode = spawnCodes.has(cause.code) ? cause.code : "UNKNOWN";
       noteFailure(cause, spawned ? stage : "spawn");
     });
@@ -146,22 +180,12 @@ export async function launchHeadless(chrome, {
     stage = "ready";
     stopCapture();
     pendingSession = undefined; // Transfer ownership only on successful return.
-    return { endpoint, target: pages[0], session, child, profile, launchDiagnostics: stats(null) };
+    return { endpoint, target: pages[0], session, child, profile, dispose, launchDiagnostics: stats(null) };
   } catch (cause) {
     noteFailure(cause);
     closePendingSession();
-    if (child && !closed) {
-      if (knownLive()) { try { child.kill("SIGTERM"); } catch {} }
-      await waitForClose();
-      if (knownLive()) { try { child.kill("SIGKILL"); } catch {} await waitForClose(); }
-      // Exit without close is incomplete drain, not confirmed cleanup.
-      if (exited && !closed) { drainIncomplete = true; child.stderr?.destroy(); }
-    }
-    let cleanupConfirmed = (!child || closed) && !drainIncomplete;
-    if (cleanupConfirmed && profile) {
-      try { removeProfile(profile); } catch { cleanupConfirmed = false; }
-    }
-    const diagnostic = Object.freeze(stats(cleanupConfirmed));
+    const cleanup = await cleanupOwned();
+    const diagnostic = Object.freeze(stats(cleanup.cleanup_confirmed));
     stopCapture();
     const code = Object.hasOwn(messages, failure.code) ? failure.code : "BROWSER_LAUNCH_FAILED";
     const error = new Error(`${messages[code]} ${JSON.stringify(diagnostic)}`, { cause: failure });
@@ -228,7 +252,10 @@ export async function runRecordingActions(steps, maxDurationMs, execute, now = (
   return actions;
 }
 
-async function record(flags) {
+// Internal fixture overrides never become browser CLI flags.
+export async function record(flags, {
+  launchBrowser = launchHeadless, recordingSupported = nativeRecordingSupported, inspect = inspectVideo
+} = {}) {
   allow(flags, ["flow", "out", "endpoint", "target-id", "launch-headless", "chrome", "compact", "json"]);
   const { flow, sha256 } = readFlow(one(flags, "flow"));
   const out = one(flags, "out");
@@ -242,10 +269,11 @@ async function record(flags) {
   let session;
   let target;
   let started = false;
+  let recordingError;
   const temporary = path.resolve(out) + `.partial-${randomUUID()}`;
   try {
     if (launch) {
-      owned = await launchHeadless(one(flags, "chrome"));
+      owned = await launchBrowser(one(flags, "chrome"));
       ({ session, target } = owned);
     } else {
       const id = one(flags, "target-id");
@@ -257,7 +285,7 @@ async function record(flags) {
       session = await CdpSession.connect(target.webSocketDebuggerUrl);
     }
     const endpoint = owned?.endpoint ?? one(flags, "endpoint");
-    if (!await nativeRecordingSupported(endpoint)) fail("this Chrome does not expose native screen recording", "BROWSER_RECORDING_UNAVAILABLE", 3);
+    if (!await recordingSupported(endpoint)) fail("this Chrome does not expose native screen recording", "BROWSER_RECORDING_UNAVAILABLE", 3);
     await session.send("Page.enable");
     await session.send("Runtime.enable");
     if (owned) {
@@ -292,20 +320,29 @@ async function record(flags) {
       throw actionError;
     }
     await saveRecording(session, handle, temporary);
-    const video = inspectVideo(temporary);
+    const video = inspect(temporary);
     if (video.duration_seconds > flow.max_duration_ms / 1000 + 2) fail("recording duration exceeds the fixed flow", "BROWSER_VIDEO_INVALID", 3);
     await link(temporary, out);
     await unlink(temporary);
     const smooth = video.measured_fps >= flow.capture.min_fps && video.p95_frame_gap_ms <= 100 && video.max_frame_gap_ms <= 500;
     return { schema_version: "forgeway-browser-recording/1", status: smooth ? "pass" : "partial", target_id: target.id, target_url_sha256: flowFingerprint(Buffer.from(flow.target_url)), flow_sha256: sha256, action_count: actions.length, actions, video: { ...video, path: path.resolve(out), min_fps: flow.capture.min_fps, smoothness_verified: smooth }, authorizes_delivery: false };
-  } finally {
-    if (started) await session?.send("Page.stopScreenRecording").catch(() => {});
-    session?.close();
-    await unlink(temporary).catch(() => {});
-    if (owned) {
-      owned.child.kill("SIGTERM");
-      await delay(300);
-      rmSync(owned.profile, { recursive: true, force: true });
+  } catch (error) { recordingError = error; throw error; }
+  finally {
+    const errors = [];
+    const cleanup = async (work) => { try { await work(); } catch (error) { errors.push(error); } };
+    if (started) await cleanup(() => session?.send("Page.stopScreenRecording"));
+    await cleanup(() => session?.close());
+    await cleanup(() => unlink(temporary).catch((error) => { if (error.code !== "ENOENT") throw error; }));
+    // Only the launcher's observed close confirms cleanup; kill() returning true does not.
+    if (owned) await cleanup(() => owned.dispose());
+    if (errors.length) {
+      const diagnostic = errors.find((item) => item.cleanupDiagnostics)?.cleanupDiagnostics;
+      const failures = recordingError ? [recordingError, ...errors] : errors;
+      const detail = failures.map(item => `${item.code ? item.code + ": " : ""}${item.message}`).join("; ");
+      const error = new AggregateError(failures, `browser recording cleanup failed: ${detail}`, { cause: recordingError ?? errors[0] });
+      error.code = "BROWSER_CLEANUP_FAILED"; error.exitCode = 3;
+      error.cleanupDiagnostics = diagnostic;
+      throw error;
     }
   }
 }

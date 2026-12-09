@@ -37,6 +37,8 @@ npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
 npm test
 ```
 
+真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。
+
 HTTP 基准在临时目录调用包内 CLI 生成示例，检查回环服务响应、分页、同用户双令牌和重启读回。12 个负载阶段共校验 1,440 次列表读取，另计 12 次预热和功能检查，输出逐请求耗时与终态。SQLite 基准使用示例迁移和合成数据，断言全表扫描和索引查找各自的查询计划；每组预热 10 次、计时 100 次，每次均核对同一组 20 条结果。两项基准的耗时仅用于同条件比较。
 
 修改 HTTP 示例的表结构、索引或升级 SQLite 时，须复核两组 `EXPLAIN QUERY PLAN` 输出。基准按表名、索引名和计划文本识别扫描与查找；调整断言前，先确认实际访问路径仍符合预期。

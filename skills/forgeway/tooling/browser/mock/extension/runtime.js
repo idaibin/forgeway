@@ -111,9 +111,10 @@
     const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const start = performance.now();
     let body;
-    // Only read a cloned body when a candidate explicitly needs body matching.
+    // Request construction transfers its body, so forwarding must reuse the normalized request.
     if (projectState || snapshot.scenario.rules.some(r => r.body !== undefined && r.origin === new URL(url).origin && r.method === method && core.matchesPath(r, new URL(url).pathname))) {
-      try { body = core.parseBody(await new Request(input, init).clone().text()); } catch { body = undefined; }
+      input = new Request(input, init); init = undefined;
+      try { body = core.parseBody(await input.clone().text()); } catch { body = undefined; }
     }
     if (signal?.aborted) throw abortError(signal.reason);
     if (config?.version !== snapshot.version || !core.inPage(location.href, snapshot.environment)) throw abortError();

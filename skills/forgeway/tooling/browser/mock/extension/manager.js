@@ -1,7 +1,7 @@
 import './core.js';
 const core = globalThis.TabMockCore;
 const $ = id => document.getElementById(id);
-let state = { config: { schemaVersion: 1, projects: [] }, bindings: {}, tabs: [], logs: [] }; let projectId; let dirty = false;
+let state = { config: { schemaVersion: 1, projects: [] }, bindings: {}, tabs: [], logs: [] }; let projectId; let editorVersion; let dirty = false;
 const project = () => state.config.projects.find(p => p.id === projectId);
 const notify = (text, error = false) => { $('notice').textContent = text; $('notice').className = error ? 'error' : ''; };
 async function send(type, data = {}) { const r = await chrome.runtime.sendMessage({ type, ...data }); if (!r?.ok) throw new Error(r?.error || '扩展后台未响应'); return r.value; }
@@ -12,7 +12,7 @@ function chooseProject(id) {
   projectId = id; dirty = false; renderProject();
 }
 function renderProject() {
-  const p = project(); $('projects').replaceChildren();
+  const p = project(); editorVersion = state.projectVersions?.[projectId] ?? null; $('projects').replaceChildren();
   for (const item of state.config.projects) { const b = document.createElement('button'); b.textContent = item.name; b.setAttribute('aria-current', item.id === projectId ? 'true' : 'false'); b.onclick = () => chooseProject(item.id); $('projects').append(b); }
   $('project-title').textContent = p?.name || '尚无项目，请导入或新建';
   $('editor').value = p ? JSON.stringify(p, null, 2) : ''; $('editor').disabled = !p;
@@ -78,20 +78,20 @@ $('reload').onclick = action(async () => { const id = Number($('tab').value); if
 function warnPass(config) { return !config.projects.some(p => p.scenarios.some(s => s.rules.some(r => r.action === 'pass' && r.semantics === 'write'))) || confirm('配置包含 write + pass：命中后会真实发送业务写请求。确认保留这些明确放行规则？'); }
 $('save').onclick = action(async () => {
   const p = JSON.parse($('editor').value); if (p.id !== projectId) throw new Error('编辑时不能更改项目ID，请使用复制项目');
-  const next = core.validateConfig({ schemaVersion: 1, projects: state.config.projects.map(x => x.id === projectId ? p : x) }); if (!warnPass(next)) return;
-  await send('SAVE', { config: next }); await refresh({ render: true }); notify('项目已保存。已启用标签使用原快照；重新开启后应用本次编辑。');
+  const next = core.validateConfig({ schemaVersion: 1, projects: [p] }); if (!warnPass(next)) return;
+  await send('SAVE_PROJECT', { project: next.projects[0], expectedVersion: editorVersion }); await refresh({ render: true }); notify('项目已保存。已启用标签使用原快照；重新开启后应用本次编辑。');
 });
 $('new').onclick = action(async () => {
   if (dirty && !confirm('放弃尚未保存的项目编辑并新建？')) return;
   const id = 'project-' + crypto.randomUUID(); const p = { id, name: '新项目', environments: [{ id: 'test', name: '测试环境（请修改入口）', pageOrigin: 'http://localhost', pagePathPrefix: '/', apis: [{ origin: 'http://localhost', pathPrefix: '/api/' }] }], scenarios: [{ id: 'normal', name: '默认场景', rules: [] }] };
-  await send('SAVE', { config: core.validateConfig({ schemaVersion: 1, projects: [...state.config.projects, p] }) }); projectId = id; await refresh({ render: true }); notify('已新建项目。请编辑页面与 API 范围，添加规则后保存。');
+  await send('SAVE_PROJECT', { project: p, expectedVersion: null }); projectId = id; await refresh({ render: true }); notify('已新建项目。请编辑页面与 API 范围，添加规则后保存。');
 });
 $('duplicate').onclick = action(async () => {
   if (dirty && !confirm('使用已保存配置复制，放弃未保存编辑？')) return;
   const p = structuredClone(project()); p.id = 'project-' + crypto.randomUUID(); p.name += ' 副本';
-  await send('SAVE', { config: core.validateConfig({ schemaVersion: 1, projects: [...state.config.projects, p] }) }); projectId = p.id; await refresh({ render: true }); notify('项目已复制，可修改域名后复用场景。');
+  await send('SAVE_PROJECT', { project: p, expectedVersion: null }); projectId = p.id; await refresh({ render: true }); notify('项目已复制，可修改域名后复用场景。');
 });
-$('delete').onclick = action(async () => { if (!confirm('删除所选项目并关闭其所有启用标签？')) return; await send('SAVE', { config: { schemaVersion: 1, projects: state.config.projects.filter(p => p.id !== projectId) } }); await refresh({ render: true }); notify('项目已删除，其启用标签已关闭。'); });
+$('delete').onclick = action(async () => { if (!confirm('删除所选项目并关闭其所有启用标签？')) return; await send('SAVE', { config: { schemaVersion: 1, projects: state.config.projects.filter(p => p.id !== projectId) }, expectedVersion: state.configVersion }); await refresh({ render: true }); notify('项目已删除，其启用标签已关闭。'); });
 $('import').onclick = () => $('file').click();
 $('file').onchange = action(async () => {
   const file = $('file').files[0]; if (!file) return;
@@ -100,7 +100,7 @@ $('file').onchange = action(async () => {
     const input = core.validateConfig(JSON.parse(await file.text())); const duplicates = input.projects.filter(p => state.config.projects.some(x => x.id === p.id)).length;
     if (duplicates && !confirm(`导入将替换 ${duplicates} 个相同ID项目，其他项目保留。继续？`)) return;
     const next = core.validateConfig({ schemaVersion: 1, projects: [...state.config.projects.filter(p => !input.projects.some(x => x.id === p.id)), ...input.projects] }); if (!warnPass(next)) return;
-    await send('SAVE', { config: next }); projectId = input.projects[0]?.id || projectId; await refresh({ render: true }); notify(`已导入 ${input.projects.length} 个项目。已启用快照需重新开启才更新。`);
+    await send('SAVE', { config: next, expectedVersion: state.configVersion }); projectId = input.projects[0]?.id || projectId; await refresh({ render: true }); notify(`已导入 ${input.projects.length} 个项目。已启用快照需重新开启才更新。`);
   } finally { $('file').value = ''; }
 });
 $('export').onclick = action(async () => {

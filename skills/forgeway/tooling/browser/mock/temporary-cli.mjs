@@ -12,6 +12,17 @@ const step = (work, timeout, signal) => new Promise((resolve, reject) => {
   Promise.resolve(work).then(v => { clearTimeout(timer); signal.removeEventListener('abort', abort); resolve(v); }, e => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(e); });
 });
 const one = (flags, key) => { if (!Array.isArray(flags[key]) || flags[key].length !== 1) throw Error('--' + key + ' requires exactly one value'); return flags[key][0]; };
+// Close both owners without first removing interception protecting noncooperative flows.
+export async function disposeTemporaryBrowser(context, browser, timeoutMs = 10000) {
+  const close = (target, label) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error(label + ' closure timed out')), timeoutMs);
+    Promise.resolve().then(() => target?.close()).then(resolve, error => reject(Error(label + ' closure failed: ' + error.message))).finally(() => clearTimeout(timer));
+  });
+  const outcomes = await Promise.allSettled([close(context, 'Context'), close(browser, 'Browser')]);
+  const errors = outcomes.filter(outcome => outcome.status === 'rejected').map(outcome => outcome.reason);
+  if (errors.length) throw new AggregateError(errors, errors.map(error => error.message).join('; '));
+  return { closed: !browser || !browser.isConnected() && browser.contexts().length === 0 };
+}
 export async function temporaryCommand(flags) {
   const allowed = ['config', 'project', 'environment', 'scenario', 'url', 'driver', 'chrome', 'flow', 'out', 'timeout-ms', 'viewport', 'json', 'compact'];
   for (const key of Object.keys(flags)) if (!allowed.includes(key)) throw Error('Unsupported temporary option --' + key);
@@ -28,7 +39,8 @@ export async function temporaryCommand(flags) {
   const flow = await import(pathToFileURL(flowFile).href);
   if (typeof flow.run !== 'function' || typeof flow.verifyRestored !== 'function') throw Error('Project flow requires run and verifyRestored exports');
   const out = path.resolve(one(flags, 'out')); if (existsSync(out)) throw Error('--out must be a new task-owned directory'); mkdirSync(out, { mode: 0o700 });
-  let browser, context, host; let result;
+  let browser, context, host; let result, disposal;
+  const dispose = () => disposal ??= disposeTemporaryBrowser(context, browser);
   const controller = new AbortController(), interrupt = () => controller.abort();
   process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt);
   try {
@@ -43,11 +55,17 @@ export async function temporaryCommand(flags) {
     if (driver === 'cdp') host = createPlaywrightCdpHost(page, await context.newCDPSession(page));
     result = await withTemporaryMock({ config, projectId, environmentId, scenarioId, url, driver, page, host, timeoutMs, ownership: 'disposable-task-target', signal: controller.signal,
       verifyRestored: () => flow.verifyRestored({ page, context }),
-      dispose: async () => { await context.close(); await browser.close(); return { closed: !browser.isConnected() && browser.contexts().length === 0 }; }
+      dispose
     }, ({ signal }) => flow.run({ page, context, signal }));
   } catch (error) { result = { status: 'failed', errors: [error.message] }; }
   finally {
-    await context?.close().catch(() => {}); await browser?.close().catch(() => {});
+    try {
+      const closed = await dispose();
+      if (!closed.closed) throw Error('Temporary target closure not verified');
+    } catch (error) {
+      result.status = 'failed';
+      if (!result.errors.includes(error.message)) result.errors.push(error.message);
+    }
     process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt);
   }
   result.driver = driver; result.config_sha256 = semanticDigest(config); result.headless = true; result.foreground_requested = false; result.viewport = viewport;

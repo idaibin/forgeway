@@ -169,20 +169,21 @@ async function handle(message, sender) {
   }
   if (message?.type === 'BOOT') {
     if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) throw new Error('无效页面来源');
-    const all = await bindings(); let cfg = all[sender.tab.id];
-    if (cfg && !core.inPage(sender.url, cfg.environment)) { await stop(sender.tab.id, all); cfg = null; }
-    if (!cfg) return serial(async () => {
-      const latest = await bindings();
-      if (latest[sender.tab.id] && core.inPage(sender.url, latest[sender.tab.id].environment)) { await badge(sender.tab.id, true); return latest[sender.tab.id]; }
-      const project = (await autoConfig()).projects.find(p => core.inPage(sender.url, p.environments[0]));
-      if (project && await chrome.permissions.contains({ origins: [project.environments[0].pageOrigin + '/*'] })) {
-        cfg = snapshotFor(project); latest[sender.tab.id] = cfg; await setBindings(latest);
+    const cfg = (await bindings())[sender.tab.id];
+    // ARM's injected bridge awaits BOOT, so published snapshots must bypass ARM's queue.
+    if (cfg && core.inPage(sender.url, cfg.environment)) { await badge(sender.tab.id, true); return cfg; }
+    return serial(async () => {
+      const latest = await bindings(); let next = latest[sender.tab.id];
+      if (next && !core.inPage(sender.url, next.environment)) { await stop(sender.tab.id, latest); next = null; }
+      if (!next) {
+        const project = (await autoConfig()).projects.find(p => core.inPage(sender.url, p.environments[0]));
+        if (project && await chrome.permissions.contains({ origins: [project.environments[0].pageOrigin + '/*'] })) {
+          next = snapshotFor(project); latest[sender.tab.id] = next; await setBindings(latest);
+        }
       }
-      await badge(sender.tab.id, !!cfg);
-      return cfg || null;
+      await badge(sender.tab.id, !!next);
+      return next || null;
     });
-    await badge(sender.tab.id, true);
-    return cfg;
   }
   if (message?.type === 'LOG') {
     if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) return;
@@ -204,10 +205,23 @@ async function handle(message, sender) {
         automatic.projects = automatic.projects.map(p => ({ ...p, scenarios: p.scenarios.map(scenarioSummary) }));
         for (const [id, row] of Object.entries(all)) all[id] = { ...row, scenario: scenarioSummary(row.scenario) };
       }
-      return { automatic, config: await readConfig(), bindings: all, tabs: (await chrome.tabs.query({})).filter(t => /^https?:/.test(t.url || '')).map(t => { const u = new URL(t.url); return { id: t.id, url: u.origin + u.pathname }; }), logs: await readLogs() };
+      const config = await readConfig();
+      const projectVersions = Object.fromEntries(await Promise.all(config.projects.map(async p => [p.id, await nativeDigest(p)])));
+      return { automatic, config, configVersion: await nativeDigest(config), projectVersions, bindings: all, tabs: (await chrome.tabs.query({})).filter(t => /^https?:/.test(t.url || '')).map(t => { const u = new URL(t.url); return { id: t.id, url: u.origin + u.pathname }; }), logs: await readLogs() };
+    }
+    case 'SAVE_PROJECT': {
+      const project = core.validateConfig({ schemaVersion: 1, projects: [message.project] }).projects[0];
+      const current = await readConfig(), previous = current.projects.find(p => p.id === project.id);
+      if (message.expectedVersion !== (previous ? await nativeDigest(previous) : null)) throw new Error('项目已被其他页面或 Native 修改，请重新选择项目载入最新配置后再保存');
+      const projects = previous ? current.projects.map(p => p.id === project.id ? project : p) : [...current.projects, project];
+      await writeConfig(core.validateConfig({ schemaVersion: 1, projects }));
+      return true;
     }
     case 'SAVE': {
-      const next = core.validateConfig(message.config); const all = await bindings();
+      // Owned imports can replace all config; manager writes must reject stale views.
+      const next = core.validateConfig(message.config);
+      if (Object.hasOwn(message, 'expectedVersion') && message.expectedVersion !== await nativeDigest(await readConfig())) throw new Error('配置已被其他页面或 Native 修改，请刷新后重新操作');
+      const all = await bindings();
       for (const [tabId, cfg] of Object.entries(all)) if (!next.projects.some(p => p.id === cfg.projectId)) await stop(tabId, all);
       await writeConfig(next);
       for (const p of (await autoConfig()).projects) if (!next.projects.some(x => x.id === p.id)) await removeAutomatic(p.id);
@@ -254,7 +268,7 @@ async function handle(message, sender) {
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // Read/log operations must not queue behind executeScript (BOOT would deadlock ARM).
-  const op = ['SAVE', 'ARM', 'PREPARE', 'STOP', 'STOP_PROJECT', 'RELOAD_PROJECT_PAGE', 'AUTO_ENABLE', 'AUTO_DISABLE'].includes(message?.type) ? serial(() => handle(message, sender)) : handle(message, sender);
+  const op = ['SAVE', 'SAVE_PROJECT', 'ARM', 'PREPARE', 'STOP', 'STOP_PROJECT', 'RELOAD_PROJECT_PAGE', 'AUTO_ENABLE', 'AUTO_DISABLE'].includes(message?.type) ? serial(() => handle(message, sender)) : handle(message, sender);
   op.then(value => respond({ ok: true, value })).catch(error => respond({ ok: false, error: error.message })); return true;
 });
 chrome.tabs.onRemoved.addListener(tabId => serial(async () => { const all = await bindings(); delete all[tabId]; await setBindings(all); }));
@@ -291,7 +305,9 @@ async function nativeState() {
     const project = automatic.projects.find(p => core.inPage(tab.url, p.environments[0]));
     if (!project) return null;
     const observed = await nativePageMessage(tab.id, { type: 'NATIVE_PAGE_STATUS' });
-    const applied = !!observed?.indicator && observed.version === all[tab.id]?.version;
+    const binding = all[tab.id];
+    const applied = !!observed?.indicator && !!binding?.version && binding.projectId === project.id && observed.version === binding.version
+      && await nativeDigest({ environment: binding.environment, scenario: binding.scenario }) === await nativeDigest({ environment: project.environments[0], scenario: project.scenarios[0] });
     return { tabId: tab.id, projectId: project.id, applied, requiresRefresh: !applied };
   }));
   return { protocol: 'forgeway-mock-native/1', extensionId: chrome.runtime.id, version: chrome.runtime.getManifest().version, projects, pages: pages.filter(Boolean) };

@@ -19,7 +19,7 @@ function selection(options) {
   return { environment, scenario };
 }
 class Lifecycle {
-  constructor(snapshot, signal) { this.snapshot = snapshot; this.signal = signal; this.pending = new Map(); this.jobs = new Set(); this.timers = new Map(); this.logs = []; this.errors = []; this.active = false; }
+  constructor(snapshot, signal) { this.snapshot = snapshot; this.signal = signal; this.pending = new Map(); this.jobs = new Set(); this.timers = new Map(); this.logs = []; this.errors = []; this.active = false; this.released = false; }
   log(rule, outcome) { this.logs.push({ ruleId: rule.id || 'outside', outcome }); if (this.logs.length > 1000) this.logs.shift(); }
   async wait(ms) {
     if (this.signal.aborted || !this.active) throw abortError();
@@ -29,41 +29,45 @@ class Lifecycle {
   }
   cancelTimers() { for (const [timer, reject] of this.timers) { clearTimeout(timer); reject(abortError()); } this.timers.clear(); }
   track(job) { const watched = Promise.resolve(job).catch(error => this.errors.push(error.message)).finally(() => this.jobs.delete(watched)); this.jobs.add(watched); }
-  summary() { return { active: this.active, pending: this.pending.size, timers: this.timers.size, errors: [...this.errors], logs: [...this.logs] }; }
+  stop() { this.active = false; this.cancelTimers(); }
+  summary() { return { active: this.active, released: this.released, pending: this.pending.size, timers: this.timers.size, jobs: this.jobs.size, errors: [...this.errors], logs: [...this.logs] }; }
 }
 class PlaywrightTemporary extends Lifecycle {
   constructor(snapshot, signal, page) { super(snapshot, signal); this.page = page; this.pattern = '**/*'; this.handler = route => this.handle(route); }
   async start() { this.active = true; await this.page.route(this.pattern, this.handler); }
+  terminal(record, method, value) {
+    return record.completion ??= Promise.resolve().then(() => record.route[method](value)).catch(error => { this.errors.push(error.message); throw error; });
+  }
   async handle(route) {
     const request = route.request();
     if (!['fetch', 'xhr'].includes(request.resourceType()) || request.frame() !== this.page.mainFrame()) return route.fallback();
+    // Cancellation cannot stop project code, so late requests remain blocked during closure.
+    if (!this.active || this.signal.aborted) return route.abort('aborted');
     const rule = core.select(this.snapshot, { pageURL: this.page.url(), url: request.url(), method: request.method(), body: core.parseBody(request.postData()) });
     if (rule.action === 'pass') { this.log(rule, 'pass'); return route.fallback(); }
-    const id = route; this.pending.set(id, route);
+    const id = route, record = { route }; this.pending.set(id, record);
     const job = (async () => {
       let live;
       try {
         if (!this.active || this.signal.aborted) throw abortError();
-        if (rule.action === 'block') { this.log(rule, 'block'); await route.abort('blockedbyclient'); return; }
+        if (rule.action === 'block') { this.log(rule, 'block'); await this.terminal(record, 'abort', 'blockedbyclient'); return; }
         if (rule.fallback) {
           try { live = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 10000 }); }
-          catch { this.log(rule, 'network-error'); await route.abort('failed').catch(() => {}); return; }
-          if (!fallbackNeeded(rule, live.status(), await live.text())) { this.log(rule, 'pass'); await route.fulfill({ response: live }); return; }
+          catch { this.log(rule, 'network-error'); await this.terminal(record, 'abort', 'failed').catch(() => {}); return; }
+          if (!fallbackNeeded(rule, live.status(), await live.text())) { this.log(rule, 'pass'); await this.terminal(record, 'fulfill', { response: live }); return; }
         }
         await this.wait(rule.response.delayMs); const out = response(rule);
-        await route.fulfill(out); this.log(rule, 'mock');
-      } catch (error) { await route.abort('aborted').catch(() => {}); if (!this.signal.aborted && this.active) this.errors.push(error.message); }
+        await this.terminal(record, 'fulfill', out); this.log(rule, 'mock');
+      } catch (error) { await this.terminal(record, 'abort', 'aborted').catch(() => {}); if (!this.signal.aborted && this.active) this.errors.push(error.message); }
       finally { this.pending.delete(id); await live?.dispose(); }
     })();
     this.track(job); await job;
   }
-  async close() {
-    this.active = false; this.cancelTimers();
-    await Promise.allSettled([...this.pending.values()].map(route => route.abort('aborted')));
-    await bounded(Promise.allSettled([...this.jobs]), 12000, 'Playwright request cleanup');
-    await this.page.unroute(this.pattern, this.handler);
-    return this.summary();
+  async drain() {
+    await Promise.all([...this.pending.values()].map(record => this.terminal(record, 'abort', 'aborted')));
+    await Promise.allSettled([...this.jobs]);
   }
+  async release() { await this.page.unroute(this.pattern, this.handler); this.released = true; }
 }
 class CdpTemporary extends Lifecycle {
   constructor(snapshot, signal, host) { super(snapshot, signal); this.host = host; this.cursor = 0; this.seen = new Set(); this.responseRules = new Map(); this.unsafeToRelease = false; }
@@ -73,8 +77,10 @@ class CdpTemporary extends Lifecycle {
     this.frameId = state.frameId;
     this.cursor = (await this.host.readEvents({ methods: ['Fetch.requestPaused'] })).cursor;
     const patterns = this.snapshot.environment.apis.flatMap(api => ['Fetch', 'XHR'].flatMap(resourceType => ['Request', 'Response'].map(requestStage => ({ urlPattern: api.origin + api.pathPrefix + '*', resourceType, requestStage }))));
+    if (this.signal.aborted) throw abortError();
     this.active = true;
     try { await this.host.send('Fetch.enable', { patterns }); } catch (error) { this.active = false; throw error; }
+    if (this.signal.aborted) { this.stop(); throw abortError(); }
     this.loop = this.pump();
   }
   async pump() {
@@ -119,15 +125,13 @@ class CdpTemporary extends Lifecycle {
     } catch (error) { await this.terminal(record, 'Fetch.failRequest', { requestId: id, errorReason: 'Aborted' }).catch(() => {}); if (this.active && !this.signal.aborted) this.errors.push(error.message); }
     finally { this.pending.delete(id + ':' + stage); if (stage === 'response' || !this.responseRules.has(id)) this.responseRules.delete(id); }
   }
-  async close() {
-    this.active = false; this.cancelTimers();
-    await bounded(this.loop, 3000, 'CDP event loop cleanup');
-    await Promise.allSettled([...this.pending.values()].map(record => this.terminal(record, 'Fetch.failRequest', { requestId: record.paused.requestId, errorReason: 'Aborted' })));
-    await bounded(Promise.allSettled([...this.jobs]), 12000, 'CDP request cleanup');
+  async drain() {
+    await this.loop;
+    await Promise.all([...this.pending.values()].map(record => this.terminal(record, 'Fetch.failRequest', { requestId: record.paused.requestId, errorReason: 'Aborted' })));
+    await Promise.allSettled([...this.jobs]);
     if (this.unsafeToRelease) throw Error('CDP request acknowledgement or event capture lost; dispose target with protection active');
-    await this.host.clearInterception(); this.responseRules.clear();
-    return this.summary();
   }
+  async release() { await this.host.clearInterception(); this.responseRules.clear(); this.released = true; }
 }
 export function createBrowserUseCdpHost(capability) {
   if (typeof capability?.send !== 'function' || typeof capability?.readEvents !== 'function') throw Error('Browser Use CDP capability is required');
@@ -156,23 +160,44 @@ export async function withTemporaryMock(options, run) {
   const timeout = options.timeoutMs ?? 30000;
   if (!Number.isSafeInteger(timeout) || timeout < 100 || timeout > 60000) throw Error('Temporary timeout must be 100–60000 ms');
   if (!['playwright', 'cdp'].includes(options.driver)) throw Error('Temporary driver must be playwright or cdp');
-  const controller = new AbortController(); const abort = () => controller.abort(); options.signal?.addEventListener('abort', abort, { once: true }); if (options.signal?.aborted) abort();
+  const controller = new AbortController(); let externallyCancelled = false;
+  const abort = () => { externallyCancelled = true; controller.abort(); };
+  options.signal?.addEventListener('abort', abort, { once: true }); if (options.signal?.aborted) abort();
   const engine = options.driver === 'playwright' ? new PlaywrightTemporary(snapshot, controller.signal, options.page) : new CdpTemporary(snapshot, controller.signal, options.host);
-  const result = { status: 'failed', cleanup: null, restoration: null, disposal: null, errors: [] }; let value, startup;
+  const cleanupTimeout = Math.min(timeout, 12000);
+  const result = { status: 'failed', cleanup: null, restoration: null, disposal: null, errors: [] }; let value, startup, cancelRun;
   try {
     if (controller.signal.aborted) throw abortError();
     startup = engine.start(); await bounded(startup, timeout, 'Temporary startup');
-    const cancelled = new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(abortError()), { once: true }));
-    value = await bounded(Promise.race([Promise.resolve().then(() => run({ signal: controller.signal })), cancelled]), timeout, 'Temporary execution');
+    if (controller.signal.aborted) throw abortError();
+    const cancelled = new Promise((_, reject) => { cancelRun = () => reject(abortError()); controller.signal.addEventListener('abort', cancelRun, { once: true }); });
+    value = await bounded(Promise.race([Promise.resolve().then(() => {
+      if (controller.signal.aborted) throw abortError();
+      return run({ signal: controller.signal });
+    }), cancelled]), timeout, 'Temporary execution');
   } catch (error) { result.errors.push(error.message); }
   finally {
-    controller.abort();
-    if (startup) { try { await bounded(startup, 12000, 'Startup settlement'); } catch (error) { result.errors.push(error.message); } }
-    try { result.cleanup = await engine.close(); if (result.cleanup.pending || result.cleanup.timers || result.cleanup.errors.length) throw Error('Temporary request cleanup not verified'); } catch (error) { result.errors.push(error.message); }
-    if (result.cleanup && !result.cleanup.pending && !result.cleanup.timers) {
-      try { result.restoration = await bounded(options.verifyRestored(), timeout, 'Original response verification'); if (result.restoration?.restored !== true) throw Error('Original response restoration not verified'); } catch (error) { result.errors.push(error.message); }
+    if (cancelRun) controller.signal.removeEventListener('abort', cancelRun);
+    controller.abort(); engine.stop();
+    if (startup) { try { await bounded(startup, cleanupTimeout, 'Startup settlement'); } catch (error) { result.errors.push(error.message); } }
+    try {
+      // Late drain acknowledgements must never revoke interception after the deadline.
+      await bounded(engine.drain(), cleanupTimeout, 'Temporary request cleanup');
+      const state = engine.summary();
+      if (state.pending || state.timers || state.jobs || state.errors.length) throw Error('Temporary request cleanup not verified');
+    } catch (error) { result.errors.push(error.message); }
+    // Failed, cancelled or noncooperative runs keep protection until target closure.
+    if (!result.errors.length && !externallyCancelled) {
+      try {
+        await bounded(engine.release(), cleanupTimeout, 'Interception release');
+        if (externallyCancelled) throw abortError();
+        result.restoration = await bounded(options.verifyRestored(), timeout, 'Original response verification');
+        if (result.restoration?.restored !== true) throw Error('Original response restoration not verified');
+      } catch (error) { result.errors.push(error.message); }
     }
     try { result.disposal = await bounded(options.dispose(), 10000, 'Target disposal'); if (result.disposal?.closed !== true) throw Error('Temporary target closure not verified'); } catch (error) { result.errors.push(error.message); }
+    result.cleanup = engine.summary();
+    if (externallyCancelled && !result.errors.includes(abortError().message)) result.errors.push(abortError().message);
     options.signal?.removeEventListener('abort', abort);
   }
   if (!result.errors.length) { result.status = 'passed'; result.value = value; }

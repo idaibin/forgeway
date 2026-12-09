@@ -88,9 +88,10 @@ export async function startProxy(settings, config) {
       if (req.url === CONTROL + 'stop' && req.method === 'POST') { json(res, 200, { instanceId: settings.instanceId, stopping: true }); setImmediate(() => stop()); return; }
       json(res, 404, { error: 'Unknown control operation' }); return;
     }
-    if (!req.url.startsWith('/') || req.url.startsWith('//')) { json(res, 400, { error: 'Expected origin-form path' }); return; }
+    // HTTP URL parsing treats backslashes as slashes and can otherwise change authority.
+    if (!req.url.startsWith('/') || req.url.startsWith('//') || /[\\#\x00-\x20\x7f]/.test(req.url)) { json(res, 400, { error: 'Expected origin-form path' }); return; }
     const logical = new URL(req.url, settings.apiOrigin), current = snapshot;
-    const scope = current.environment.apis.some(a => a.origin === logical.origin && core.within(logical.pathname, a.pathPrefix));
+    const scope = logical.origin === settings.apiOrigin && !logical.username && !logical.password && current.environment.apis.some(a => a.origin === settings.apiOrigin && core.within(logical.pathname, a.pathPrefix));
     if (!scope || !core.within(logical.pathname, prefix)) { log({ id: 'outside' }, 'block'); json(res, 403, { error: 'Outside proxy API scope' }); return; }
     const controller = new AbortController(); controllers.add(controller);
     const cancelled = () => { if (!res.writableEnded) controller.abort(); };
