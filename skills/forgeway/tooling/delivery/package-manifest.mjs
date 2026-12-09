@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync, readdirSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, readdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -45,6 +45,23 @@ function parseNullList(output) {
   return output.split("\0").filter(Boolean);
 }
 
+function assertFileType(stat, filename) {
+  assert(stat.isFile() || stat.isSymbolicLink(), `unsupported package file type: ${filename}`, "PACKAGE_FILE_TYPE_UNSUPPORTED");
+}
+
+function readEntryBytes(filename, stat) {
+  assertFileType(stat, filename);
+  if (stat.isSymbolicLink()) return Buffer.from(readlinkSync(filename));
+  // Nonblocking, no-follow open and fstat reject files substituted after lstat.
+  const fd = openSync(filename, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  try {
+    const opened = fstatSync(fd);
+    assert(opened.isFile(), `unsupported package file type: ${filename}`, "PACKAGE_FILE_TYPE_UNSUPPORTED");
+    assert(opened.dev === stat.dev && opened.ino === stat.ino, `package file changed before open: ${filename}`, "PACKAGE_FILE_CHANGED");
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
 // A maintenance preview must not ask Git to convert worktree bytes. `status`
 // may run clean/process filters selected by attributes, even with fsmonitor off.
 // This mode compares raw blobs/modes to HEAD and the index, using only plumbing
@@ -59,6 +76,7 @@ function boundReadOnlyPaths(root, paths) {
     try {
       const stat = lstatSync(absolute);
       assert(!stat.isDirectory(), "submodule state requires native owner collection", "PACKAGE_READ_ONLY_UNSUPPORTED");
+      assertFileType(stat, absolute);
       total += stat.size;
       assert(total <= 32 * 1024 * 1024, "read-only package byte limit", "PACKAGE_READ_ONLY_LIMIT");
     } catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -89,7 +107,7 @@ function readOnlyChangedPaths(root) {
       changed.set(filename, "deleted"); continue;
     }
     assert(!stat.isDirectory(), "submodule state requires a native owner collector", "PACKAGE_READ_ONLY_UNSUPPORTED");
-    const bytes = stat.isSymbolicLink() ? Buffer.from(readlinkSync(absolute)) : readFileSync(absolute);
+    const bytes = readEntryBytes(absolute, stat);
     const oid = createHash(algorithm).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
     if (!previous || !staged || previous.oid !== staged.oid || previous.mode !== staged.mode || oid !== staged.oid || gitMode(stat) !== staged.mode) changed.set(filename, "dirty");
   }
@@ -148,7 +166,7 @@ function nonGitPaths(root) {
       if (!prefix && excluded.has(entry.name)) continue;
       const relative = path.posix.join(prefix, entry.name);
       if (entry.isDirectory()) visit(path.join(directory, entry.name), relative);
-      else if (entry.isFile() || entry.isSymbolicLink()) paths.push(relative);
+      else paths.push(relative); // Special entries must be rejected, not silently omitted.
     }
   };
   visit(root);
@@ -209,7 +227,7 @@ function fileRecord(root, relativePath, status) {
     const identity = Buffer.from(staged[2], "utf8");
     return { path: normalised, status, sha256: sha256(identity), mode: "160000", bytes: identity.byteLength, exists: true };
   }
-  const bytes = stat.isSymbolicLink() ? Buffer.from(readlinkSync(absolute)) : readFileSync(absolute);
+  const bytes = readEntryBytes(absolute, stat);
   return {
     path: normalised,
     status,
