@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createRequire } from "node:module";
 
@@ -8,6 +11,7 @@ const addFormats = packageRequire("ajv-formats");
 const schema = addFormats(new Ajv2020({ strict: true })).compile(packageRequire("./contracts/receipt.schema.json"));
 import { sha256 } from "../../skills/forgeway/tooling/delivery/utils.mjs";
 import { createDeliveryStore } from "../../skills/forgeway/tooling/delivery/store.mjs";
+import { createCodexPostToolUseIntakeAuthorizer, recordCodexPostToolUse } from "../../skills/forgeway/tooling/delivery/codex-post-tool-use.mjs";
 
 const commit = "a".repeat(40);
 const second = "b".repeat(40);
@@ -26,8 +30,8 @@ const policy = {
   }
 };
 
-function fixture(t, kind = "delivery") {
-  const store = createDeliveryStore({ authorizeReceipt: () => ({ granted: true, receipt: "test-readback" }) });
+function fixture(t, kind = "delivery", hostGranted = true) {
+  const store = createDeliveryStore({ authorizeReceipt: () => ({ granted: hostGranted, receipt: "test-readback" }) });
   t.after(() => store.close());
   const createPackage = sha => store.createPackage({
     repository_id: "example", basis: { head_sha: sha }, files: []
@@ -39,7 +43,8 @@ function fixture(t, kind = "delivery") {
   const attempt = store.createAttempt({ run_id, result_package_id: basis.package_id });
   function record({
     target = "example-a", ref = "refs/heads/main", status, day, attempt: selected = attempt,
-    createdAt = `2026-01-${String(day).padStart(2, "0")}T10:00:00Z`, observedAt
+    createdAt = `2026-01-${String(day).padStart(2, "0")}T10:00:00Z`, observedAt,
+    callerGranted = true, permission
   }) {
     const result_package_id = selected.result_package_id;
     const deployment = kind === "deployment";
@@ -53,17 +58,20 @@ function fixture(t, kind = "delivery") {
       receipt_type: kind,
       run_id, attempt_id: selected.attempt_id, result_package_id, created_at: createdAt,
       target: { kind: deployment ? "deployment-target" : "git-remote", identity: target, ...operation },
-      authorization: { granted: true, actor: "test" },
+      authorization: { granted: callerGranted, actor: "test" },
+      permission,
       readback
     });
   }
   return {
+    store,
     record,
     run_id,
     events: () => store.exportEvents(),
     newAttempt: () => store.createAttempt({ run_id, result_package_id: createPackage(second).package_id }),
     state: () => store.projectPredicates({ run_id }).predicates.delivered.state,
-    history: () => store.listReceipts(run_id)
+    history: () => store.listReceipts(run_id),
+    observations: () => store.listObservations(run_id)
   };
 }
 
@@ -83,6 +91,51 @@ function importWithLegacyReadback(t, fixture, receipt, observedAt) {
 }
 
 for (const kind of ["delivery", "deployment"]) {
+  test(`${kind} receipt eligibility comes from the host, not caller authorization or permission`, t => {
+    for (const hostGranted of [false, true]) {
+      for (const callerGranted of [false, true]) {
+        for (const permissionGranted of [undefined, false, true]) {
+          const f = fixture(t, kind, hostGranted);
+          const permission = permissionGranted === undefined ? undefined : {
+            mode: kind === "delivery" ? "git-write" : "deploy",
+            granted: permissionGranted, authorization_ref: "caller:untrusted"
+          };
+          const receipt = f.record({ status: "negative", day: 1, callerGranted, permission });
+          assert.equal(f.history()[0].receipt_id, receipt.receipt_id, "negative history is retained");
+          const [observation] = f.observations();
+          assert.equal(observation.validation.eligible, hostGranted);
+          assert.equal(observation.validation.authorization_receipt, "test-readback");
+          if (permission === undefined) assert.equal(observation.permission.granted, hostGranted);
+          assert.equal(f.state(), hostGranted ? "unsatisfied" : "not-verified");
+        }
+      }
+    }
+  });
+
+  test(`${kind} cannot mint receipt Observations with a caller-supplied authority`, t => {
+    const f = fixture(t, kind, false);
+    f.record({ status: "negative", day: 1 });
+    const { validation, ...input } = f.observations()[0];
+    assert.equal(validation.eligible, false);
+    const forged = { granted: true, receipt: "caller:forged" };
+    for (const authority of [undefined, Symbol("receipt-observation-authority"), new Proxy({}, { get: () => forged })]) {
+      assert.throws(() => f.store.recordObservation({ ...input, observation_id: "obs:forged" }, authority, forged), { code: "OBSERVATION_RECEIPT_REQUIRED" });
+    }
+    assert.equal(f.observations().length, 1);
+    assert.equal(f.state(), "not-verified");
+  });
+
+  test(`${kind} rejects host-denied confirmations even with explicit caller permission`, t => {
+    const f = fixture(t, kind, false);
+    assert.throws(() => f.record({
+      status: "confirmed", day: 1,
+      permission: { mode: "deploy", granted: true, authorization_ref: "caller:untrusted" }
+    }), { code: "RECEIPT_HOST_AUTHORIZATION_REQUIRED" });
+    assert.equal(f.history().length, 0);
+    assert.equal(f.observations().length, 0);
+    assert.equal(f.state(), "not-verified");
+  });
+
   test(`${kind} rejects invalid receipt timestamps atomically`, t => {
     const f = fixture(t, kind);
     for (const timestamp of ["unknown", "2026-02-30T10:00:00Z", "2026-01-01", "2026-01-01T10:00:00", null]) {
@@ -200,5 +253,73 @@ for (const kind of ["delivery", "deployment"]) {
     const rejected = createDeliveryStore({ authorizeImportedObservation: () => true });
     t.after(() => rejected.close());
     assert.throws(() => rejected.importEvents(rewritten), { code: "EVENT_IMPORT_RECEIPT_MISMATCH" });
+  });
+}
+
+const hookTarget = { kind: "git-remote", identity: "fixture:origin", ref: "refs/heads/main", commit_sha: "1".repeat(40) };
+
+for (const rotating of [false, true]) {
+  test(`PostToolUse persists and replays host-authorized receipts, rotating=${rotating}`, t => {
+    const directory = mkdtempSync(join(tmpdir(), "forgeway-post-tool-use-"));
+    const filename = join(directory, "delivery.sqlite");
+    const now = () => Date.parse("2026-01-01T10:00:00.000Z");
+    let granted = true, authorizations = 0;
+    const options = {
+      filename, now, authorizeObservation: createCodexPostToolUseIntakeAuthorizer(),
+      authorizeReceipt: () => ({ granted, receipt: rotating ? `host:readback:${++authorizations}` : "host:verified-readback" })
+    };
+    let store = createDeliveryStore(options);
+    t.after(() => {
+      store.close();
+      rmSync(directory, { recursive: true, force: true });
+    });
+    const pkg = store.createPackage({ repository_id: "fixture:hook", files: [] });
+    const { run_id } = store.createRun({
+      capability_id: "fixture:hook", input_basis_package_id: pkg.package_id, input_refs: [{ kind: "task", id: "task:hook" }],
+      policy: { policy_id: "fixture:hook", version: 1, predicates: {}, failure_behavior: { missing: "not-verified", negative: "unsatisfied", stale: "stale" } }
+    });
+    const attempt = store.createAttempt({ run_id, status: "succeeded", result_package_id: pkg.package_id,
+      action: { stage_id: "delivery", stage_execution_id: "fixture:hook-execution", stage_input_package_id: pkg.package_id, authorized_targets: [hookTarget] } });
+    const { ref, ...target } = hookTarget;
+    const binding = {
+      task_ref: "task:hook", run_id, attempt_id: attempt.attempt_id, stage_execution_id: "fixture:hook-execution", repository_id: pkg.repository_id,
+      input_package_id: pkg.package_id, input_aggregate_sha256: pkg.aggregate_sha256, result_package_id: pkg.package_id, result_aggregate_sha256: pkg.aggregate_sha256,
+      scope: [], producer: { capability_id: "repository.git.deliver", capability_version: "1", actor: "fixture:host", session_id: "fixture:session" },
+      target, expected_ref: ref, authorization_ref: "host:operation"
+    };
+    const event = { cwd: "/synthetic", hook_event_name: "PostToolUse", model: "fixture", permission_mode: "default", session_id: "fixture:session",
+      tool_input: {}, tool_name: "fixture-tool", tool_response: {}, tool_use_id: "fixture:tool", transcript_path: null, turn_id: "fixture:turn" };
+    let reads = 0;
+    const invoke = () => recordCodexPostToolUse({ store, event, now,
+      resolveOperation: () => ({ binding, current: { authorized: true, cancelled: false, failed: false, current_attempt_id: attempt.attempt_id, task_ref: binding.task_ref, authorization_ref: binding.authorization_ref } }),
+      readTarget: () => { reads++; return { status: "confirmed", identity: target.identity, commit_sha: target.commit_sha, ref,
+        result_package_id: pkg.package_id, observed_at: new Date(now()).toISOString() }; }
+    });
+    const first = invoke();
+    assert.equal(first.status, "receipt-recorded");
+    assert.equal(first.authorizes_execution, false);
+    const receiptObservation = store.getObservation(first.receipt_observation_id);
+    assert.equal(receiptObservation.validation.eligible, true);
+    assert.equal(receiptObservation.validation.authorization_receipt, rotating ? "host:readback:1" : "host:verified-readback");
+    assert.equal(store.getObservation(first.intake_observation_id).validation.eligible, false);
+    const history = store.exportEvents();
+    const expectedReplay = { ...first, status: "receipt-existing" };
+    assert.deepEqual(invoke(), expectedReplay);
+    store.close();
+    store = createDeliveryStore(options);
+    assert.deepEqual(invoke(), expectedReplay);
+    assert.deepEqual(store.getObservation(first.receipt_observation_id), receiptObservation);
+    assert.equal(reads, 1);
+    assert.deepEqual(store.exportEvents(), history);
+    granted = false;
+    assert.throws(invoke, { code: "CODEX_HOOK_CURRENT_REJECTED" });
+    assert.deepEqual(store.exportEvents(), history);
+    granted = true;
+    const getObservation = store.getObservation.bind(store);
+    store.getObservation = id => {
+      const observation = getObservation(id);
+      return id === first.receipt_observation_id ? { ...observation, validation: { ...observation.validation, authorization_receipt: "" } } : observation;
+    };
+    assert.throws(invoke, { code: "CODEX_HOOK_RECEIPT_CONFLICT" });
   });
 }

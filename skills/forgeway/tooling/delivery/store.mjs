@@ -811,7 +811,7 @@ export class DeliveryStore {
       .map((row) => fromSqlJson(row.attempt_json)).map(asPublic);
   }
 
-  recordObservation(input = {}, internalAuthority) {
+  recordObservation(input = {}, internalAuthority, receiptAuthorization) {
     return this._transaction(() => {
     const run = this.getRun(input.run_id, { include: false });
     assert(run, `run does not exist: ${input.run_id}`, "OBSERVATION_RUN_UNKNOWN");
@@ -852,8 +852,9 @@ export class DeliveryStore {
     const derivedOutcome = derivedObservationOutcome(observation.kind, observation.payload);
     assert(observation.outcome === undefined || observation.outcome === derivedOutcome, "observation outcome does not match typed payload", "OBSERVATION_OUTCOME_MISMATCH");
     observation.outcome = derivedOutcome;
+    // Receipt eligibility uses the private Host decision, never caller permission claims.
     const authorization = internalAuthority === RECEIPT_OBSERVATION_AUTHORITY
-      ? { granted: observation.permission.granted === true, receipt: `receipt:${observation.payload.receipt_id}` }
+      ? receiptAuthorization
       : this.authorizeObservation(asPublic({ ...observation }), { run: asPublic(run), attempt: asPublic(attempt), result_package: resultPackage });
     assert(authorization && typeof authorization.granted === "boolean" && typeof authorization.receipt === "string" && authorization.receipt.length > 0, "host observation authorizer returned an invalid result", "OBSERVATION_AUTHORIZER_INVALID");
     observation.validation = {
@@ -956,11 +957,11 @@ export class DeliveryStore {
       collector: input.collector ?? { id: "forgeway.delivery.receipt", version: "1.0.0" },
       permission: input.permission ?? {
         mode: receipt.receipt_type === "delivery" ? "git-write" : "deploy",
-        granted: receipt.authorization.granted === true,
+        granted: receiptAuthorization.granted === true,
         authorization_ref: receiptAuthorization.receipt
       },
       limitations: input.limitations ?? []
-    }, RECEIPT_OBSERVATION_AUTHORITY);
+    }, RECEIPT_OBSERVATION_AUTHORITY, receiptAuthorization);
     return asPublic(receipt);
     });
   }

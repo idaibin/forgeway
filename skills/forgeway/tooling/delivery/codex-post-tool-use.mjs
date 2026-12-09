@@ -114,6 +114,8 @@ function verifyReceipt(store, receipt, binding, intake, details) {
   const observation = store.getObservation(observationId);
   const receiptAuthorization = store.authorizeReceipt(immutable(receipt));
   requireThat(receiptAuthorization?.granted === true && text(receiptAuthorization.receipt), "CODEX_HOOK_CURRENT_REJECTED");
+  // Reauthorization can issue a new audit reference without changing persisted evidence.
+  requireThat(text(observation?.validation?.authorization_receipt), code);
   const payload = { receipt_id: receipt.receipt_id, target: receipt.target, authorization: receipt.authorization, readback: receipt.readback };
   const expected = {
     schema_version: "1.0", observation_id: observationId, run_id: binding.run_id, attempt_id: binding.attempt_id,
@@ -123,7 +125,7 @@ function verifyReceipt(store, receipt, binding, intake, details) {
     permission: { mode: "git-write", granted: true, authorization_ref: binding.authorization_ref }, payload,
     validation: { contract_id: "urn:forgeway:observation:delivery-receipt:v1", contract_version: "1.0", validator_id: "forgeway.delivery.observation",
       validated_at: intake.observed_at, payload_sha256: sha256(payload), result_package_aggregate_sha256: binding.result_aggregate_sha256,
-      eligible: true, authorization_receipt: `receipt:${receipt.receipt_id}` }
+      eligible: true, authorization_receipt: observation.validation.authorization_receipt }
   };
   requireThat(observation && same(observation, expected), code);
   return observationId;
