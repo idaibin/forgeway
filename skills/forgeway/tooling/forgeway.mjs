@@ -323,11 +323,11 @@ function graphCommand(action, flags) {
       const direction = one(flags, "direction", "both");
       const depth = Number(one(flags, "depth", 3));
       const relationFilters = many(flags, "relation");
-      const result = graph.impact(assetId, { scan_id: requestedScanId, direction, depth, relations: relationFilters });
-      const rootAsset = result.assets.find((asset) => asset.asset_id === assetId);
-      const selectedScanId = requestedScanId ?? rootAsset?.last_seen_scan_id;
+      const rootAsset = requestedScanId ? null : graph.impact(assetId, { depth: 0 }).assets[0];
+      const selectedScanId = requestedScanId ?? graph.latestCompletedSnapshotId(rootAsset.repository_id);
       if (!selectedScanId) fail("impact result cannot resolve a fixed graph snapshot", "FORGEWAY_SCAN_REQUIRED");
       const snapshot = graph.snapshot({ repository_id: rootAsset?.repository_id, scan_id: selectedScanId });
+      const result = graph.impact(assetId, { scan_id: selectedScanId, direction, depth, relations: relationFilters });
       const selectedScan = graph.scans(snapshot.repository_id).find((scan) => scan.scan_id === selectedScanId);
       if (!selectedScan) fail(`snapshot registry is missing selected scan: ${selectedScanId}`, "GRAPH_SNAPSHOT_INVALID");
       const validation = graph.validateGraph({ repository_id: snapshot.repository_id, scan_id: selectedScanId });

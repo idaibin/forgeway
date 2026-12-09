@@ -445,6 +445,53 @@ test("tilde aliases use the supplied project root without guessing another direc
   }
 });
 
+test("impact selects one latest snapshot before traversing incremental edges", t => {
+  const f = fixture(t);
+  const root = f.root;
+  f.write("base.ts", "export const base = 1;\n");
+  f.write("use.ts", "export const use = 2;\n");
+  const filename = path.join(root, "graph.sqlite");
+  const graph = createRepositoryGraph({ filename, now: () => Date.parse("2026-12-09T00:00:00Z") });
+  let first, second, base;
+  try {
+    first = graph.scan({ root, repository_id: "fixture:impact" });
+    base = graph.query({ repository_id: first.repository_id, path: "base.ts" }).find(asset => asset.path === "base.ts");
+    assert.ok(base);
+    writeFileSync(path.join(root, "use.ts"), "import { base } from './base';\nexport const use = base;\n");
+    second = graph.scan({ root, repository_id: first.repository_id, mode: "incremental", scope: ["use.ts"] });
+    assert.equal(graph.query({ repository_id: first.repository_id, path: "base.ts" })[0].last_seen_scan_id, first.scan_id);
+    const other = graph.scan({ root, repository_id: "fixture:other" });
+    assert.notEqual(other.repository_id, first.repository_id);
+    // A newer registry entry can exist without a completed snapshot in this database.
+    graph.db.prepare(`INSERT INTO scans (
+      scan_id, repository_id, root, mode, basis_json, scope_json, exclusions_json,
+      extractor_versions_json, status, started_at, completed_at
+    ) SELECT 'scan:unavailable', repository_id, root, mode, basis_json, scope_json, exclusions_json,
+        extractor_versions_json, 'completed', '2026-12-10T00:00:00.000Z', '2026-12-10T00:00:00.000Z'
+      FROM scans WHERE scan_id = ?`).run(second.scan_id);
+  } finally { graph.close(); }
+  const args = ["graph", "impact", "--db", filename, "--asset-id", base.asset_id];
+  const current = invoke(...args);
+  assert.equal(current.status, 0, current.stderr);
+  const value = JSON.parse(current.stdout);
+  assert.equal(value.scan_id, second.scan_id);
+  assert.equal(value.portable_result.snapshot_ref, second.scan_id);
+  assert.ok(value.assets.some(asset => asset.path === "use.ts"));
+  assert.ok(value.edges.length > 0);
+  const replay = invoke(...args, "--scan-id", value.scan_id);
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(JSON.parse(replay.stdout), value);
+  const historical = invoke(...args, "--scan-id", first.scan_id);
+  assert.equal(historical.status, 0, historical.stderr);
+  assert.deepEqual(JSON.parse(historical.stdout).assets.map(asset => asset.path), ["base.ts"]);
+  const summary = invoke(...args, "--scan-id", second.scan_id, "--summary");
+  assert.equal(summary.status, 0, summary.stderr);
+  assert.equal(JSON.parse(summary.stdout).scan_id, second.scan_id);
+  const missing = invoke("graph", "impact", "--db", filename, "--asset-id", "asset:missing");
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /GRAPH_ASSET_NOT_FOUND/);
+});
+
 test("graph scan --tilde-root accepts one scanned directory and records it in the basis", (t) => {
   const f = fixture(t);
   f.write("src/a.ts", 'import { b } from "~/b";\n');

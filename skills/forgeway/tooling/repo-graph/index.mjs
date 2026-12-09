@@ -1396,6 +1396,13 @@ export class RepositoryGraphStore {
     return this.db.prepare("SELECT * FROM scans WHERE repository_id = ? ORDER BY started_at, scan_id").all(repositoryId).map(asScan);
   }
 
+  latestCompletedSnapshotId(repositoryId) {
+    return this.db.prepare(`SELECT scan.scan_id FROM scans AS scan
+      JOIN scan_snapshots AS snapshot ON snapshot.scan_id = scan.scan_id AND snapshot.repository_id = scan.repository_id
+      WHERE scan.repository_id = ? AND scan.status = 'completed'
+      ORDER BY scan.completed_at DESC, snapshot.rowid DESC LIMIT 1`).get(repositoryId)?.scan_id ?? null;
+  }
+
   snapshot({ repository_id, scan_id } = {}) {
     if (scan_id) {
       const packageValue = this._snapshotView(scan_id);
