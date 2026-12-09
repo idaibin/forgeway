@@ -1,4 +1,5 @@
 import { readFile, readdir, lstat, mkdir, writeFile, unlink, realpath, rename, chmod, open } from "node:fs/promises";
+import { constants } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -24,16 +25,54 @@ async function exists(filename) {
   catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
+async function sourcePath(root, relative) {
+  if (relative !== path.posix.normalize(relative) || relative.includes("\\") || relative.split("/").includes("..")) throw new Error(`Invalid source path: ${relative}`);
+  const filename = contained(root, relative), chain = [];
+  let current = root;
+  for (const part of [null, ...relative.split("/")]) {
+    if (part !== null) current = path.join(current, part);
+    const info = await lstat(current);
+    if (info.isSymbolicLink()) throw new Error(`Distribution symlink: ${relative}`);
+    if (current !== filename ? !info.isDirectory() : !info.isDirectory() && !info.isFile()) throw new Error(`Distribution is not an ordinary file or directory: ${relative}`);
+    chain.push(info);
+  }
+  if (await realpath(filename) !== filename) throw new Error(`Distribution path changed: ${relative}`);
+  return { filename, chain, info: chain.at(-1) };
+}
+const sameNode = (a, b) => a.dev === b.dev && a.ino === b.ino && a.mode === b.mode;
+const sameSourceFile = (a, b) => sameNode(a, b) && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+async function assertSourcePath(root, relative, before) {
+  const after = await sourcePath(root, relative);
+  if (!before.chain.every((info, index) => sameNode(info, after.chain[index]))) throw new Error(`Distribution path changed: ${relative}`);
+  return after;
+}
+async function readSourceFile(root, relative) {
+  const before = await sourcePath(root, relative);
+  if (!before.info.isFile()) throw new Error(`Distribution is not an ordinary file: ${relative}`);
+  // Without portable openat, recheck ancestors and reject leaf symlink/FIFO replacements.
+  const handle = await open(before.filename, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || !sameSourceFile(before.info, info)) throw new Error(`Distribution file changed: ${relative}`);
+    await assertSourcePath(root, relative, before);
+    const data = await handle.readFile();
+    const after = await assertSourcePath(root, relative, before);
+    if (data.length !== info.size || !sameSourceFile(info, await handle.stat()) || !sameSourceFile(info, after.info)) throw new Error(`Distribution file changed: ${relative}`);
+    return { data, mode: info.mode & 0o777 };
+  } finally { await handle.close(); }
+}
+
 export async function distributionFiles(root) {
-  const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  root = await realpath(root);
+  const manifest = JSON.parse((await readSourceFile(root, "package.json")).data);
   const files = new Set(["package.json"]);
   async function visit(relative) {
-    const filename = contained(root, relative);
-    const info = await lstat(filename);
-    if (info.isSymbolicLink()) throw new Error(`Distribution symlink: ${relative}`);
-    if (info.isDirectory()) {
-      for (const entry of await readdir(filename)) await visit(path.posix.join(relative, entry));
-    } else if (info.isFile()) files.add(relative);
+    const before = await sourcePath(root, relative);
+    if (before.info.isDirectory()) {
+      const names = await readdir(before.filename);
+      await assertSourcePath(root, relative, before);
+      for (const entry of names) await visit(path.posix.join(relative, entry));
+    } else files.add(relative);
   }
   for (const entry of manifest.files) await visit(entry.replace(/\/$/, ""));
   for (const entry of ["LICENSE", "LICENSE.md"]) {
@@ -108,9 +147,7 @@ function sameState(left, right) {
 async function captureSource(source) {
   const entries = [];
   for (const relative of await distributionFiles(source)) {
-    if (relative !== path.posix.normalize(relative) || relative.includes("\\")) throw new Error(`Invalid source path: ${relative}`);
-    const filename = contained(source, relative);
-    entries.push({ relative, data: await readFile(filename), mode: (await lstat(filename)).mode & 0o777 });
+    entries.push({ relative, ...await readSourceFile(source, relative) });
   }
   return entries;
 }
@@ -207,7 +244,7 @@ export async function prepareInstall(source, target, { updateFromHead = false, e
     if (retiredFiles.has(relative)) continue;
     const before = await fileState(target, relative);
     if (before.bytes === null) continue;
-    const data = await readFile(contained(source, relative));
+    const { data } = await readSourceFile(source, relative);
     if (!before.bytes.equals(data)) throw new Error(`Installed maintenance record differs: ${relative}`);
     operations.push({ relative, before, after: { bytes: null, mode: null }, kind: "maintenance" });
   }
@@ -482,13 +519,19 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
   if (overlaps(backup, source) || overlaps(backup, target) || await exists(backup)) throw new Error("Backup must be a new directory outside source and installation");
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(remote) || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/u.test(branch)) throw new Error("Invalid Git remote or branch");
   if (Object.keys(process.env).some(key => key.startsWith("GIT_") && !["GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"].includes(key) && !(key === "GIT_PAGER" && process.env[key] === "cat"))) throw new Error("Git environment overrides require separate review");
+  let repositoryRoot = source;
   const git = (args, allowed = [0], input) => {
-    const result = spawnSync("git", ["--no-pager", "-C", source, ...args], { encoding: "utf8", input, timeout: 120000, maxBuffer: 32 * 1024 * 1024 });
+    const result = spawnSync("git", ["--no-pager", "-C", repositoryRoot, ...args], { encoding: "utf8", input, timeout: 120000, maxBuffer: 32 * 1024 * 1024 });
     if (result.error || !allowed.includes(result.status)) throw Object.assign(new Error(`Git ${args[0]} failed; no automatic retry`), { exit_code: result.status, signal: result.signal });
     return result;
   };
   const value = args => git(args).stdout.trim();
-  if (await realpath(value(["rev-parse", "--show-toplevel"])) !== source) throw new Error("Source must be its own Git root");
+  repositoryRoot = await realpath(value(["rev-parse", "--show-toplevel"]));
+  let packagePath = path.relative(repositoryRoot, source).split(path.sep).join("/");
+  if (!["", "skills/forgeway"].includes(packagePath)) throw new Error("Source must be the Git root or its skills/forgeway package");
+  if (overlaps(repositoryRoot, target)) throw new Error("Source and target overlap");
+  if (overlaps(repositoryRoot, backup)) throw new Error("Backup must be outside the source repository");
+  const sourceFile = relative => path.posix.join(packagePath, relative);
   if (value(["rev-parse", "--is-shallow-repository"]) === "true") throw new Error("Complete Git history is required; shallow source cannot provide a restorable backup");
   git(["check-ref-format", `refs/heads/${branch}`]);
   // Do not silently disable hooks/filters or run unreviewed checkout extensions.
@@ -507,17 +550,23 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
   const sourcePaths = [...new Set(git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout.split("\0").filter(Boolean))].sort();
   requireInactiveFilters(sourcePaths); requireInactiveFilters(sourcePaths, ["--cached"]);
   const hooks = value(["rev-parse", "--git-path", "hooks"]);
-  const hooksPath = path.resolve(source, hooks);
+  const hooksPath = path.resolve(repositoryRoot, hooks);
   if (await exists(hooksPath)) for (const name of await readdir(hooksPath)) {
     if (!name.endsWith(".sample") && (await lstat(path.join(hooksPath, name))).mode & 0o111) throw new Error("Git hook requires separate review");
   }
   if (/^160000 /mu.test(value(["ls-files", "--stage"]))) throw new Error("Git submodules require separate review");
   for (const name of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"]) {
-    if (await exists(path.resolve(source, value(["rev-parse", "--git-path", name])))) throw new Error("Git operation already in progress");
+    if (await exists(path.resolve(repositoryRoot, value(["rev-parse", "--git-path", name])))) throw new Error("Git operation already in progress");
   }
   const normalize = locator => typeof locator === "string" ? locator.replace(/^git\+/u, "").replace(/^git@github\.com:/u, "https://github.com/").replace(/\/$/u, "") : "";
   const before = value(["rev-parse", "HEAD"]);
-  const manifest = JSON.parse(value(["show", `${before}:package.json`]));
+  let manifest = JSON.parse(value(["show", `${before}:${sourceFile("package.json")}`]));
+  // Nested checkouts must select the established package, not an arbitrary manifest.
+  if (!packagePath && manifest.name !== "forgeway") {
+    packagePath = "skills/forgeway";
+    manifest = JSON.parse(value(["show", `${before}:${sourceFile("package.json")}`]));
+  }
+  source = packagePath ? (await sourcePath(repositoryRoot, packagePath)).filename : repositoryRoot;
   const origin = value(["remote", "get-url", "--all", remote]);
   const expected = normalize(typeof manifest.repository === "string" ? manifest.repository : manifest.repository?.url);
   if (manifest.name !== "forgeway" || !expected || normalize(origin) !== expected || origin.includes("\n")) throw new Error("Git remote does not match the selected Forgeway source");
@@ -525,7 +574,7 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     const url = new URL(origin.replace(/^git\+/u, ""));
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("Unsupported Git source locator");
   }
-  if (value(["for-each-ref", "--format=%(refname)", "refs/replace/"]) || await exists(path.resolve(source, value(["rev-parse", "--git-path", "info/grafts"])))) throw new Error("Git replacement history requires separate review");
+  if (value(["for-each-ref", "--format=%(refname)", "refs/replace/"]) || await exists(path.resolve(repositoryRoot, value(["rev-parse", "--git-path", "info/grafts"])))) throw new Error("Git replacement history requires separate review");
   const updaterHead = spawnSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10000 });
   const loadedUpdater = { root: ROOT, source_basis: updaterHead.status === 0 ? updaterHead.stdout.trim() : null, entry_file_sha256: digest(await readFile(fileURLToPath(import.meta.url))), observation: "entry file read before sync; no newly fetched code is imported" };
   const remoteResult = value(["ls-remote", "--exit-code", remote, `refs/heads/${branch}`]).split(/\s+/u);
@@ -537,7 +586,7 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
   if (await exists(path.join(target, INSTALL_JOURNAL)) || await exists(path.join(target, INSTALL_LOCK))) throw new Error("Installation requires reconciliation before update");
   await mkdir(backup, { mode: 0o700 });
   let phase = "backup", synced = false;
-  const evidence = { source, target, remote, branch, source_before: before, pinned_source: fixed, loaded_updater: loadedUpdater, source_files: [], installed_files: [] };
+  const evidence = { source, repository_root: repositoryRoot, package_path: packagePath || ".", target, remote, branch, source_before: before, pinned_source: fixed, loaded_updater: loadedUpdater, source_files: [], installed_files: [] };
   const save = async () => atomicWrite(backup, "receipt.json", JSON.stringify({ ...evidence, phase, source_synced: synced }), 0o600);
   const saveFile = async (root, prefix, relative, records) => {
     const info = await exists(await safeTargetPath(root, relative));
@@ -554,7 +603,7 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
   };
   try {
     const sourceBefore = [];
-    for (const relative of sourcePaths) sourceBefore.push([relative, await saveFile(source, "source", relative, evidence.source_files)]);
+    for (const relative of sourcePaths) sourceBefore.push([relative, await saveFile(repositoryRoot, "source", relative, evidence.source_files)]);
     await atomicWrite(backup, "staged.patch", git(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv"]).stdout);
     await atomicWrite(backup, "unstaged.patch", git(["diff", "--binary", "--no-ext-diff", "--no-textconv"]).stdout);
     git(["bundle", "create", path.join(backup, "source.bundle"), "HEAD"]);
@@ -570,20 +619,21 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     if (git(["merge-base", "--is-ancestor", before, fixed], [0, 1]).status !== 0) throw new Error("Source is not a fast-forward; unique local commits preserved");
     const affectedPaths = [...new Set([...sourcePaths, ...git(["ls-tree", "-r", "--name-only", "-z", fixed]).stdout.split("\0").filter(Boolean)])].sort();
     requireInactiveFilters(affectedPaths); requireInactiveFilters(affectedPaths, ["--cached"]); requireInactiveFilters(affectedPaths, [`--source=${fixed}`]);
-    const nextManifest = JSON.parse(value(["show", `${fixed}:package.json`]));
+    const nextManifest = JSON.parse(value(["show", `${fixed}:${sourceFile("package.json")}`]));
     if (nextManifest.name !== "forgeway" || normalize(typeof nextManifest.repository === "string" ? nextManifest.repository : nextManifest.repository?.url) !== expected) throw new Error("Updated source ownership differs");
-    const nextLock = git(["show", `${fixed}:package-lock.json`], [0, 128]);
+    const nextLock = git(["show", `${fixed}:${sourceFile("package-lock.json")}`], [0, 128]);
     if (Object.keys(nextManifest.dependencies ?? {}).length && (nextLock.status !== 0 || prior.runtime?.status !== "verified" || prior.runtime.lock_sha256 !== digest(Buffer.from(nextLock.stdout)))) throw new Error("Runtime dependencies require separate preparation; no refresh performed");
     if (value(["rev-parse", "HEAD"]) !== before) throw new Error("Source HEAD changed during backup");
-    for (const [relative, state] of sourceBefore) if (!sameState(await fileState(source, relative), state)) throw new Error("Source changed during backup");
+    for (const [relative, state] of sourceBefore) if (!sameState(await fileState(repositoryRoot, relative), state)) throw new Error("Source changed during backup");
     if (git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]).stdout) throw new Error("Source changed during backup");
     phase = "sync"; synced = null; await save();
     git(["merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", fixed]);
     if (value(["rev-parse", "HEAD"]) !== fixed || git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]).stdout) throw new Error("Source sync readback differs");
     synced = true;
     const tracked = new Map(git(["ls-tree", "-r", "-z", fixed]).stdout.split("\0").filter(Boolean).map(line => { const [meta, name] = line.split("\t"); return [name, meta.split(" ")]; }));
-    for (const entry of await captureSource(source)) {
-      const expectedEntry = tracked.get(entry.relative);
+    const fixedEntries = await captureSource(source);
+    for (const entry of fixedEntries) {
+      const expectedEntry = tracked.get(sourceFile(entry.relative));
       const blob = createHash("sha1").update(`blob ${entry.data.length}\0`).update(entry.data).digest("hex");
       // Git records only the owner executable bit for ordinary files, not the
       // read/write permissions left by umask. Preserve the full captured mode
@@ -596,7 +646,8 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     }
     for (const [relative, state] of installedBefore) if (!sameState(await fileState(target, relative), state)) throw new Error("Installation changed during backup");
     phase = "prepare"; await save();
-    const plan = await prepareInstall(source, target, { runningRoot: running, binDir: null, runtimeDependencies: false, sourceIdentity: { repository: expected, commit_sha: fixed } });
+    const plan = await prepareInstall(source, target, { runningRoot: running, binDir: null, runtimeDependencies: false, sourceIdentity: { repository: expected, commit_sha: fixed, package_path: packagePath || "." } });
+    if (plan.snapshot_sha256 !== snapshotHash(fixedEntries)) throw new Error("Distribution differs from fixed Git source");
     const dependencyRunner = (cwd, args) => {
       if (JSON.stringify(args) !== JSON.stringify(["ls", "--omit=dev", "--all", "--json"])) throw new Error("Dependency refresh is not permitted by update");
       const result = spawnSync("npm", [...args, "--offline", "--ignore-scripts"], { cwd, encoding: "utf8", timeout: 120000, maxBuffer: 20_000_000, env: { ...process.env, npm_config_offline: "true", npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" } });

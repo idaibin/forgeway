@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { installSkill } from "../../skills/forgeway/scripts/install-skill.mjs";
+import { installSkill, updateSkillFromGit } from "../../skills/forgeway/scripts/install-skill.mjs";
+
+// Synthetic local remotes only; do not inherit user hooks, signing or Git overrides.
+const inheritedGit = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("GIT_")));
+for (const key of Object.keys(inheritedGit)) delete process.env[key];
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" });
 
 const root = await mkdtemp(path.join(await realpath(tmpdir()), "forgeway-installer-head-"));
 try {
@@ -41,6 +46,142 @@ try {
   await assert.rejects(installSkill(source, installed, { check: true, updateFromHead: true }), /Installed file differs: SKILL\.md/);
   assert.equal(await readFile(installedSkill, "utf8"), "local edits\n");
   console.log("verified nested Git HEAD preview, managed update, and local-edit preservation");
+
+  const installerBytes = await readFile(new URL("../../skills/forgeway/scripts/install-skill.mjs", import.meta.url));
+  const runGit = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+  const commit = cwd => {
+    runGit(cwd, "add", "--all");
+    runGit(cwd, "-c", "user.name=Forgeway fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic source update");
+    return runGit(cwd, "rev-parse", "HEAD");
+  };
+  async function fixture(name, { nested = true, next = async () => {} } = {}) {
+    const dir = path.join(root, name), remote = path.join(dir, "remote"), checkout = path.join(dir, "checkout");
+    const prefix = nested ? "skills/forgeway" : ".";
+    const remotePackage = path.join(remote, prefix), source = path.join(checkout, prefix);
+    const target = path.join(dir, "installed"), backupDirectory = path.join(dir, "backup");
+    await mkdir(path.join(remotePackage, "scripts"), { recursive: true });
+    if (nested) await writeFile(path.join(remote, "package.json"), JSON.stringify({ name: "forgeway-maintenance" }));
+    const manifest = { name: "forgeway", version: "1.0.0", repository: { url: remote }, files: ["SKILL.md", "obsolete.md", "package-lock.json", "scripts/"] };
+    const writeLock = () => writeFile(path.join(remotePackage, "package-lock.json"), JSON.stringify({ name: manifest.name, version: manifest.version, lockfileVersion: 3, packages: { "": { name: manifest.name, version: manifest.version } } }));
+    await writeLock();
+    await writeFile(path.join(remotePackage, "package.json"), JSON.stringify(manifest));
+    await writeFile(path.join(remotePackage, "SKILL.md"), "baseline\n");
+    await writeFile(path.join(remotePackage, "obsolete.md"), "retired managed file\n");
+    await writeFile(path.join(remotePackage, "scripts/install-skill.mjs"), installerBytes);
+    await writeFile(path.join(remote, "repository-note.txt"), "repository-wide baseline\n");
+    await writeFile(path.join(remote, ".gitignore"), "ignored.txt\n");
+    runGit(remote, "init", "-q", "--initial-branch=main");
+    const before = commit(remote);
+    runGit(dir, "clone", "--quiet", "--", remote, checkout);
+    await installSkill(source, target);
+    const ledger = await readFile(path.join(target, ".forgeway-install.json"));
+    manifest.version = "1.0.1";
+    manifest.files = manifest.files.filter(file => file !== "obsolete.md");
+    await writeFile(path.join(remotePackage, "SKILL.md"), "pinned update\n");
+    await rm(path.join(remotePackage, "obsolete.md"));
+    await writeLock();
+    await next({ remote, remotePackage, manifest });
+    await writeFile(path.join(remotePackage, "package.json"), JSON.stringify(manifest));
+    const fixed = commit(remote);
+    return { dir, remote, checkout, source, target, backupDirectory, before, fixed, ledger, prefix };
+  }
+  const sync = (f, source = f.source) => updateSkillFromGit(source, f.target, { backupDirectory: f.backupDirectory });
+  async function unchanged(f, head = f.before) {
+    assert.equal(runGit(f.checkout, "rev-parse", "HEAD"), head);
+    assert.equal(await readFile(path.join(f.target, "SKILL.md"), "utf8"), "baseline\n");
+    assert.equal(await readFile(path.join(f.target, "obsolete.md"), "utf8"), "retired managed file\n");
+    assert.deepEqual(await readFile(path.join(f.target, ".forgeway-install.json")), f.ledger);
+    assert.ok(!(await readdir(f.target)).some(name => /journal|\.lock$/u.test(name)));
+  }
+  async function updated(f, result) {
+    assert.equal(result.status, "prepared");
+    assert.equal(result.source_after, f.fixed);
+    assert.equal(result.install.removed, 1);
+    assert.equal(runGit(f.checkout, "rev-parse", "HEAD"), f.fixed);
+    assert.equal(await readFile(path.join(f.target, "SKILL.md"), "utf8"), "pinned update\n");
+    const lock = JSON.parse(await readFile(path.join(f.target, "package-lock.json")));
+    assert.equal(lock.packages[""].name, "forgeway");
+    assert.equal(lock.packages[""].version, "1.0.1");
+    assert.ok(!(await readdir(f.target)).includes("obsolete.md"));
+    const ledger = JSON.parse(await readFile(path.join(f.target, ".forgeway-install.json")));
+    assert.equal(ledger.source.declared_identity.commit_sha, f.fixed);
+    assert.equal(ledger.source.declared_identity.package_path, f.prefix);
+    const receipt = JSON.parse(await readFile(path.join(f.backupDirectory, "receipt.json")));
+    assert.equal(receipt.repository_root, f.checkout);
+    assert.equal(receipt.source, f.source);
+    assert.equal(receipt.package_path, f.prefix);
+    assert.equal(receipt.phase, "verified-files");
+    assert.equal(await readFile(path.join(f.backupDirectory, "source/repository-note.txt"), "utf8"), "repository-wide baseline\n");
+    assert.equal(await readFile(path.join(f.backupDirectory, "installed/SKILL.md"), "utf8"), "baseline\n");
+    runGit(f.checkout, "bundle", "verify", path.join(f.backupDirectory, "source.bundle"));
+    assert.ok(!(await readdir(f.target)).some(name => /journal|\.lock$/u.test(name)));
+  }
+  for (const [name, nested, selectRoot] of [["nested-api", true, false], ["nested-repo-root", true, true], ["standalone-api", false, false]]) {
+    const f = await fixture(name, { nested });
+    await updated(f, await sync(f, selectRoot ? f.checkout : f.source));
+  }
+  const cliFixture = await fixture("nested-default-cli");
+  const cli = spawnSync(process.execPath, [path.join(cliFixture.source, "scripts/install-skill.mjs"), "--sync", "--target", cliFixture.target, "--backup-dir", cliFixture.backupDirectory], { encoding: "utf8", timeout: 20000 });
+  assert.ifError(cli.error);
+  assert.equal(cli.status, 0, cli.stderr);
+  await updated(cliFixture, JSON.parse(cli.stdout));
+
+  const dirty = await fixture("dirty-outside-package");
+  await writeFile(path.join(dirty.checkout, "repository-note.txt"), "preserve local change\n");
+  await assert.rejects(sync(dirty), /Source has local changes/);
+  await unchanged(dirty);
+  assert.equal(await readFile(path.join(dirty.backupDirectory, "source/repository-note.txt"), "utf8"), "preserve local change\n");
+
+  const diverged = await fixture("diverged");
+  await writeFile(path.join(diverged.checkout, "repository-note.txt"), "unique local commit\n");
+  const localHead = commit(diverged.checkout);
+  await assert.rejects(sync(diverged), /not a fast-forward/);
+  await unchanged(diverged, localHead);
+
+  const foreign = await fixture("foreign-remote");
+  runGit(foreign.checkout, "remote", "set-url", "origin", root);
+  await assert.rejects(sync(foreign), /remote does not match/);
+  await unchanged(foreign);
+  assert.ok(!(await readdir(foreign.dir)).includes("backup"));
+
+  const wrongPackage = await fixture("wrong-package");
+  const arbitrary = path.join(wrongPackage.checkout, "unrelated");
+  await mkdir(arbitrary);
+  await writeFile(path.join(arbitrary, "package.json"), JSON.stringify({ name: "forgeway", repository: wrongPackage.remote }));
+  await assert.rejects(sync(wrongPackage, arbitrary), /Git root or its skills\/forgeway package/);
+  await unchanged(wrongPackage);
+
+  for (const [name, next, message] of [
+    ["changed-name", async ({ manifest }) => { manifest.name = "other"; }, /Updated source ownership differs/],
+    ["changed-repository", async ({ manifest }) => { manifest.repository.url = root; }, /Updated source ownership differs/],
+    ["runtime-lock", async ({ remotePackage, manifest }) => {
+      manifest.dependencies = { fixture: "1.0.0" }; manifest.files.push("package-lock.json");
+      await writeFile(path.join(remotePackage, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
+    }, /Runtime dependencies require separate preparation/],
+    ["outside-filter", async ({ remote }) => { await writeFile(path.join(remote, ".gitattributes"), "repository-note.txt filter=unreviewed\n"); }, /Git filter attributes require separate review/],
+  ]) {
+    const f = await fixture(name, { next });
+    await assert.rejects(sync(f), message);
+    await unchanged(f);
+  }
+
+  const environment = await fixture("environment");
+  process.env.GIT_WORK_TREE = environment.checkout;
+  try { await assert.rejects(sync(environment), /Git environment overrides/); }
+  finally { delete process.env.GIT_WORK_TREE; }
+  await unchanged(environment);
+  const inside = await fixture("backup-in-repository");
+  await assert.rejects(updateSkillFromGit(inside.source, inside.target, { backupDirectory: path.join(inside.checkout, "backup") }), /outside the source repository/);
+  await unchanged(inside);
+  await assert.rejects(updateSkillFromGit(inside.source, path.join(inside.checkout, "candidate"), { backupDirectory: inside.backupDirectory }), /Source and target overlap/);
+
+  const untracked = await fixture("untracked-distribution", { next: async ({ manifest }) => { manifest.files.push("ignored.txt"); } });
+  await writeFile(path.join(untracked.source, "ignored.txt"), "not in the pinned Git tree\n");
+  await assert.rejects(sync(untracked), /Distribution differs from fixed Git source/);
+  await unchanged(untracked, untracked.fixed);
+  console.log("verified local nested/default --sync and standalone updates, pinned distribution, whole-repository backup, retirement, and dirty/diverged/identity/filter/runtime/env/overlap boundaries");
 } finally {
+  for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+  Object.assign(process.env, inheritedGit);
   await rm(root, { recursive: true, force: true });
 }

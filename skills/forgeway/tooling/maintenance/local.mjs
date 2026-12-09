@@ -25,13 +25,18 @@ async function safePath(filename) {
 }
 async function bytes(root, filename, budget) {
   assert(relative(filename), "MAINTENANCE_LOCAL_PATH_INVALID");
-  const selected = await safePath(path.join(root, filename));
-  const handle = await open(selected, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const selected = await safePath(path.join(root, filename)), before = await lstat(selected);
+  assert(before.isFile(), "MAINTENANCE_LOCAL_FILE_REQUIRED");
+  // A FIFO swapped in after lstat must not block before fstat can reject it.
+  const handle = await open(selected, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
     assert(stat.isFile() && stat.size <= MAX_BYTES && budget.count++ < MAX_FILES && (budget.bytes += stat.size) <= MAX_BYTES, "MAINTENANCE_LOCAL_LIMIT");
+    const same = (a, b) => a.dev === b.dev && a.ino === b.ino && a.mode === b.mode && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+    assert(same(before, stat) && await realpath(selected) === selected, "MAINTENANCE_LOCAL_DRIFT");
     const data = await handle.readFile();
-    assert(data.length === stat.size && await realpath(selected) === selected, "MAINTENANCE_LOCAL_DRIFT");
+    const after = await lstat(await safePath(selected));
+    assert(data.length === stat.size && same(stat, await handle.stat()) && same(stat, after) && await realpath(selected) === selected, "MAINTENANCE_LOCAL_DRIFT");
     return { data, mode: stat.mode & 0o777 };
   } finally { await handle.close(); }
 }
