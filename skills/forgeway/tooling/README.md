@@ -5,8 +5,8 @@
 `forgeway pack doctor` checks local Info-ZIP availability. After an authorized build
 has completed, `forgeway pack create dist --project project-name` creates a checked
 ZIP on the desktop; `--out <existing-directory>` selects another destination.
-`--dry-run` previews without writing. `npm run build:product-ui:pack` explicitly
-builds Forgeway Product UI and packs its `product-ui/dist` only after build success.
+`--dry-run` previews without writing. Run the target project's native build first;
+this package does not provide a Product UI build or build-and-pack script.
 Normal build commands do not package automatically. See
 [REQ-FORGEWAY-003](../product/features/REQ-FORGEWAY-003-pack-and-cli-install.md).
 
@@ -173,25 +173,34 @@ Example flow:
 - `delivery/` owns immutable PackageManifest, Run, Attempt, Observation, Receipt and
   data-driven gate projection. Derived reports are never projection inputs.
 
-Run `npm test` to execute Schema semantics plus both machine-core fixtures. The
-SQLite stores and rendered maps are run-local outputs and are not committed.
+Run `npm test` from the maintenance repository root for the checked-in regression
+entrypoints in its `package.json`. The SQLite stores and rendered maps are run-local
+outputs and are not committed. Tests are not shipped in the installed Skill package.
 
 ## Development toolchain and checks
 
-`package.json` owns the development Node pin through `devEngines.runtime` and the
-npm pin through `packageManager`. pnpm manages the runtime and package-manager
-executables; npm retains dependency installation, scripts and `package-lock.json`.
+The Skill's `package.json` owns the development Node pin through `devEngines.runtime`
+and the npm pin through `packageManager`; `package-lock.json` owns dependencies.
 Check `node --version`, `npm --version` and the CLI `--help` from this repository.
 The declared runtime engine floor is distinct from the fixed development version;
 a pass on the development version does not prove every supported lower version.
-CI explicitly prepares the same managed versions before `npm ci`.
+Prepare the locked dependencies and run checks from the maintenance repository root:
 
-During iteration select the affected `test:workflow`, `test:delivery`,
-`test:context`, `test:capability` or `test:product-ui:model` script. Typecheck uses
-noEmit. Workflow recovery checks create and clean temporary databases and invoke
-fresh local CLI processes; they do not require a target-project database.
-`npm test` also starts the HTTP demo; run it only when that service boundary is
-authorized. Full-suite, browser and installation evidence remain separate.
+```sh
+npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+npm test
+node --test tests/workspace/test-delivery-receipts.mjs
+node tests/workspace/test-workflow-state-validation.mjs
+node tests/workspace/test-project-guidance.mjs
+```
+
+Select the affected checked-in test files during iteration. The package has no
+`test:*`, typecheck or Product UI build scripts. The root suite covers maintenance
+regressions and the HTTP/SQLite benchmarks, not a complete legacy machine-fixture
+suite. Tests use temporary stores and fresh CLI processes, not target-project databases.
+`npm test` starts isolated loopback HTTP services; run it only when that service
+boundary is authorized. Full-suite, real-browser, installation and host-loading
+evidence remain separate.
 
 ## Workspace initialization and physical checks
 
@@ -241,8 +250,9 @@ existing `node tooling/validate.mjs --artifact project <manifest.yaml>` once a p
 owner has real commits, owners, contracts and commands to record.
 
 Lifecycle, limitations and required acceptance: [Workspace Bootstrap v1](../standards/workspace-bootstrap.md).
-Focused gate: `npm run test:workspace`. This extends the existing Node ESM CLI; no
-runtime/package-manager migration or Bun/Deno compatibility claim is made.
+Focused guidance regression from the repository root:
+`node tests/workspace/test-project-guidance.mjs`. This extends the existing Node ESM
+CLI; no runtime/package-manager migration or Bun/Deno compatibility claim is made.
 
 The opt-in HTTP demo materializes example backend/frontend source and SQLite migration,
 not shared standards. It requires default frontend/backend slots. The run command explicitly executes the
@@ -266,7 +276,9 @@ is producer, this CLI is the non-LLM consumer, `tooling/http-api-profile.mjs` is
 validator, the fixed hash/version is the drift rule, and versioned replacement is the
 retirement rule. Any byte/lifecycle change requires a new `profile_version`; it does
 not replace project-native OpenAPI, DTOs or authentication.
-Focused acceptance: `npm run test:http-api-profile`.
+`node tests/workspace/test-system-benchmark.mjs` from the repository root exercises
+the demo's adopted HTTP convention; it is not exhaustive resolver acceptance.
+There is no separate `test:http-api-profile` script in this checkout.
 
 Minimal override input (JSON only; it is read but never rewritten):
 
@@ -297,11 +309,11 @@ The resolver accepts strict JSON only. It rejects duplicate object keys recursiv
 including escaped spellings of the same key, before semantic validation; parse errors
 do not echo caller-provided JSON.
 
-`validate.mjs` is the Artifact validation entry point in v1. It:
+`validate.mjs` is the explicit Artifact validation entry point in v1. Its historical
+no-argument fixture mode depends on files not included in this checkout; use the
+external input modes below, not a nonexistent `npm run validate` script. It:
 
-- compiles every JSON Schema;
-- validates machine templates and positive fixtures;
-- requires every negative fixture to fail;
+- compiles the required JSON Schemas and validates the selected external input;
 - enforces Portfolio count/profile/unique-ID rules;
 - enforces topology cardinality, repository/component uniqueness and references;
 - validates campaign-owned and project-owned manifest placement without reading target repositories;
@@ -309,20 +321,21 @@ do not echo caller-provided JSON.
 - aggregates required component gates, rejects required `not-applicable`, and requires gate-specific Evidence IDs for `pass`, `fail`, `partial` and `blocked`;
 - rejects duplicate repository identity values, cross-gate Evidence reuse within one result scope and campaign manifest paths outside their exact campaign;
 - rejects absolute or parent-traversal paths and secret-value fields;
-- checks repository-local Markdown links;
 - emits a concise JSON result and exits non-zero on any finding.
 
 It does not clone projects, guess commands, execute target repositories, modify files, or collect credentials. Target execution remains a separately authorized consumer.
 
 ## External read-only validation
 
+From the verified Skill package directory, with explicit caller-owned input paths:
+
 ```bash
-npm run validate -- --artifact project ../target/delivery/project.yaml
-npm run validate -- --artifact requirement ../target/delivery/requirements/REQ-DEMO-001.yaml
-npm run validate -- --portfolio evaluation/portfolio.example.yaml
-npm run validate -- \
-  --portfolio-result .codex/artifacts/portfolio-result.yaml \
-  --portfolio .codex/artifacts/portfolio.lock.yaml
+node tooling/validate.mjs --artifact project ../target/delivery/project.yaml
+node tooling/validate.mjs --artifact requirement ../target/delivery/requirements/REQ-DEMO-001.yaml
+node tooling/validate.mjs --portfolio /path/to/portfolio.yaml
+node tooling/validate.mjs \
+  --portfolio-result /path/to/portfolio-result.yaml \
+  --portfolio /path/to/portfolio.lock.yaml
 ```
 
 Portfolio Result validation requires the immutable input Portfolio and checks its byte-level SHA-256, campaign, system SHA, profiles, gates, project IDs, project SHAs, modes and Requirement IDs. Unknown flags, missing files and invalid artifacts exit non-zero. Output labels use only the input basename so a recorded report does not leak a machine-local path.
@@ -356,9 +369,9 @@ accidental snapshot replacement. It has no auth, network, installation or execut
 step. See the [handoff contract](../runtime/capability-handoff.md) for lifecycle and
 the [optional project decision template](../templates/project-capabilities.md).
 
-Focused acceptance: `node fixtures/capability/test-check.mjs`. This module extends
-the existing Node ESM CLI and its declared Node engine floor; it deliberately uses
-the existing filesystem/hash APIs rather than introducing a Bun-only dependency.
+The former capability fixtures are not included in this checkout; do not treat the
+root suite as complete capability acceptance. This module extends the existing Node
+ESM CLI and uses the existing filesystem/hash APIs.
 It does not claim Bun or Deno runtime parity or change package-manager ownership.
 
 ## Capability directory
@@ -402,9 +415,10 @@ and 64 links are bounded. Malformed/oversized inputs exit 2 with no success repo
 Rerun after source snapshot changes; link targets are not read or certified.
 Default inspect/resolve/check retain their current output and permission semantics.
 
-Acceptance stays in `node fixtures/capability/test-check.mjs`, which also runs the
-directory consumer fixtures. Scope/ownership/version/drift/retirement are defined
-in [project capabilities](../standards/project-capabilities.md).
+The stdout-only/help boundary is covered by
+`node --test tests/workspace/test-cli-boundaries.mjs` from the repository root;
+this is not exhaustive capability-directory acceptance. Scope, ownership, version,
+drift and retirement are defined in [project capabilities](../standards/project-capabilities.md).
 
 ## Native artifact capture and fixed export
 
@@ -412,7 +426,10 @@ in [project capabilities](../standards/project-capabilities.md).
 
 `exportNativeWorkspace(projection, { verifyExport })` maps validated Context Projection v1 to the existing Product UI v2 read-only shape. Its required host verifier binds projection/event hashes, Run, input/result Packages and basis; content hashes alone cannot grant trust. It does not install a provider, open private storage, create a native session, calculate new gates, or silently return the demo. This port has no new persistent format: existing contracts/validators and host-owned codecs retain their version, drift and retirement ownership.
 
-Run `npm run test:context` for the existing context fixture and the native capture fixture. A passing fresh-process machine readback is distinct from second-AI, browser and full engineering acceptance.
+The historical context and native-capture fixtures are not included in this checkout,
+and there is no `test:context` script. Changes to these ports require explicit focused
+verification; root-suite success alone does not verify them. A passing fresh-process
+machine readback is distinct from independent review, browser and full engineering acceptance.
 
 ## Browser Mock verification
 
@@ -490,8 +507,10 @@ or stopped/running stages never load supplied catalog snapshots. See
 [the owner contract](../standards/workflow-stages.md#single-step-dispatch-view).
 Canonical resolver/manifest checks in `capability-core.mjs` now serve both existing
 capability CLI and this consumer; no process, file, argv or stdout API exists there.
-Run `node fixtures/workflow-stage/test-dispatch.mjs` plus existing capability,
-workflow and full repository gates. This view triggers no usage collection or analysis.
+From the repository root run `node tests/workspace/test-dispatch-snapshot-encoding.mjs`
+and `node tests/workspace/test-workflow-state-validation.mjs`, then the root suite.
+These focused regressions are not the removed legacy dispatch fixture suite.
+This view triggers no usage collection or analysis.
 
 The read-only Graph reader currently requires a completed rollback-journal SQLite
 snapshot with no WAL/SHM/journal sidecars. It rejects WAL before opening SQLite
@@ -555,5 +574,6 @@ establish effective permission, accepted design, source authenticity or freshnes
 An existing host may separately read the useful selected locator and verify its
 hash, but this command never fetches a body, starts a Skill/Agent, or executes a
 prompt. See [optional-reference rules and limits](../standards/project-capabilities.md#optional-handbook-references).
-Run the ordinary-file focused contract with `npm run test:references`; it does not
-exercise special-file readers, browser execution or live host adoption.
+There is no `test:references` script or bundled legacy reference fixture in this
+checkout. Verify changed lookup behavior with explicit synthetic input snapshots;
+root-suite success does not establish special-file, browser or live-host acceptance.
