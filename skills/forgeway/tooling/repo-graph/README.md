@@ -15,6 +15,39 @@ runtime route resolution. The Vue extractor reads literal paths and child arrays
 computed route paths, imported route arrays and runtime registration remain `Not
 verified`. Unsupported dynamic registration is never silently reported as complete.
 
+`static-import/1` reads static imports in JavaScript and TypeScript source, Astro
+frontmatter and script blocks, and line-start MDX imports outside fenced examples.
+Markdown examples and fixture string literals do not create import edges. A real
+relative import whose target is unavailable still emits `UNRESOLVED_EDGE`.
+`static-import/2` also records named, wildcard and namespace `export … from`
+re-exports as `imports` edges. Impact queries can follow a dependency through a
+barrel module, and missing relative re-export targets emit the same warning.
+Historical snapshots retain the extractor metadata recorded when they were scanned.
+`static-import/4` also resolves extensionless `.vue`, `.mjs`, `.cjs`, `.mts` and
+`.cts` targets and their `index` files. `@/` resolves against the `src/` directory
+of the importing file, following the same convention as lazy route components.
+`static-import/6` resolves `~/` only against the alias directory supplied by the
+caller with `graph scan --tilde-root <repo-relative-directory>` (SDK `tilde_root`).
+Use `.` if the project's resolver maps `~` to the repository root, or `src` if it
+maps `~` to `src/`. The directory must contain scanned files; an absolute path or a
+directory that is not in the scan inventory is rejected. The selected directory is
+recorded in the scan basis, as `null` when the option is omitted. Omit the option
+when the alias cannot be confirmed. Those references remain unresolved and their
+`UNRESOLVED_EDGE` issues carry `reason: TILDE_ROOT_NOT_CONFIGURED`; the same
+warning without a `reason` means a directory was supplied but the target was not
+found in it.
+The scanner does not load or execute the project's build configuration.
+`#…` specifiers use an
+exact `imports` key or the longest matching `#prefix/*` key, for string or array
+targets that start with `./`. `static-import/5` stops at the nearest inventoried
+`package.json`, including a manifest with no `imports` field, no matching key or
+contents outside the scan scope. Conditional (object) targets and bare package
+specifiers remain outside this resolver's coverage.
+An aliased import whose target cannot be placed emits `UNRESOLVED_EDGE`; other bare
+module paths still create no edge and no warning. Regular-expression literals are
+masked as code, so quotes inside them no
+longer hide later imports, re-exports or symbols in the same file.
+
 `vue-router-static/2` narrows import-origin matching: only an exact, unaliased
 `createRouter` named specifier from `vue-router` enables the existing canonical
 extractor. An unrelated export renamed `as createRouter` does not. Aliased
@@ -41,15 +74,41 @@ not establish completeness. Existing test/fixture exclusions are unchanged.
 New scans and their diagnostics record `/3`; historical `/1` and `/2` snapshots
 remain unchanged and importable, without relabelling their extractor identity.
 
-`dynamic-import-coverage/1` adds one `DYNAMIC_IMPORT_COVERAGE_UNKNOWN` warning
-per admitted JS/TS file containing raw `import` + trivia + `(` candidates. It
+`vue-router-static/4` treats regular-expression literals in supported expression
+positions as single tokens, including quotes, escapes and character classes.
+Division remains an operator. The extractor still follows source-visible route
+literals and supported lazy imports within the documented scope.
+`vue-router-static/6` shares target resolution with static imports. Literal lazy
+`import()` paths support `@/`, explicitly configured `~/`, and package `#`
+specifiers under the same scope rules. A literal whose target cannot be resolved
+still emits `UNRESOLVED_EDGE`.
+
+`vue-sfc/1` indexes `.vue` files as UI components alongside their file records.
+JavaScript and TypeScript `script` and `script setup` blocks contribute static
+imports, re-exports and supported routes via `static-import/3` and the Vue Router
+extractor. Relative script `src` attributes create file dependencies too.
+Literal template tags resolved to a statically imported component contribute
+`renders` edges, including PascalCase and kebab-case spellings. Global or dynamic
+components, external or preprocessed templates and runtime registration are outside this coverage.
+`vue-sfc/2` matches a kebab-case tag only when it contains a hyphen or is not a native
+HTML, SVG or Vue built-in tag, so a native `<button>`, `<option>` or `<title>` is not
+linked to a component named `Button`, `Option` or `Title`, while `<chip />` can link to
+an imported `Chip`. The native tag list is fixed, so a component whose single-word name
+equals an unlisted third-party tag is a possible false link.
+A default import with a local name (`import MyCard from "./Card.vue"`) or a named
+alias (`import { default as MyCard } from "./Card.vue"`) links its template tag.
+A template tag whose import comes from an unresolvable module path emits a
+`VUE_COMPONENT_IMPORT_UNRESOLVED` warning naming the tag and import path.
+
+`dynamic-import-coverage/2` emits one `DYNAMIC_IMPORT_COVERAGE_UNKNOWN` warning
+per admitted JS/TS file or Vue script containing raw `import` + trivia + `(` candidates. It
 records their count, not source text, guessed module paths or import edges.
 Comments, strings, regular expressions, templates, property calls and computed
 arguments can contain this spelling: the warning deliberately does **not**
 classify them as executable imports. The existing bounded helpers cannot safely
 resolve general dynamic imports, including literal ones, so their target/impact
 still needs source review. Absence of this warning is not complete JS coverage.
-The original static-import and Vue-route extractors are unchanged. Snapshot
+This diagnostic runs independently of static imports, re-exports and Vue-route extraction. Snapshot
 validation can remain valid while coverage is unknown; queries must not treat
 missing dynamic edges as proof of no impact. New scans record this extractor;
 historical snapshots keep their original identities and remain importable.
@@ -59,6 +118,16 @@ Text files above 2,000,000 bytes retain inventory and full-file hashes, but thei
 content is not extracted. Per-file coverage reports `inventory-only` with reason
 `TEXT_SIZE_LIMIT_EXCEEDED`; `parsed` means admitted to the bounded text extractors,
 not complete language or runtime analysis. Non-text files remain inventory-only.
+
+`file-inventory/2` applies workflow path and filename heuristics to declarative
+and documentation formats. Implementation files such as `workflow-stage.mjs`
+retain their source classification. A path filter such as `.github/workflows/`
+can narrow workflow queries to CI manifests. Older snapshots keep their recorded kind.
+`file-inventory/3` limits the filename heuristic to YAML, JSON, TOML and XML, so
+Markdown notes such as `workflow-guide.md` are not listed as workflows. A YAML or
+JSON manifest inside `.github/workflows/` is a workflow even when its name contains
+`schema` or `contract`; so are `.gitlab-ci.yml`, `.gitlab-ci.yaml` and a `Jenkinsfile`
+at any depth.
 
 ## Lifecycle
 

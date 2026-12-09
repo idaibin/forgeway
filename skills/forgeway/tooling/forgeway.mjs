@@ -85,7 +85,7 @@ function help() {
       "forgeway workspace resolve <root> --app <id>",
       "forgeway workspace guidance <root> [--apply --expect <sha256>]",
       "forgeway profile check <project-root>",
-      "forgeway graph scan --db <file> --root <repo> [--repository-id <id>] [--scope <path/**>] [--exclude <path>]",
+      "forgeway graph scan --db <file> --root <repo> [--repository-id <id>] [--scope <path/**>] [--exclude <path>] [--tilde-root <repo-relative-directory>]",
       "forgeway graph query --db <file> [--repository-id <id>] [--scan-id <id>] [--kind <kind>] [--path <text>] [--text <text>]",
       "forgeway graph impact --db <file> --asset-id <id> [--scan-id <id>] [--direction both] [--depth 3]",
       "forgeway graph export --db <file> [--scan-id <id>] --output <snapshot.jsonl>",
@@ -258,6 +258,9 @@ function emitGraph(value, flags, action, graph) {
 }
 
 function graphCommand(action, flags) {
+  if (flags["tilde-root"] !== undefined && (action !== "scan" || !Array.isArray(flags["tilde-root"]) || flags["tilde-root"].length !== 1)) {
+    fail("--tilde-root is a scan option and requires exactly one directory", "GRAPH_TILDE_ROOT_INVALID");
+  }
   if (flags.summary !== undefined) {
     if (!["scan", "query", "impact", "status", "validate"].includes(action)) fail("--summary is only a display option for scan/query/impact/status/validate", "FORGEWAY_GRAPH_SUMMARY_UNSUPPORTED");
     if (flags.summary !== true) fail("--summary does not accept a value", "FORGEWAY_GRAPH_SUMMARY_INVALID");
@@ -283,7 +286,8 @@ function graphCommand(action, flags) {
         mode: one(flags, "mode", "full"),
         scope: many(flags, "scope", ["**"]),
         exclusions: many(flags, "exclude", [".git", ".codex", "node_modules", "coverage", "dist", "build"]),
-        authority_requirements: many(flags, "require-authority")
+        authority_requirements: many(flags, "require-authority"),
+        tilde_root: one(flags, "tilde-root", null)
       });
       const validation = graph.validateGraph({ repository_id: result.repository_id, scan_id: result.scan_id });
       return emitGraph({ ...result, local_snapshot: {

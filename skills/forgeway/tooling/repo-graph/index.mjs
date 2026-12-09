@@ -4,9 +4,14 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { repositoryIdentity as sharedRepositoryIdentity } from "../repository-identity.mjs";
-import { extractVueRouterRoutes } from "./vue-router.mjs";
+import { controlKeywords, expressionKeywords, extractVueRouterRoutes, regexEnd } from "./vue-router.mjs";
+import { extractVueSfc, nativeTemplateTags } from "./vue-sfc.mjs";
 
 const GRAPH_VERSION = "repo-graph/1";
+const FILE_INVENTORY_EXTRACTOR = "file-inventory/3";
+const VUE_ROUTER_EXTRACTOR = "vue-router-static/6";
+const VUE_SFC_EXTRACTOR = "vue-sfc/2";
+const DYNAMIC_IMPORT_EXTRACTOR = "dynamic-import-coverage/2";
 const ASSET_KINDS = new Set([
   "repository", "component", "page", "route", "ui-component", "api-endpoint",
   "dto", "schema", "domain-entity", "database-object", "workflow", "test",
@@ -163,7 +168,7 @@ function scopeMatches(relative, scope) {
 }
 
 function isTextFile(relative) {
-  return /\.(?:astro|[cm]?[jt]sx?|java|json|ya?ml|mdx?|sql|graphql|proto|toml|xml|properties|gradle|rs)$/i.test(relative) || ["Dockerfile", "DESIGN.md"].includes(path.basename(relative));
+  return /\.(?:astro|vue|[cm]?[jt]sx?|java|json|ya?ml|mdx?|sql|graphql|proto|toml|xml|properties|gradle|rs)$/i.test(relative) || ["Dockerfile", "DESIGN.md"].includes(path.basename(relative));
 }
 
 function fileKind(relative) {
@@ -171,8 +176,12 @@ function fileKind(relative) {
   const base = path.basename(lower);
   if (/^(?:test|tests|spec|specs)\//.test(lower) || /(?:\.|_)(?:test|spec)\.[^.]+$/.test(lower)) return "test";
   if (lower.includes("/migrations/") || /\.(?:sql)$/.test(lower)) return "database-object";
-  if (base === "design.md" || /(?:openapi|asyncapi|schema|contract)/.test(lower) || /\.(?:proto|graphql)$/.test(lower)) return "contract";
-  if (lower.includes(".github/workflows/") || /(?:workflow|pipeline)/.test(base)) return "workflow";
+  const declarative = /\.(?:ya?ml|json|toml|xml)$/i.test(base);
+  const ciManifest = /\.ya?ml$/.test(base) && /(?:^|\/)\.github\/workflows\//.test(lower) ||
+    /\.json$/.test(base) && /(?:^|\/)\.github\/workflows\//.test(lower) ||
+    /^\.gitlab-ci\.ya?ml$/.test(base) || base === "jenkinsfile";
+  if (base === "design.md" || (!ciManifest && (/(?:openapi|asyncapi|schema|contract)/.test(lower) || /\.(?:proto|graphql)$/.test(lower)))) return "contract";
+  if (ciManifest || (declarative && /(?:workflow|pipeline)/.test(base))) return "workflow";
   if (/^(?:dockerfile|compose\.ya?ml)$/.test(base) || lower.includes("/deploy")) return "deployment-target";
   return "artifact";
 }
@@ -198,6 +207,10 @@ function maskNonCodeForSymbols(contents) {
   let result = "";
   let state = "code";
   let escaped = false;
+  // Mirrors the router tokenizer: a `/` where an operand is expected starts a regex.
+  let expectsOperand = true;
+  let word = "";
+  const controlParens = [];
   for (let index = 0; index < contents.length; index += 1) {
     const current = contents[index];
     const next = contents[index + 1];
@@ -214,7 +227,29 @@ function maskNonCodeForSymbols(contents) {
         result += " ";
         state = current === "'" ? "single-quote" : current === '"' ? "double-quote" : "template";
         escaped = false;
-      } else result += current;
+        word = "";
+      } else if (current === "/" && expectsOperand && regexEnd(contents, index) > index) {
+        const end = regexEnd(contents, index);
+        result += " ".repeat(end - index);
+        index = end - 1;
+        expectsOperand = false;
+        word = "";
+      } else if ((current === "+" || current === "-") && next === current) {
+        result += current + next;
+        index += 1;
+        word = "";
+      } else {
+        result += current;
+        if (/[A-Za-z0-9_$]/.test(current)) word += current;
+        else {
+          if (current === "(") {
+            controlParens.push(controlKeywords.has(word));
+            expectsOperand = true;
+          } else if (current === ")") expectsOperand = controlParens.pop() === true;
+          else if (!/\s/.test(current)) expectsOperand = !"]}.".includes(current);
+          if (!/\s/.test(current)) word = "";
+        }
+      }
       continue;
     }
     if (state === "line-comment") {
@@ -243,9 +278,79 @@ function maskNonCodeForSymbols(contents) {
     }
     if ((state === "single-quote" && current === "'") ||
         (state === "double-quote" && current === '"') ||
-        (state === "template" && current === "`")) state = "code";
+        (state === "template" && current === "`")) {
+      state = "code";
+      expectsOperand = false;
+    }
   }
   return result;
+}
+
+const STATIC_IMPORT_EXTRACTOR = "static-import/6";
+const importComment = String.raw`(?:\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\r\n\u2028\u2029]*)`;
+const importTrivia = String.raw`(?:\s|${importComment})*`;
+const importIdentifier = String.raw`[$_\p{ID_Start}][$\p{ID_Continue}\u200c\u200d]*`;
+const importLiteral = String.raw`(?:"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*')`;
+const namedImport = String.raw`(?:type\s+)?(?:${importIdentifier}|${importLiteral})(?:${importTrivia}as\b${importTrivia}${importIdentifier})?`;
+const namedImports = String.raw`${namedImport}(?:${importTrivia},${importTrivia}${namedImport})*${importTrivia},?`;
+const namedGroup = String.raw`\{${importTrivia}(?:${namedImports}${importTrivia})?\}`;
+const namespaceAlias = String.raw`${importTrivia}as\b${importTrivia}${importIdentifier}`;
+const importGroup = String.raw`(?:\*${namespaceAlias}|${namedGroup})`;
+const importClause = String.raw`(?:type\s+)?(?:${importGroup}|${importIdentifier}(?:${importTrivia},${importTrivia}${importGroup})?)`;
+const staticImportTail = new RegExp(String.raw`${importTrivia}(?:(?<bindings>${importClause})${importTrivia}from\b${importTrivia})?(?<literal>${importLiteral})`, "uy");
+const staticReExportTail = new RegExp(String.raw`${importTrivia}(?:type\s+)?(?:${namedGroup}|\*(?:${namespaceAlias})?)${importTrivia}from\b${importTrivia}(?<literal>${importLiteral})`, "uy");
+
+function* importSourceSections(relative, contents) {
+  if (/\.astro$/i.test(relative)) {
+    const frontmatter = contents.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)(?<=\n)---[ \t]*(?:\r?\n|$)/);
+    if (frontmatter) yield frontmatter[1];
+    const markup = contents.slice(frontmatter?.[0].length ?? 0);
+    for (const [, script] of markup.matchAll(/<!--[\s\S]*?(?:-->|$)|<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+      if (script !== undefined) yield script;
+    }
+  } else if (/\.mdx$/i.test(relative)) {
+    let fence = "";
+    yield contents.split("\n").map((line) => {
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+        return "";
+      }
+      if (!marker) return line;
+      fence = marker[1];
+      return "";
+    }).join("\n");
+  } else if (/\.[cm]?[jt]sx?$/i.test(relative)) yield contents;
+}
+
+function* staticModuleReferences(relative, contents, vue) {
+  for (const source of vue?.scripts ?? importSourceSections(relative, contents)) {
+    // MDX uses line-start ESM. In scripts, find the keyword outside strings and comments.
+    const keywords = /\.mdx$/i.test(relative)
+      ? source.matchAll(/^(?:import|export)(?![$\p{ID_Continue}])/gmu)
+      : maskNonCodeForSymbols(source).matchAll(/(?<![$.\p{ID_Continue}])(?:import|export)(?![$\p{ID_Continue}])/gu);
+    for (const { 0: keyword, index } of keywords) {
+      const tail = keyword === "import" ? staticImportTail : staticReExportTail;
+      tail.lastIndex = index + keyword.length;
+      const match = tail.exec(source);
+      if (match) yield { source: match.groups.literal.slice(1, -1), bindings: match.groups.bindings };
+    }
+  }
+  for (const source of vue?.scriptSources ?? []) yield { source };
+}
+
+function* vueImportNames(bindings) {
+  const clause = bindings.replace(new RegExp(importComment, "gu"), " ").trim();
+  if (/^type\s+(?!\s*,)/.test(clause)) return;
+  const defaultName = new RegExp(String.raw`^(${importIdentifier})(?=\s*,|$)`, "u").exec(clause)?.[1];
+  if (defaultName) yield defaultName;
+  const start = clause.indexOf("{");
+  if (start < 0) return;
+  const named = clause.slice(start + 1, -1);
+  const binding = new RegExp(String.raw`(?:^|,)\s*(?:(?<typeOnly>type)\s+(?!\s*as\b))?(?<name>${importIdentifier}|${importLiteral})(?:\s+as\s+(?<alias>${importIdentifier}))?\s*(?=,|$)`, "gu");
+  for (const { groups } of named.matchAll(binding)) {
+    if (!groups.typeOnly) yield groups.alias ?? groups.name;
+  }
 }
 
 // Count raw candidates, not executable imports. In particular, do not promote
@@ -272,7 +377,7 @@ function dynamicImportCandidateCount(contents) {
   return count;
 }
 
-function symbolAssets(repositoryId, relative, contents, contentHash, issues) {
+function symbolAssets(repositoryId, relative, contents, contentHash, issues, vue) {
   const records = [];
   const add = (kind, logicalKey, symbol, confidence = 0.8, extractor = "regex-symbol/1") => {
     records.push({ kind, logical_key: logicalKey, path: relative, symbol, content_sha256: contentHash, confidence, extractor });
@@ -282,17 +387,17 @@ function symbolAssets(repositoryId, relative, contents, contentHash, issues) {
     add("page", `page:${relative}`, route, 1, "path-route/2");
     add("route", `route:${relative}`, route, 1, "path-route/2");
   }
-  if (/\.(?:astro|[jt]sx)$/i.test(relative) && /(?:^|\/)components?\//i.test(relative)) {
-    add("ui-component", `ui:${relative}`, path.basename(relative).replace(/\.[^.]+$/, ""), 0.95, "path-component/1");
+  if (vue || (/\.(?:astro|[jt]sx)$/i.test(relative) && /(?:^|\/)components?\//i.test(relative))) {
+    add("ui-component", `ui:${relative}`, path.basename(relative).replace(/\.[^.]+$/, ""), 0.95, vue ? VUE_SFC_EXTRACTOR : "path-component/1");
   }
-  const sourceSemanticsEnabled = /\.(?:[cm]?[jt]sx?|java|rs)$/i.test(relative) &&
+  const sourceSemanticsEnabled = (vue || /\.(?:[cm]?[jt]sx?|java|rs)$/i.test(relative)) &&
     fileKind(relative) !== "test" && !/(?:^|\/)fixtures?\//i.test(relative);
-  const sourceContents = sourceSemanticsEnabled ? contents : "";
+  const sourceContents = sourceSemanticsEnabled ? (vue ? vue.scripts.join("\n") : contents) : "";
   for (const record of extractVueRouterRoutes(sourceContents, { onUnresolved: (detail) => issues.push({
     issue_type: "VUE_ROUTER_BINDING_UNRESOLVED", severity: "warning", path: relative,
-    detail: { extractor: "vue-router-static/3", ...detail }
+    detail: { extractor: VUE_ROUTER_EXTRACTOR, ...detail }
   }) })) {
-    add("route", `vue-route:${relative}#${record.key}`, record.path, 0.95, "vue-router-static/3");
+    add("route", `vue-route:${relative}#${record.key}`, record.path, 0.95, VUE_ROUTER_EXTRACTOR);
   }
   const symbolContents = maskNonCodeForSymbols(sourceContents);
   for (const match of symbolContents.matchAll(/\b(?:interface|type|class)\s+([A-Z][A-Za-z0-9_]*)/g)) {
@@ -354,18 +459,58 @@ function symbolAssets(repositoryId, relative, contents, contentHash, issues) {
   return records.map((record) => ({ ...record, repository_id: repositoryId }));
 }
 
-function resolveImport(fromPath, source, paths) {
-  if (!source.startsWith(".")) return null;
-  const base = normalPath(path.posix.normalize(path.posix.join(path.posix.dirname(fromPath), source)));
-  const candidates = [
-    base,
-    `${base}.js`, `${base}.jsx`, `${base}.ts`, `${base}.tsx`, `${base}.astro`, `${base}.json`,
-    `${base}.css`, `${base}.scss`, `${base}.sass`, `${base}.less`,
-    `${base}/index.js`, `${base}/index.ts`, `${base}/index.tsx`, `${base}/index.astro`,
-    `${base}/index.css`, `${base}/index.scss`, `${base}/index.sass`, `${base}/index.less`
-  ];
-  return candidates.find((candidate) => paths.has(candidate)) ?? null;
+const IMPORT_EXTENSIONS = [".js", ".jsx", ".ts", ".tsx", ".vue", ".astro", ".json", ".mjs", ".cjs", ".mts", ".cts", ".css", ".scss", ".sass", ".less"];
+const INDEX_EXTENSIONS = [".js", ".ts", ".tsx", ".astro", ".mjs", ".mts", ".vue", ".css", ".scss", ".sass", ".less"];
+
+// Each alias convention maps to candidate bases, tried in order.
+function* importBases(fromPath, source, subpathTargets, tildeRoot) {
+  const srcMarker = fromPath.lastIndexOf("/src/");
+  const srcRoot = srcMarker >= 0 ? fromPath.slice(0, srcMarker + 4) : fromPath.startsWith("src/") ? "src" : null;
+  const normalized = (base) => normalPath(path.posix.normalize(base));
+  if (source.startsWith(".")) yield normalized(path.posix.join(path.posix.dirname(fromPath), source));
+  else if (source.startsWith("@/")) {
+    if (srcRoot) yield normalized(path.posix.join(srcRoot, source.slice(2)));
+  } else if (source.startsWith("~/")) {
+    if (tildeRoot !== null) yield normalized(path.posix.join(tildeRoot, source.slice(2)));
+  } else for (const target of subpathTargets) yield normalized(target);
 }
+
+// Node subpath imports: an exact key wins, otherwise the longest `#prefix/*` pattern.
+function subpathImportTargets(imports, directory, source) {
+  const targets = [];
+  const add = (match, values) => {
+    for (const target of Array.isArray(values) ? values : [values]) {
+      if (typeof target === "string" && target.startsWith("./")) targets.push(path.posix.join(directory, target.replace("*", match)));
+    }
+  };
+  let best = null;
+  for (const key of Object.keys(imports)) {
+    if (key === source) {
+      add("", imports[key]);
+      return targets;
+    }
+    if (key.startsWith("#") && key.endsWith("/*") && source.startsWith(key.slice(0, -1)) &&
+        (best === null || key.length > best.key.length)) best = { key, match: source.slice(key.length - 1) };
+  }
+  if (best) add(best.match, imports[best.key]);
+  return targets;
+}
+
+function resolveImport(fromPath, source, paths, subpathTargets, tildeRoot) {
+  for (const base of importBases(fromPath, source, subpathTargets, tildeRoot)) {
+    const found = [base, ...IMPORT_EXTENSIONS.map((extension) => `${base}${extension}`),
+      ...INDEX_EXTENSIONS.map((extension) => `${base}/index${extension}`)].find((candidate) => paths.has(candidate));
+    if (found) return found;
+  }
+  return null;
+}
+
+// Alias and extensionless specifiers this bounded resolver cannot place are still reported.
+function unfollowedImportSource(source) {
+  return source.startsWith(".") || source.startsWith("@/") || source.startsWith("~/") || source.startsWith("#") || /\.vue$/i.test(source);
+}
+
+const kebabCase = (name) => name.replace(/\B[A-Z]/g, "-$&").toLowerCase();
 
 function asAsset(row) {
   return {
@@ -469,6 +614,79 @@ function snapshotRefs(records) {
   };
 }
 
+const RECORD_IDENTITY_KEYS = {
+  scans: [["scan_id"]],
+  assets: [["asset_id"], ["repository_id", "kind", "logical_key"]],
+  edges: [["edge_id"]],
+  issues: [["issue_id"]],
+  tombstones: [["asset_id"]],
+  authority_claims: [["claim_id"], ["repository_id", "semantic_scope", "authority_kind", "asset_id"]],
+  authority_approvals: [["approval_id"], ["repository_id", "authority_kind", "content_sha256"]]
+};
+
+// Live/delta preflight cannot resolve references that belong to the destination store.
+function validateImportRecord(type, value, { getScan, getAsset } = {}) {
+  assert(value && typeof value === "object" && !Array.isArray(value), `invalid imported ${type} record`, "GRAPH_IMPORT_TYPE_INVALID");
+  for (const field of new Set(["repository_id", ...(RECORD_IDENTITY_KEYS[`${type}s`]?.flat() ?? [])])) {
+    assert(typeof value[field] === "string" && value[field].length > 0, `invalid imported ${type} identity: ${field}`, "GRAPH_IMPORT_IDENTITY_INVALID");
+  }
+  const requireScan = (scanId, label) => {
+    if (getScan) assert(typeof scanId === "string" && getScan(scanId)?.repository_id === value.repository_id, `${label} scan reference does not close`, "GRAPH_IMPORT_REF_MISSING");
+  };
+  const requireAsset = (assetId, label) => {
+    if (getAsset) assert(typeof assetId === "string" && getAsset(assetId)?.repository_id === value.repository_id, `${label} asset reference does not close`, "GRAPH_IMPORT_REF_MISSING");
+  };
+  const requirePath = (relative) => assert(typeof relative === "string" && relative.length > 0 && !path.isAbsolute(relative) && !relative.startsWith("~") && !/^[A-Za-z]:[\\/]/.test(relative) && !relative.includes("\\") && !relative.split("/").includes(".."), `imported ${type} path escapes repository: ${relative}`, "GRAPH_IMPORT_PATH_ESCAPE");
+  if (type === "scan") {
+    assert(["full", "incremental"].includes(value.mode), `invalid imported scan mode: ${value.mode}`, "GRAPH_IMPORT_SCAN_INVALID");
+  } else if (type === "asset") {
+    assert(ASSET_KINDS.has(value.kind), `invalid imported asset kind: ${value.kind}`, "GRAPH_IMPORT_ASSET_INVALID");
+    requirePath(value.path);
+    for (const scanId of [value.first_seen_scan_id, value.last_seen_scan_id]) requireScan(scanId, `asset ${value.asset_id}`);
+    assert(/^[0-9a-f]{64}$/.test(value.content_sha256) && /^[0-9a-f]{64}$/.test(value.basis_package_identity), `asset hashes are invalid: ${value.asset_id}`, "GRAPH_IMPORT_ASSET_INVALID");
+    assert(Number.isFinite(value.confidence) && value.confidence >= 0 && value.confidence <= 1 && ["active", "stale", "tombstoned"].includes(value.state), `asset status is invalid: ${value.asset_id}`, "GRAPH_IMPORT_ASSET_INVALID");
+  } else if (type === "edge") {
+    assert(EDGE_KINDS.has(value.relation), `invalid imported edge relation: ${value.relation}`, "GRAPH_IMPORT_EDGE_INVALID");
+    requirePath(value.source_path);
+    assert(typeof value.from_asset_id === "string" && value.from_asset_id.length > 0, `edge source invalid: ${value.from_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
+    assert(value.to_asset_id === null || typeof value.to_asset_id === "string" && value.to_asset_id.length > 0, `edge target invalid: ${value.to_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
+    if (getAsset) {
+      const from = getAsset(value.from_asset_id);
+      const to = value.to_asset_id === null ? null : getAsset(value.to_asset_id);
+      assert(from, `edge source missing: ${value.from_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
+      if (value.to_asset_id !== null) assert(to, `edge target missing: ${value.to_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
+      assert([from, to].filter(Boolean).every((asset) => asset.repository_id === value.repository_id), `edge crosses repository identity without a scoped reference: ${value.edge_id}`, "GRAPH_IMPORT_REPOSITORY_MISMATCH");
+    }
+    for (const scanId of [value.first_seen_scan_id, value.last_seen_scan_id]) requireScan(scanId, `edge ${value.edge_id}`);
+    assert(Number.isFinite(value.confidence) && value.confidence >= 0 && value.confidence <= 1 && ["active", "stale", "tombstoned"].includes(value.state), `edge status is invalid: ${value.edge_id}`, "GRAPH_IMPORT_EDGE_INVALID");
+  } else if (type === "issue") {
+    requireScan(value.scan_id, `issue ${value.issue_id}`);
+  } else if (type === "tombstone") {
+    requireAsset(value.asset_id, `tombstone ${value.asset_id}`);
+    requireScan(value.deleted_scan_id, `tombstone ${value.asset_id}`);
+  } else if (type === "authority_claim") {
+    requireAsset(value.asset_id, `authority ${value.claim_id}`);
+    requireScan(value.scan_id, `authority ${value.claim_id}`);
+  } else if (type === "authority_approval") {
+    assert(typeof value.authorization_receipt === "string" && value.authorization_receipt.length > 0, `authority approval receipt missing: ${value.approval_id}`, "GRAPH_IMPORT_AUTHORITY_APPROVAL_INVALID");
+  } else {
+    throw error(`unsupported record type: ${type}`, "GRAPH_IMPORT_TYPE_INVALID");
+  }
+}
+
+function validateSnapshotIdentities(records) {
+  for (const [type, keys] of Object.entries(RECORD_IDENTITY_KEYS)) {
+    for (const fields of keys) {
+      const seen = new Set();
+      for (const record of records[type] ?? []) {
+        const identity = canonicalJson(fields.map((field) => record[field]));
+        assert(!seen.has(identity), `duplicate snapshot ${type} identity: ${fields.join(",")}`, "GRAPH_IMPORT_CONFLICT");
+        seen.add(identity);
+      }
+    }
+  }
+}
+
 function prepareImportJsonl(contents) {
   const records = String(contents).split(/\r?\n/).filter(Boolean).map((line, index) => {
     let record;
@@ -477,6 +695,7 @@ function prepareImportJsonl(contents) {
     assert(record.payload_sha256 === hash(record.payload), `payload hash mismatch at line ${index + 1}`, "GRAPH_IMPORT_HASH_MISMATCH");
     return record.payload;
   });
+  for (const { record_type: type, value } of records) if (type !== "snapshot_manifest") validateImportRecord(type, value);
   const manifests = records.filter((record) => record.record_type === "snapshot_manifest").map((record) => record.value);
   const historical = manifests.find((manifest) => manifest.scan_id);
   const scans = records.filter((record) => record.record_type === "scan");
@@ -503,7 +722,16 @@ function validateImportSnapshotManifest(manifest, records, authorizeApproval) {
   assert(canonicalJson(manifest.refs) === canonicalJson(snapshotRefs(recordsForSnapshot)), "snapshot manifest references mismatch", "GRAPH_SNAPSHOT_REFS_MISMATCH");
   for (const [key, count] of Object.entries(manifest.record_counts ?? {})) assert(count === (recordsForSnapshot[key]?.length ?? 0), `snapshot manifest count mismatch: ${key}`, "GRAPH_SNAPSHOT_REFS_MISMATCH");
   if (!manifest.scan_id) return { recordsForSnapshot };
-  const scan = values.scan.find((value) => value.scan_id === manifest.scan_id);
+  validateSnapshotIdentities({ ...recordsForSnapshot, scans: values.scan });
+  // Historical references must close inside their package, not against newer live versions.
+  const scansById = new Map(values.scan.map((scan) => [scan.scan_id, scan]));
+  const assetsById = new Map(values.asset.map((asset) => [asset.asset_id, asset]));
+  for (const { record_type: type, value } of records) {
+    if (type === "snapshot_manifest") continue;
+    validateImportRecord(type, value, { getScan: (id) => scansById.get(id), getAsset: (id) => assetsById.get(id) });
+    assert(value.repository_id === manifest.repository_id, `snapshot ${type} repository mismatch`, "GRAPH_SNAPSHOT_REPOSITORY_MISMATCH");
+  }
+  const scan = scansById.get(manifest.scan_id);
   assert(scan, `snapshot scan record missing: ${manifest.scan_id}`, "GRAPH_SNAPSHOT_REF_MISSING");
   assert(scan.repository_id === manifest.repository_id, `snapshot repository mismatch: ${manifest.scan_id}`, "GRAPH_SNAPSHOT_REPOSITORY_MISMATCH");
   for (const scanId of manifest.refs.scan_ids ?? []) assert(values.scan.some((value) => value.scan_id === scanId), `snapshot lineage scan missing: ${scanId}`, "GRAPH_SNAPSHOT_REF_MISSING");
@@ -626,7 +854,7 @@ export class RepositoryGraphStore {
     return { approval_id: approvalId, repository_id, authority_kind, content_sha256, approver_id, approver_role, approved_at, authorization_receipt: authorization.receipt };
   }
 
-  scan({ root = process.cwd(), repository_id, component_id = null, scope = ["**"], exclusions = DEFAULT_EXCLUSIONS, mode = "full", authority_requirements = [] } = {}) {
+  scan({ root = process.cwd(), repository_id, component_id = null, scope = ["**"], exclusions = DEFAULT_EXCLUSIONS, mode = "full", authority_requirements = [], tilde_root = null } = {}) {
     assert(["full", "incremental"].includes(mode), `unsupported scan mode: ${mode}`, "GRAPH_SCAN_MODE_INVALID");
     const gitRootPath = repositoryGitRoot(root);
     const resolvedRoot = gitRootPath ?? path.resolve(root);
@@ -637,6 +865,10 @@ export class RepositoryGraphStore {
     for (const value of scope) validatePattern(value, "scan scope");
     assert(Array.isArray(exclusions), "scan exclusions must be an array", "GRAPH_SCAN_SCOPE_INVALID");
     for (const value of exclusions) validatePattern(value, "scan exclusion");
+    assert(tilde_root === null || (typeof tilde_root === "string" && tilde_root.trim() !== "" &&
+      !/^[~/]|^[A-Za-z]:|[\\\0]/.test(tilde_root) && !tilde_root.split("/").includes("..")),
+    "tilde_root must be a repository-relative directory", "GRAPH_TILDE_ROOT_INVALID");
+    const tildeRoot = tilde_root === null ? null : path.posix.normalize(tilde_root).replace(/\/$/, "");
     const storeExclusions = [...exclusions.map(normalPath)];
     if (this.filename !== ":memory:" && !this.filename.startsWith("file:")) {
       const storeRelative = normalPath(path.relative(resolvedRoot, path.resolve(this.filename)));
@@ -649,6 +881,11 @@ export class RepositoryGraphStore {
     const rawEnumerated = trackedFiles(resolvedRoot, storeExclusions) ?? walk(resolvedRoot, storeExclusions);
     const enumerated = rawEnumerated.map((entry) => ({ ...entry, excluded: storeExclusions.some((excluded) => entry.path === excluded || entry.path.startsWith(`${excluded}/`)) }));
     const files = enumerated.filter((entry) => !entry.excluded && scopeMatches(entry.path, scope));
+    const directories = new Set(["."]);
+    for (const entry of enumerated) {
+      for (let index = entry.path.indexOf("/"); index >= 0; index = entry.path.indexOf("/", index + 1)) directories.add(entry.path.slice(0, index));
+    }
+    assert(tildeRoot === null || directories.has(tildeRoot), `tilde_root is not a scanned directory: ${tildeRoot}`, "GRAPH_TILDE_ROOT_INVALID");
     const readableFiles = files.filter((entry) => !entry.issue);
     const filePaths = new Set(readableFiles.map((entry) => entry.path));
     const fileInputs = readableFiles.map((entry) => {
@@ -657,27 +894,16 @@ export class RepositoryGraphStore {
       return { entry, bytes, contentHash: hash(bytes) };
     });
     scanBasis.scope_content_sha256 = hash(fileInputs.map(({ entry, contentHash }) => ({ path: entry.path, sha256: contentHash })));
+    scanBasis.tilde_root = tildeRoot;
     scanBasis.package_identity = hash({ ...scanBasis, scope, exclusions });
-    const extractorVersions = ["file-inventory/1", "path-route/2", "vue-router-static/3", "path-component/1", "regex-symbol/2", "regex-endpoint/2", "regex-java/1", "regex-edge/1", "dynamic-import-coverage/1"];
+    const extractorVersions = [FILE_INVENTORY_EXTRACTOR, "path-route/2", VUE_ROUTER_EXTRACTOR, VUE_SFC_EXTRACTOR, "path-component/1", "regex-symbol/2", "regex-endpoint/2", "regex-java/1", "regex-edge/1", STATIC_IMPORT_EXTRACTOR, DYNAMIC_IMPORT_EXTRACTOR];
     const scanId = id("scan", { repositoryId, scanBasis, scope, exclusions, extractorVersions, occurrence: randomUUID() });
     const startedAt = nowIso(this.now);
     const allExisting = this.db.prepare("SELECT * FROM assets WHERE repository_id = ?").all(repositoryId);
     const existing = allExisting.filter((asset) => asset.state === "active");
     const knownPaths = new Set([...filePaths, ...existing.map((asset) => asset.path)]);
     const existingByIdentity = new Map(allExisting.map((row) => [`${row.kind}\0${row.logical_key}`, row]));
-    const renameCandidates = new Map();
-    const renameCandidatesByContent = new Map();
-    for (const row of existing) {
-      const key = `${row.kind}\0${row.content_sha256}\0${row.symbol ?? ""}`;
-      const values = renameCandidates.get(key) ?? [];
-      values.push(row);
-      renameCandidates.set(key, values);
-      const contentKey = `${row.kind}\0${row.content_sha256}`;
-      const contentValues = renameCandidatesByContent.get(contentKey) ?? [];
-      contentValues.push(row);
-      renameCandidatesByContent.set(contentKey, contentValues);
-    }
-    const assetRecords = [];
+    const extractedAssets = [];
     const assetRecordIdentities = new Set();
     const pendingIssues = [];
     const contentsByPath = new Map();
@@ -689,20 +915,58 @@ export class RepositoryGraphStore {
         return;
       }
       assetRecordIdentities.add(identity);
-      const current = existingByIdentity.get(identity);
-      let assetId = current?.asset_id;
-      let matchedRename = false;
-      if (!assetId) {
-        let candidates = renameCandidates.get(`${record.kind}\0${record.content_sha256}\0${record.symbol ?? ""}`)?.filter((candidate) => scopeMatches(candidate.path, scope) && !filePaths.has(candidate.path)) ?? [];
-        if (candidates.length !== 1) candidates = renameCandidatesByContent.get(`${record.kind}\0${record.content_sha256}`)?.filter((candidate) => scopeMatches(candidate.path, scope) && !filePaths.has(candidate.path)) ?? [];
-        if (candidates.length === 1) { assetId = candidates[0].asset_id; matchedRename = true; }
+      extractedAssets.push(record);
+    };
+
+    const vueByPath = new Map();
+    for (const { entry, bytes, contentHash } of fileInputs) {
+      let contents = "";
+      if (isTextFile(entry.path) && bytes.byteLength <= 2_000_000) {
+        contents = bytes.toString("utf8");
+        contentsByPath.set(entry.path, contents);
+        if (/\.vue$/i.test(entry.path)) vueByPath.set(entry.path, extractVueSfc(contents));
       }
-      assetId ??= id("asset", { repositoryId, kind: record.kind, logicalKey: record.logical_key, firstContent: record.content_sha256 });
+      addAsset({ kind: fileKind(entry.path), logical_key: `file:${entry.path}`, path: entry.path, content_sha256: contentHash, extractor: FILE_INVENTORY_EXTRACTOR, confidence: 1 });
+      for (const record of symbolAssets(repositoryId, entry.path, contents, contentHash, pendingIssues, vueByPath.get(entry.path))) addAsset(record);
+    }
+
+    // Reserve exact identities before renames; one old asset cannot identify two new assets.
+    const matchedAssets = new Map();
+    const claimedIds = new Set();
+    for (const record of extractedAssets) {
+      const current = existingByIdentity.get(`${record.kind}\0${record.logical_key}`);
+      if (current) { matchedAssets.set(record, current); claimedIds.add(current.asset_id); }
+    }
+    const renameCandidates = existing.filter((asset) => scopeMatches(asset.path, scope) && !filePaths.has(asset.path));
+    const matchRenames = (keyFor) => {
+      const oldGroups = new Map();
+      const newGroups = new Map();
+      for (const [records, groups] of [[renameCandidates.filter((asset) => !claimedIds.has(asset.asset_id)), oldGroups], [extractedAssets.filter((record) => !matchedAssets.has(record)), newGroups]]) {
+        for (const record of records) {
+          const key = keyFor(record);
+          const group = groups.get(key) ?? [];
+          group.push(record);
+          groups.set(key, group);
+        }
+      }
+      for (const [key, candidates] of oldGroups) {
+        const records = newGroups.get(key) ?? [];
+        if (candidates.length === 1 && records.length === 1) {
+          matchedAssets.set(records[0], candidates[0]);
+          claimedIds.add(candidates[0].asset_id);
+        }
+      }
+    };
+    matchRenames((record) => `${record.kind}\0${record.content_sha256}\0${record.symbol ?? ""}`);
+    matchRenames((record) => `${record.kind}\0${record.content_sha256}`);
+    const assetRecords = extractedAssets.map((record) => {
+      const current = matchedAssets.get(record);
+      let assetId = current?.asset_id ?? id("asset", { repositoryId, kind: record.kind, logicalKey: record.logical_key, firstContent: record.content_sha256 });
       const occupied = this.db.prepare("SELECT kind, logical_key FROM assets WHERE asset_id = ?").get(assetId);
-      if (!matchedRename && occupied && (occupied.kind !== record.kind || occupied.logical_key !== record.logical_key)) {
+      if (!current && occupied && (occupied.kind !== record.kind || occupied.logical_key !== record.logical_key)) {
         assetId = id("asset", { repositoryId, kind: record.kind, logicalKey: record.logical_key, firstContent: record.content_sha256, firstScan: scanId });
       }
-      assetRecords.push({
+      return {
         schema_version: GRAPH_VERSION, asset_id: assetId, repository_id: repositoryId,
         component_id: record.component_id ?? component_id, kind: record.kind,
         logical_key: record.logical_key, path: record.path, symbol: record.symbol ?? null,
@@ -711,18 +975,8 @@ export class RepositoryGraphStore {
         evidence_status: record.evidence_status ?? "source-resolved",
         first_seen_scan_id: current?.first_seen_scan_id ?? scanId,
         last_seen_scan_id: scanId, state: "active"
-      });
-    };
-
-    for (const { entry, bytes, contentHash } of fileInputs) {
-      let contents = "";
-      if (isTextFile(entry.path) && bytes.byteLength <= 2_000_000) {
-        contents = bytes.toString("utf8");
-        contentsByPath.set(entry.path, contents);
-      }
-      addAsset({ kind: fileKind(entry.path), logical_key: `file:${entry.path}`, path: entry.path, content_sha256: contentHash, extractor: "file-inventory/1", confidence: 1 });
-      for (const record of symbolAssets(repositoryId, entry.path, contents, contentHash, pendingIssues)) addAsset(record);
-    }
+      };
+    });
 
     return this._transaction(() => {
       this.db.prepare("INSERT INTO scans (scan_id, repository_id, root, mode, basis_json, scope_json, exclusions_json, extractor_versions_json, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)")
@@ -764,61 +1018,102 @@ export class RepositoryGraphStore {
         values.push(row);
         activeByPath.set(row.path, values);
       }
-      const edgeRecords = [];
+      // An inventoried package boundary applies even when its manifest is outside the scan scope.
+      const packageManifests = new Set(enumerated.filter(({ path: relative, issue }) =>
+        path.posix.basename(relative) === "package.json" && issue !== "TRACKED_FILE_MISSING").map(({ path: relative }) => relative));
+      const packageImports = new Map();
+      const subpathTargetsFor = (fromPath, source) => {
+        if (!source.startsWith("#")) return [];
+        const segments = fromPath.split("/");
+        segments.pop();
+        for (let depth = segments.length; depth >= 0; depth -= 1) {
+          const directory = segments.slice(0, depth).join("/");
+          const manifestPath = path.posix.join(directory, "package.json");
+          if (!packageManifests.has(manifestPath)) continue;
+          if (!packageImports.has(manifestPath)) {
+            let imports = null;
+            try {
+              const value = JSON.parse(contentsByPath.get(manifestPath) ?? "null")?.imports;
+              if (value && typeof value === "object" && !Array.isArray(value)) imports = value;
+            } catch { /* no usable imports in this package scope */ }
+            packageImports.set(manifestPath, imports);
+          }
+          const imports = packageImports.get(manifestPath);
+          return imports ? subpathImportTargets(imports, directory, source) : [];
+        }
+        return [];
+      };
+      const targetPathFor = (fromPath, source) => resolveImport(fromPath, source, knownPaths, subpathTargetsFor(fromPath, source), tildeRoot);
+      const edgeRecords = new Map();
       const addEdge = ({ from, relation, to = null, qualifier = {}, sourcePath, confidence = 0.8, extractor = "regex-edge/1", evidenceStatus = "source-resolved" }) => {
         assert(EDGE_KINDS.has(relation), `unsupported edge kind: ${relation}`, "GRAPH_EDGE_KIND_INVALID");
         const edgeId = id("edge", { repositoryId, from, relation, to, qualifier, sourcePath });
-        edgeRecords.push({ edge_id: edgeId, repository_id: repositoryId, from_asset_id: from, relation, to_asset_id: to, qualifier_json: canonicalJson(qualifier), source_path: sourcePath, extractor, confidence, evidence_status: evidenceStatus, first_seen_scan_id: scanId, last_seen_scan_id: scanId, state: "active" });
+        edgeRecords.set(edgeId, { edge_id: edgeId, repository_id: repositoryId, from_asset_id: from, relation, to_asset_id: to, qualifier_json: canonicalJson(qualifier), source_path: sourcePath, extractor, confidence, evidence_status: evidenceStatus, first_seen_scan_id: scanId, last_seen_scan_id: scanId, state: "active" });
       };
       for (const [relative, contents] of contentsByPath) {
         const fileAsset = activeByPath.get(relative)?.find((row) => row.logical_key === `file:${relative}`);
         if (!fileAsset) continue;
-        const dynamicCandidates = /\.[cm]?[jt]sx?$/i.test(relative) ? dynamicImportCandidateCount(contents) : 0;
+        const vue = vueByPath.get(relative);
+        const script = vue ? vue.scripts.join("\n") : contents;
+        const dynamicCandidates = vue || /\.[cm]?[jt]sx?$/i.test(relative) ? dynamicImportCandidateCount(script) : 0;
         if (dynamicCandidates) pendingIssues.push({
           issue_type: "DYNAMIC_IMPORT_COVERAGE_UNKNOWN", severity: "warning", path: relative,
-          detail: { extractor: "dynamic-import-coverage/1", candidate_count: dynamicCandidates,
+          detail: { extractor: DYNAMIC_IMPORT_EXTRACTOR, candidate_count: dynamicCandidates,
             reason: "raw dynamic-import candidates are not parsed; executable, computed and text-only occurrences remain unknown" }
         });
-        for (const record of extractVueRouterRoutes(contents)) {
+        for (const record of extractVueRouterRoutes(script)) {
           const routeAsset = activeByPath.get(relative)?.find((row) => row.logical_key === `vue-route:${relative}#${record.key}`);
           if (!routeAsset) continue;
           const parent = record.parent_key === null ? fileAsset : activeByPath.get(relative)?.find((row) => row.logical_key === `vue-route:${relative}#${record.parent_key}`);
-          if (parent) addEdge({ from: parent.asset_id, relation: "registers", to: routeAsset.asset_id, sourcePath: relative, confidence: 0.95, extractor: "vue-router-static/3" });
+          if (parent) addEdge({ from: parent.asset_id, relation: "registers", to: routeAsset.asset_id, sourcePath: relative, confidence: 0.95, extractor: VUE_ROUTER_EXTRACTOR });
           if (record.component_source) {
             const source = record.component_source;
-            const srcMarker = relative.lastIndexOf("/src/");
-            const srcRoot = srcMarker >= 0 ? relative.slice(0, srcMarker + 4) : relative.startsWith("src/") ? "src" : null;
-            const aliasTarget = source.startsWith("@/") && srcRoot
-              ? normalPath(`${srcRoot}/${source.slice(2)}`)
-              : null;
-            const targetPath = aliasTarget && filePaths.has(aliasTarget) ? aliasTarget : resolveImport(relative, source, knownPaths);
+            const targetPath = targetPathFor(relative, source);
             const target = targetPath ? activeByPath.get(targetPath)?.find((row) => row.logical_key === `file:${targetPath}`) : null;
             addEdge({ from: routeAsset.asset_id, relation: "imports", to: target?.asset_id ?? null,
               qualifier: { source }, sourcePath: relative, confidence: target ? 0.95 : 0.4,
-              extractor: "vue-router-static/3", evidenceStatus: target ? "source-resolved" : "unresolved" });
+              extractor: VUE_ROUTER_EXTRACTOR, evidenceStatus: target ? "source-resolved" : "unresolved" });
           }
         }
         const importNames = new Map();
-        for (const match of contents.matchAll(/import\s+(?:([^;]+?)\s+from\s+)?["'`]([^"'`]+)["'`]/g)) {
-          const targetPath = resolveImport(relative, match[2], knownPaths);
-          if (match[1] && targetPath) {
-            for (const name of match[1].match(/[A-Z][A-Za-z0-9_]*/g) ?? []) importNames.set(name, targetPath);
+        const unfollowedComponents = new Map();
+        for (const { source, bindings } of staticModuleReferences(relative, contents, vue)) {
+          const targetPath = targetPathFor(relative, source);
+          const names = !bindings ? []
+            : targetPath ? (vue ? vueImportNames(bindings) : bindings.match(/[A-Z][A-Za-z0-9_]*/g) ?? [])
+            : vue && !unfollowedImportSource(source) ? vueImportNames(bindings) : [];
+          for (const name of names) {
+            const spellings = new Set([name]);
+            if (kebabCase(name).includes("-") || !nativeTemplateTags.has(kebabCase(name))) spellings.add(kebabCase(name));
+            for (const spelling of spellings) {
+              if (targetPath) importNames.set(spelling, targetPath);
+              else unfollowedComponents.set(spelling, source);
+            }
           }
           if (targetPath) {
             const target = activeByPath.get(targetPath)?.find((row) => row.logical_key === `file:${targetPath}`);
-            if (target) addEdge({ from: fileAsset.asset_id, relation: "imports", to: target.asset_id, qualifier: { source: match[2] }, sourcePath: relative });
-          } else if (match[2].startsWith(".")) {
-            addEdge({ from: fileAsset.asset_id, relation: "imports", qualifier: { source: match[2] }, sourcePath: relative, confidence: 0.4, evidenceStatus: "unresolved" });
+            if (target) addEdge({ from: fileAsset.asset_id, relation: "imports", to: target.asset_id, qualifier: { source }, sourcePath: relative, extractor: STATIC_IMPORT_EXTRACTOR });
+          } else if (unfollowedImportSource(source)) {
+            addEdge({ from: fileAsset.asset_id, relation: "imports", qualifier: { source }, sourcePath: relative, confidence: 0.4, extractor: STATIC_IMPORT_EXTRACTOR, evidenceStatus: "unresolved" });
           }
         }
         const page = activeByPath.get(relative)?.find((row) => row.kind === "page");
         if (page) {
           const route = activeByPath.get(relative)?.find((row) => row.kind === "route");
           if (route) addEdge({ from: page.asset_id, relation: "registers", to: route.asset_id, sourcePath: relative, confidence: 1, extractor: "path-route/1" });
-          for (const name of contents.matchAll(/<([A-Z][A-Za-z0-9_]*)\b/g)) {
-            const targetPath = importNames.get(name[1]);
+        }
+        const renderer = vue ? activeByPath.get(relative)?.find((row) => row.kind === "ui-component") : page;
+        if (renderer) {
+          const tags = vue ? vue.templateTags : Array.from(contents.matchAll(/<([A-Z][A-Za-z0-9_]*)\b/g), ([, name]) => name);
+          for (const name of tags) {
+            const targetPath = importNames.get(name);
             const target = targetPath ? activeByPath.get(targetPath)?.find((row) => row.kind === "ui-component") : null;
-            if (target) addEdge({ from: page.asset_id, relation: "renders", to: target.asset_id, qualifier: { symbol: name[1] }, sourcePath: relative, confidence: 0.9 });
+            if (target) addEdge({ from: renderer.asset_id, relation: "renders", to: target.asset_id, qualifier: { symbol: name }, sourcePath: relative, confidence: 0.9, ...(vue ? { extractor: VUE_SFC_EXTRACTOR } : {}) });
+            else if (vue && unfollowedComponents.has(name)) pendingIssues.push({
+              issue_type: "VUE_COMPONENT_IMPORT_UNRESOLVED", severity: "warning", path: relative,
+              detail: { extractor: VUE_SFC_EXTRACTOR, symbol: name, source: unfollowedComponents.get(name),
+                reason: "the template component is imported from a module path that this bounded extractor does not resolve" }
+            });
           }
         }
       }
@@ -826,10 +1121,11 @@ export class RepositoryGraphStore {
         (edge_id, repository_id, from_asset_id, relation, to_asset_id, qualifier_json, source_path,
          extractor, confidence, evidence_status, first_seen_scan_id, last_seen_scan_id, state)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(edge_id) DO UPDATE SET to_asset_id=excluded.to_asset_id,
+        ON CONFLICT(edge_id) DO UPDATE SET to_asset_id=excluded.to_asset_id, extractor=excluded.extractor,
         qualifier_json=excluded.qualifier_json, confidence=excluded.confidence,
         evidence_status=excluded.evidence_status, last_seen_scan_id=excluded.last_seen_scan_id, state='active'`);
-      for (const edge of edgeRecords) upsertEdge.run(...Object.values(edge));
+      const uniqueEdges = [...edgeRecords.values()];
+      for (const edge of uniqueEdges) upsertEdge.run(...Object.values(edge));
 
       for (const entry of files.filter((item) => item.issue)) {
         const reasons = {
@@ -841,8 +1137,11 @@ export class RepositoryGraphStore {
         const issue = { issue_type: entry.issue, severity: "warning", path: entry.path, detail: { reason: reasons[entry.issue] ?? "file was not scanned", ...(entry.detail ? { error: entry.detail } : {}) } };
         this._insertIssue(repositoryId, scanId, issue);
       }
-      for (const edge of edgeRecords.filter((record) => !record.to_asset_id)) {
-        this._insertIssue(repositoryId, scanId, { issue_type: "UNRESOLVED_EDGE", severity: "warning", path: edge.source_path, detail: { edge_id: edge.edge_id, relation: edge.relation, qualifier: JSON.parse(edge.qualifier_json) } });
+      for (const edge of uniqueEdges.filter((record) => !record.to_asset_id)) {
+        const qualifier = JSON.parse(edge.qualifier_json);
+        const unconfiguredTilde = tildeRoot === null && typeof qualifier.source === "string" && qualifier.source.startsWith("~/");
+        this._insertIssue(repositoryId, scanId, { issue_type: "UNRESOLVED_EDGE", severity: "warning", path: edge.source_path,
+          detail: { edge_id: edge.edge_id, relation: edge.relation, qualifier, ...(unconfiguredTilde ? { reason: "TILDE_ROOT_NOT_CONFIGURED" } : {}) } });
       }
       for (const issue of pendingIssues) this._insertIssue(repositoryId, scanId, issue);
 
@@ -903,8 +1202,8 @@ export class RepositoryGraphStore {
         assets_active: Number(counts.active || 0),
         assets_tombstoned: Number(counts.tombstoned || 0),
         edges_active: Number(this.db.prepare("SELECT COUNT(*) AS count FROM edges WHERE repository_id = ? AND state = 'active'").get(repositoryId).count),
-        edges_resolved: edgeRecords.filter((edge) => edge.to_asset_id).length,
-        edges_unresolved: edgeRecords.filter((edge) => !edge.to_asset_id).length,
+        edges_resolved: uniqueEdges.filter((edge) => edge.to_asset_id).length,
+        edges_unresolved: uniqueEdges.filter((edge) => !edge.to_asset_id).length,
         edges_conflict: pendingIssues.filter((issue) => issue.issue_type.includes("CONFLICT") || issue.issue_type.includes("DUPLICATE")).length,
         issues_active: Number(unresolved),
         supported_extractors: extractorVersions,
@@ -967,7 +1266,8 @@ export class RepositoryGraphStore {
 
   _snapshotView(scan_id) {
     const packageValue = this._snapshotPackage(scan_id);
-    const lineage = (packageValue.refs.scan_ids ?? [packageValue.scan_id]).map((id) => this.db.prepare("SELECT * FROM scans WHERE scan_id = ?").get(id)).filter(Boolean).map(asScan);
+    const lineageIds = [...new Set([packageValue.scan_id, ...(packageValue.refs.scan_ids ?? [])])].sort();
+    const lineage = lineageIds.map((id) => this.db.prepare("SELECT * FROM scans WHERE scan_id = ?").get(id)).filter(Boolean).map(asScan);
     return {
       schema_version: GRAPH_VERSION,
       scan_id: packageValue.scan_id,
@@ -1184,6 +1484,10 @@ export class RepositoryGraphStore {
   }
 
   _importRecord(type, value) {
+    validateImportRecord(type, value, {
+      getScan: (id) => this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(id),
+      getAsset: (id) => this.db.prepare("SELECT repository_id FROM assets WHERE asset_id = ?").get(id)
+    });
     const immutable = (table, idField, jsonRecord, insert) => {
       const existing = this.db.prepare(`SELECT * FROM ${table} WHERE ${idField} = ?`).get(value[idField]);
       if (existing) {
@@ -1191,40 +1495,18 @@ export class RepositoryGraphStore {
       } else insert();
     };
     if (type === "scan") {
-      assert(["full", "incremental"].includes(value.mode), `invalid imported scan mode: ${value.mode}`, "GRAPH_IMPORT_SCAN_INVALID");
       immutable("scans", "scan_id", asScan, () => this.db.prepare("INSERT INTO scans VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(value.scan_id, value.repository_id, value.root, value.mode, canonicalJson(value.basis), canonicalJson(value.scope), canonicalJson(value.exclusions), canonicalJson(value.extractor_versions), value.status, value.started_at, value.completed_at, value.coverage ? canonicalJson(value.coverage) : null, value.snapshot_sha256));
     } else if (type === "asset") {
-      assert(ASSET_KINDS.has(value.kind), `invalid imported asset kind: ${value.kind}`, "GRAPH_IMPORT_ASSET_INVALID");
-      assert(typeof value.path === "string" && value.path.length > 0 && !path.isAbsolute(value.path) && !value.path.startsWith("~") && !/^[A-Za-z]:[\\/]/.test(value.path) && !value.path.includes("\\") && !value.path.split("/").includes(".."), `imported asset path escapes repository: ${value.path}`, "GRAPH_IMPORT_PATH_ESCAPE");
-      for (const scanId of [value.first_seen_scan_id, value.last_seen_scan_id]) {
-        const scan = this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(scanId);
-        assert(scan?.repository_id === value.repository_id, `asset scan reference does not close: ${value.asset_id}`, "GRAPH_IMPORT_REF_MISSING");
-      }
-      assert(/^[0-9a-f]{64}$/.test(value.content_sha256) && /^[0-9a-f]{64}$/.test(value.basis_package_identity), `asset hashes are invalid: ${value.asset_id}`, "GRAPH_IMPORT_ASSET_INVALID");
-      assert(Number.isFinite(value.confidence) && value.confidence >= 0 && value.confidence <= 1 && ["active", "stale", "tombstoned"].includes(value.state), `asset status is invalid: ${value.asset_id}`, "GRAPH_IMPORT_ASSET_INVALID");
       immutable("assets", "asset_id", asAsset, () => this.db.prepare("INSERT INTO assets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(value.asset_id, value.repository_id, value.component_id, value.kind, value.logical_key, value.path, value.symbol, value.content_sha256, value.basis_package_identity, value.extractor, value.confidence, value.evidence_status, value.first_seen_scan_id, value.last_seen_scan_id, value.state));
     } else if (type === "edge") {
-      assert(EDGE_KINDS.has(value.relation), `invalid imported edge relation: ${value.relation}`, "GRAPH_IMPORT_EDGE_INVALID");
-      assert(this.db.prepare("SELECT 1 FROM assets WHERE asset_id = ?").get(value.from_asset_id), `edge source missing: ${value.from_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
-      if (value.to_asset_id) assert(this.db.prepare("SELECT 1 FROM assets WHERE asset_id = ?").get(value.to_asset_id), `edge target missing: ${value.to_asset_id}`, "GRAPH_IMPORT_REF_MISSING");
-      const endpointRepositories = [value.from_asset_id, value.to_asset_id].filter(Boolean).map((assetId) => this.db.prepare("SELECT repository_id FROM assets WHERE asset_id = ?").get(assetId)?.repository_id);
-      assert(endpointRepositories.every((repositoryId) => repositoryId === value.repository_id), `edge crosses repository identity without a scoped reference: ${value.edge_id}`, "GRAPH_IMPORT_REPOSITORY_MISMATCH");
-      for (const scanId of [value.first_seen_scan_id, value.last_seen_scan_id]) assert(this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(scanId)?.repository_id === value.repository_id, `edge scan reference does not close: ${value.edge_id}`, "GRAPH_IMPORT_REF_MISSING");
-      assert(Number.isFinite(value.confidence) && value.confidence >= 0 && value.confidence <= 1 && ["active", "stale", "tombstoned"].includes(value.state), `edge status is invalid: ${value.edge_id}`, "GRAPH_IMPORT_EDGE_INVALID");
       immutable("edges", "edge_id", asEdge, () => this.db.prepare("INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(value.edge_id, value.repository_id, value.from_asset_id, value.relation, value.to_asset_id, canonicalJson(value.qualifier), value.source_path, value.extractor, value.confidence, value.evidence_status, value.first_seen_scan_id, value.last_seen_scan_id, value.state));
     } else if (type === "issue") {
-      assert(this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(value.scan_id)?.repository_id === value.repository_id, `issue scan reference does not close: ${value.issue_id}`, "GRAPH_IMPORT_REF_MISSING");
       immutable("issues", "issue_id", (row) => ({ issue_id: row.issue_id, repository_id: row.repository_id, scan_id: row.scan_id, issue_type: row.issue_type, severity: row.severity, path: row.path, detail: JSON.parse(row.detail_json), status: row.status }), () => this.db.prepare("INSERT INTO issues VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(value.issue_id, value.repository_id, value.scan_id, value.issue_type, value.severity, value.path, canonicalJson(value.detail), value.status));
     } else if (type === "tombstone") {
-      assert(this.db.prepare("SELECT repository_id FROM assets WHERE asset_id = ?").get(value.asset_id)?.repository_id === value.repository_id, `tombstone asset reference does not close: ${value.asset_id}`, "GRAPH_IMPORT_REF_MISSING");
-      assert(this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(value.deleted_scan_id)?.repository_id === value.repository_id, `tombstone scan reference does not close: ${value.asset_id}`, "GRAPH_IMPORT_REF_MISSING");
       immutable("tombstones", "asset_id", (row) => ({ asset_id: row.asset_id, repository_id: row.repository_id, deleted_scan_id: row.deleted_scan_id, last_record: JSON.parse(row.last_record_json), reason: row.reason }), () => this.db.prepare("INSERT INTO tombstones VALUES (?, ?, ?, ?, ?)").run(value.asset_id, value.repository_id, value.deleted_scan_id, canonicalJson(value.last_record), value.reason));
     } else if (type === "authority_claim") {
-      assert(this.db.prepare("SELECT repository_id FROM assets WHERE asset_id = ?").get(value.asset_id)?.repository_id === value.repository_id, `authority asset reference does not close: ${value.claim_id}`, "GRAPH_IMPORT_REF_MISSING");
-      assert(this.db.prepare("SELECT repository_id FROM scans WHERE scan_id = ?").get(value.scan_id)?.repository_id === value.repository_id, `authority scan reference does not close: ${value.claim_id}`, "GRAPH_IMPORT_REF_MISSING");
       immutable("authority_claims", "claim_id", (row) => ({ ...row }), () => this.db.prepare("INSERT INTO authority_claims VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(value.claim_id, value.repository_id, value.semantic_scope, value.authority_kind, value.asset_id, value.role, value.content_sha256, value.scan_id, value.state));
     } else if (type === "authority_approval") {
-      assert(typeof value.authorization_receipt === "string" && value.authorization_receipt.length > 0, `authority approval receipt missing: ${value.approval_id}`, "GRAPH_IMPORT_AUTHORITY_APPROVAL_INVALID");
       assert(this.authorizeImportedAuthorityApproval(value) === true, `imported authority approval is not trusted by the host: ${value.approval_id}`, "GRAPH_IMPORT_AUTHORITY_APPROVAL_UNTRUSTED");
       immutable("authority_approvals", "approval_id", (row) => ({ ...row }), () => this.db.prepare("INSERT INTO authority_approvals VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(value.approval_id, value.repository_id, value.authority_kind, value.content_sha256, value.approver_id, value.approver_role, value.approved_at, value.authorization_receipt));
     } else {
@@ -1236,6 +1518,19 @@ export class RepositoryGraphStore {
     const records = scan_id ? this._snapshotView(scan_id) : this.snapshot({ repository_id });
     const assets = new Map(records.assets.map((asset) => [asset.asset_id, asset]));
     const issues = records.issues.filter((issue) => issue.status === "active" && issue.severity === "error").map((issue) => ({ code: issue.issue_type, issue_id: issue.issue_id, path: issue.path }));
+    const scans = new Map(records.scans.map((scan) => [scan.scan_id, scan]));
+    try { validateSnapshotIdentities(records); }
+    catch (cause) { issues.push({ code: cause.code, detail: cause.message }); }
+    for (const type of ["scan", "asset", "edge", "issue", "tombstone", "authority_claim", "authority_approval"]) {
+      for (const value of records[`${type}s`] ?? []) {
+        try {
+          validateImportRecord(type, value, { getScan: (id) => scans.get(id), getAsset: (id) => assets.get(id) });
+          if (scan_id) assert(value.repository_id === records.repository_id, `snapshot ${type} repository mismatch`, "GRAPH_SNAPSHOT_REPOSITORY_MISMATCH");
+        } catch (cause) {
+          issues.push({ code: cause.code ?? "REPO_GRAPH_INVALID", record_type: type, record_id: value.asset_id ?? value.edge_id ?? value.issue_id ?? value.claim_id ?? value.approval_id ?? value.scan_id, detail: cause.message });
+        }
+      }
+    }
     for (const edge of records.edges) {
       const from = assets.get(edge.from_asset_id);
       const to = edge.to_asset_id ? assets.get(edge.to_asset_id) : null;
@@ -1252,7 +1547,7 @@ export class RepositoryGraphStore {
       const packageValue = this._snapshotPackage(scan_id);
       if (hash(snapshotHashContent(packageValue.records)) !== packageValue.snapshot_sha256) issues.push({ code: "SNAPSHOT_HASH_MISMATCH", scan_id });
       if (canonicalJson(snapshotRefs(packageValue.records)) !== canonicalJson(packageValue.refs)) issues.push({ code: "SNAPSHOT_REFS_MISMATCH", scan_id });
-      for (const provenanceScanId of packageValue.refs.scan_ids ?? []) if (!this.db.prepare("SELECT 1 FROM scans WHERE scan_id = ?").get(provenanceScanId)) issues.push({ code: "SNAPSHOT_SCAN_REF_MISSING", scan_id: provenanceScanId });
+      for (const provenanceScanId of new Set([scan_id, ...(packageValue.refs.scan_ids ?? [])])) if (!scans.has(provenanceScanId)) issues.push({ code: "SNAPSHOT_SCAN_REF_MISSING", scan_id: provenanceScanId });
     }
     return {
       schema_version: GRAPH_VERSION,

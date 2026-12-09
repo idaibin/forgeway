@@ -1,8 +1,32 @@
+export const expressionKeywords = new Set(["await", "case", "delete", "in", "instanceof", "new", "of", "return", "throw", "typeof", "void", "yield"]);
+export const controlKeywords = new Set(["catch", "for", "if", "switch", "while", "with"]);
+
+export function regexEnd(source, start) {
+  let inClass = false;
+  for (let index = start + 1; index < source.length; index += 1) {
+    const current = source[index];
+    if (/[\r\n\u2028\u2029]/.test(current)) break;
+    if (current === "\\") index += 1;
+    else if (current === "[") inClass = true;
+    else if (current === "]") inClass = false;
+    else if (current === "/" && !inClass) {
+      index += 1;
+      while (index < source.length && /[a-z]/i.test(source[index])) index += 1;
+      return index;
+    }
+  }
+  return start;
+}
+
 function tokenize(source) {
   const tokens = [];
+  const controlParens = [];
+  let expectsOperand = true;
   for (let index = 0; index < source.length;) {
     const current = source[index];
     const next = source[index + 1];
+    const regularExpressionEnd = current === "/" && next !== "/" && next !== "*" && expectsOperand
+      ? regexEnd(source, index) : index;
     if (current === "/" && next === "/") {
       index = source.indexOf("\n", index + 2);
       if (index < 0) break;
@@ -10,6 +34,10 @@ function tokenize(source) {
       const end = source.indexOf("*/", index + 2);
       if (end < 0) break;
       index = end + 2;
+    } else if (regularExpressionEnd > index) {
+      index = regularExpressionEnd;
+      tokens.push({ kind: "regexp", value: "" });
+      expectsOperand = false;
     } else if (current === "'" || current === '"' || current === "`") {
       const quote = current;
       let value = "";
@@ -22,11 +50,24 @@ function tokenize(source) {
       if (index >= source.length) break;
       if (quote !== "`") tokens.push({ kind: "string", value });
       index += 1;
+      expectsOperand = false;
     } else if (/[A-Za-z_$]/.test(current)) {
       const start = index;
       while (index < source.length && /[A-Za-z0-9_$]/.test(source[index])) index += 1;
-      tokens.push({ kind: "identifier", value: source.slice(start, index) });
+      const value = source.slice(start, index);
+      tokens.push({ kind: "identifier", value });
+      expectsOperand = expressionKeywords.has(value);
+    } else if (/\d/.test(current)) {
+      const start = index;
+      while (index < source.length && /[\w.]/.test(source[index])) index += 1;
+      tokens.push({ kind: "number", value: source.slice(start, index) });
+      expectsOperand = false;
+    } else if ((current === "+" || current === "-") && next === current) {
+      index += 2;
     } else {
+      if (current === "(") controlParens.push(controlKeywords.has(tokens.at(-1)?.value));
+      if (current === ")") expectsOperand = controlParens.pop() === true;
+      else if (!/\s/.test(current)) expectsOperand = !"]}.".includes(current);
       if ("{}[]():,.".includes(current)) tokens.push({ kind: "punctuation", value: current });
       index += 1;
     }
@@ -105,8 +146,12 @@ function joinPath(parent, child) {
 }
 
 function importSource(tokens) {
-  for (let index = 0; index < tokens.length - 2; index += 1) {
-    if (tokens[index].kind === "identifier" && tokens[index].value === "import" && tokens[index + 1].value === "(" && tokens[index + 2].kind === "string") return tokens[index + 2].value;
+  for (let index = 0; index < tokens.length - 3; index += 1) {
+    const keyword = tokens[index];
+    if (keyword.kind !== "identifier" || keyword.value !== "import" || tokens[index + 1].value !== "(") continue;
+    const argument = tokens[index + 2];
+    const next = tokens[index + 3];
+    if (argument.kind === "string" && next.kind === "punctuation" && (next.value === ")" || next.value === ",")) return argument.value;
   }
   return null;
 }
