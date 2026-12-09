@@ -572,6 +572,7 @@ async function main() {
   }
   if ((area === "init" || area === "workspace") && flags.output !== undefined) fail("workspace commands emit stdout only", "WORKSPACE_INPUT_INVALID");
   if (area === "profile" && flags.output !== undefined) fail("profile commands emit stdout only", "PROFILE_INPUT_INVALID");
+  if (area === "capability" && (flags.view !== undefined || flags["result-ref"] !== undefined) && flags.output !== undefined) fail("capability directory emits stdout only", "FORGEWAY_CAPABILITY_DIRECTORY_INPUT_INVALID");
   if (area === "capability" && action === "check" && flags.output !== undefined) fail("capability check emits stdout only", "FORGEWAY_CAPABILITY_CHECK_INPUT_INVALID");
   if (area === "standards" && action === "resolve" && flags.output !== undefined) fail("standards resolve emits stdout only", "HTTP_API_RESOLVE_INPUT_INVALID");
   if (area === "browser" && flags.output !== undefined) fail("browser commands emit stdout only", "BROWSER_INPUT_INVALID");
