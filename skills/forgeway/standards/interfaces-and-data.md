@@ -92,6 +92,7 @@ Authorization: Bearer <accessToken>
 
 ## Data
 
+- 已选用 SQLite 的项目按[SQLite 数据库设计](sqlite-design.md)规划表结构、分析数据分层、读写并发与迁移回退。
 - 数据库表、列、约束、索引和升级由项目 migration 权威负责。
 - Product/Requirement 只描述业务对象、生命周期、数据影响和升级意图。
 - 空库创建与已有数据升级 MUST 分开验证；若项目只支持重置，必须明确写出无升级承诺。

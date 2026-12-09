@@ -4,6 +4,7 @@
 
 - 前端：先读[公共组件、请求反馈与交互](./ui-components-and-tokens.md)，样式改动再查 [CSS](./frontend-css.md)。
 - 后端：读[代码与服务边界](./code-design.md)、涉及的[接口与数据](./interfaces-and-data.md)和[安全与隐私](./security-and-privacy.md)；语言细节只选项目对应 profile。
+- SQLite 性能：按 [SQLite 数据库设计](./sqlite-design.md)审查写入、查询和回退，按 [SQLite 查询与迁移性能](./system-benchmarks.md#sqlite-查询与迁移性能)做接口对照和容量验收。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
 - 测试与浏览器：按[测试执行](./evidence.md#native-test-execution)和[后台验收](./evidence.md#browser-testing-without-foreground-interruption)取证；审查读[审查步骤](../workflows/09-review.md#procedure)。
 - 项目 `AGENTS.md`：只下发[短规则](../templates/project-agents-rules.md)，按[项目更新](./project-capabilities.md#project-agentsmd)处理。
@@ -26,6 +27,7 @@
 - [任务和实现](./tasks-and-implementation.md)
 - [变更管理](./change-management.md)
 - [系统基准测试](./system-benchmarks.md)
+- [SQLite 数据库设计](./sqlite-design.md)
 - [AI E2E](./ai-e2e.md)
 - [维护](./maintenance.md)
 - [不可达代码清理](./dead-code-cleanup.md)
