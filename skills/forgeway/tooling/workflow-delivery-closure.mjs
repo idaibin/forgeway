@@ -1,3 +1,5 @@
+import { canonicalJson } from "./delivery/utils.mjs";
+
 const FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 const OBSERVATION_VALIDATOR_ID = "forgeway.delivery.observation";
 
@@ -26,19 +28,54 @@ function targetKey(target) {
 }
 
 function receiptMatchesTarget(receipt, target) {
-  if (targetKey(receipt.target) !== targetKey(target)) return false;
-  if (receipt.target?.kind !== "git-remote") return true;
+  if (receipt.target?.kind !== target?.kind || receipt.target?.identity !== target?.identity) return false;
   const readback = receipt.readback ?? {};
-  if (target.commit_sha !== undefined && receipt.target.commit_sha !== undefined
-    && receipt.target.commit_sha !== target.commit_sha) return false;
-  for (const field of ["commit_sha", "ref"]) {
+  for (const field of ["commit_sha", "ref", "environment"]) {
     if (target[field] === undefined) continue;
-    // A failed operation need not have successful readback, but any supplied
-    // identity must agree. Confirmed receipts must bind every declared field.
+    if (receipt.target[field] !== undefined && receipt.target[field] !== target[field]) return false;
+    // Failed readback may bind via the target, but missing identity is never a wildcard.
     if ((readback.status === "confirmed" || readback[field] !== undefined)
       && readback[field] !== target[field]) return false;
+    if (receipt.target[field] === undefined && readback[field] === undefined) return false;
   }
   return true;
+}
+
+function targetsWithoutReceipts(targets, receipts) {
+  const assigned = new Map();
+  function assign(target, visited) {
+    for (const receipt of receipts) {
+      const id = receipt.receipt_id;
+      if (visited.has(id) || !receiptMatchesTarget(receipt, target)) continue;
+      visited.add(id);
+      // A less specific target may already hold the only receipt for this
+      // target. Try reassigning it before reporting a gap.
+      if (!assigned.has(id) || assign(assigned.get(id), visited)) {
+        assigned.set(id, target);
+        return true;
+      }
+    }
+    return false;
+  }
+  return targets.filter((target) => !assign(target, new Set()));
+}
+
+function observationBindsReceipt(observation, receipt, resultPackage) {
+  const payload = observation.payload ?? {};
+  return observation.validation?.eligible === true
+    && observation.validation?.validator_id === OBSERVATION_VALIDATOR_ID
+    && resultPackage
+    && observation.validation?.result_package_aggregate_sha256 === resultPackage.aggregate_sha256
+    && observation.kind === `${receipt.receipt_type}-receipt`
+    && observation.run_id === receipt.run_id
+    && observation.attempt_id === receipt.attempt_id
+    && observation.result_package_id === receipt.result_package_id
+    && observation.outcome === receipt.outcome
+    && observation.observed_at === receipt.created_at
+    && payload.receipt_id === receipt.receipt_id
+    && canonicalJson(payload.target) === canonicalJson(receipt.target)
+    && canonicalJson(payload.readback) === canonicalJson(receipt.readback)
+    && canonicalJson(payload.authorization) === canonicalJson(receipt.authorization);
 }
 
 function hostAdapterValid(adapter) {
@@ -274,10 +311,13 @@ export function deliveryClosureFindings(state, registry, deliveryStore) {
           findings.push(`${prefix} receipt does not bind the stage run, attempt, and result package: ${receiptId}`);
         } else if (!authorizedTargets.some((target) => receiptMatchesTarget(receipt, target))) {
           findings.push(`${prefix} receipt target was not authorized by the Stage attempt: ${receiptId}`);
+        } else if (![...observations.values()].some((observation) => observationBindsReceipt(observation, receipt, resultPackage))) {
+          // Raw Receipt events are valid historical imports, not Host evidence.
+          findings.push(`${prefix} receipt has no eligible bound Observation: ${receiptId}`);
         } else boundReceipts.push(receipt);
       }
-      for (const target of authorizedTargets) {
-        if (!boundReceipts.some((receipt) => receiptMatchesTarget(receipt, target))) findings.push(`${prefix} authorized target has no bound receipt: ${targetKey(target)}`);
+      for (const target of targetsWithoutReceipts(authorizedTargets, boundReceipts)) {
+        findings.push(`${prefix} authorized target has no bound receipt: ${targetKey(target)}`);
       }
       const positiveReceipts = boundReceipts.filter((receipt) => receipt.readback?.status === "confirmed" && receipt.outcome === "satisfied");
       const negativeReceipts = boundReceipts.filter((receipt) => receipt.readback?.status === "negative" && receipt.outcome === "unsatisfied");
