@@ -332,6 +332,8 @@ export function validateWorkflowState(state, registry, { deliveryStore } = {}) {
         || verification.run_id !== state.run_id
         || verification.result_package_id !== state.run_input_package_id
         || verification.validation?.eligible !== true
+        || verification.outcome !== "satisfied"
+        || verification.payload?.valid !== true
         || verification.producer?.capability_id !== "forgeway.host.brownfield-admission"
         || verification.kind !== "artifact-validation"
         || verification.payload?.validator_id !== "forgeway.brownfield-admission/1"
@@ -340,7 +342,7 @@ export function validateWorkflowState(state, registry, { deliveryStore } = {}) {
         || verification.payload?.basis_package_id !== admission.basis_package_id
         || verification.payload?.failing_check_ref !== admission.failing_check_ref
         || verification.payload?.expected_behavior_ref !== admission.expected_behavior_ref
-        || !containsAll(verification.payload?.unchanged_authorities, BROWNFIELD_UNCHANGED_AUTHORITIES)) findings.push("brownfield_admission host_verification_ref must resolve to eligible Run-local Host evidence bound to the same Task, basis, failing check, expected behavior, authorities, and entry Stage");
+        || !containsAll(verification.payload?.unchanged_authorities, BROWNFIELD_UNCHANGED_AUTHORITIES)) findings.push("brownfield_admission host_verification_ref must resolve to eligible satisfied Run-local Host evidence with payload.valid=true bound to the same Task, basis, failing check, expected behavior, authorities, and entry Stage");
       const entryOrder = stageById.get(admission.entry_stage)?.order;
       if (stageStates.some((record) => (stageById.get(record?.stage_id)?.order ?? entryOrder) < entryOrder && !(admission.entry_stage === "verification" && record.stage_id === "implementation"))) findings.push("brownfield_admission must not duplicate pre-entry Stage records");
       if (admission.entry_stage === "verification" && !stageStates.some((record) => record?.stage_id === "implementation" && record.status === "completed")) findings.push("verification brownfield_admission requires a completed Implementation result");
