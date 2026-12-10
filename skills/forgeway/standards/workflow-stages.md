@@ -73,7 +73,7 @@ Task Planning 与 Implementation MUST 是不同 Stage。Task 默认拆成可独�
 
 ## Registry lifecycle
 
-`runtime/stages.json` 的 owner 是 Forgeway workflow kernel；producer 是 Forgeway maintainers；非 LLM consumers 至少包括 `tooling/workflow-stage.mjs`、`scripts/validate-stage-registry-types.mjs`、focused fixtures 和 host coordinator adapter；validator 是 `npm run validate:typed-registry`、`node tooling/workflow-stage.mjs validate` 与 focused workflow-stage fixtures。TypeScript 合同检查补强静态结构与 capability reference，但不取代 Registry 的 canonical 运行时语义 validator。
+`runtime/stages.json` 的 owner 是 Forgeway workflow kernel，producer 是 Forgeway maintainers。实际消费者包括 `tooling/workflow-stage.mjs`、维护仓的 `tests/workspace/test-workflow-state-validation.mjs` 和 host coordinator adapter。位于技能目录时运行 `node tooling/workflow-stage.mjs validate` 检查 Registry 结构和语义；维护测试从仓库根运行，不要求随 Skill 安装。
 
 Stage ID、顺序、applicability、entry/exit、mutation、stop 或 invalidation 变化 MUST 同步更新 registry、workflow、fixture 和相关 runtime/Skill 文档。旧 registry version 只有在所有消费者迁移并通过 replay 验证后才可退役。
 

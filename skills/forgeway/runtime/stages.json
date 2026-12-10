@@ -7,11 +7,10 @@
     "producer": "Forgeway repository maintainers",
     "non_llm_consumers": [
       "tooling/workflow-stage.mjs",
-      "scripts/validate-stage-registry-types.mjs",
-      "fixtures/workflow-stage/test-core.mjs",
+      "tests/workspace/test-workflow-state-validation.mjs (maintenance repository)",
       "host coordinator adapter"
     ],
-    "validator": "npm run validate:typed-registry && node tooling/workflow-stage.mjs validate",
+    "validator": "node tooling/workflow-stage.mjs validate",
     "drift_policy": "Any stage id, order, applicability, entry condition, exit condition, mutation boundary, stop state, or invalidation rule change must update this registry, the owning workflow document, and focused fixtures in one change.",
     "retirement_rule": "Retire this registry version only after every named non-LLM consumer reads a successor and replay fixtures prove equivalent stop, resume, and earliest-missing-stage behavior."
   },

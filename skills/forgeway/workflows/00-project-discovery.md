@@ -73,5 +73,5 @@ For Product UI, classify accepted design source, missing source for a new page, 
 ## Validation
 
 - Registry contract: `node tooling/workflow-stage.mjs validate`
-- Focused behavior: `node fixtures/workflow-stage/test-core.mjs`
+- Focused workflow-state regression (maintenance repository root): `node tests/workspace/test-workflow-state-validation.mjs`.
 - Repository checks: `npm test && git diff --check`

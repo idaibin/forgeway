@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { inspectVideo, launchHeadless, record, runRecordingActions } from "../../skills/forgeway/tooling/browser/index.mjs";
+import { runInNewContext } from "node:vm";
+import { CdpSession, executeStep } from "../../skills/forgeway/tooling/browser/cdp.mjs";
+import { browserCommand, inspectVideo, launchHeadless, record, runRecordingActions } from "../../skills/forgeway/tooling/browser/index.mjs";
 
 function run(durations, maxDurationMs) {
   let time = 50;
@@ -100,6 +102,7 @@ function recordingFixture(t, mode = "normal", { unavailable = false, sessionClos
     send: async method => {
       commands.push(method);
       if (method === "Runtime.evaluate") return { result: { value: url } };
+      if (method === "Page.startScreenRecording" && unavailable) throw Object.assign(Error("method unavailable"), { code: "BROWSER_CDP_ERROR", protocolCode: -32601 });
       if (method === "Page.stopScreenRecording") return { stream: "synthetic-stream" };
       if (method === "IO.read") return { data: "synthetic-video", eof: true };
       if (method === "IO.close" && mode === "already-closed") finish();
@@ -108,7 +111,6 @@ function recordingFixture(t, mode = "normal", { unavailable = false, sessionClos
     close: () => { sessionClosed = true; if (sessionCloseError) throw Error("synthetic session close error"); }
   };
   const options = {
-    recordingSupported: async () => !unavailable,
     inspect: file => {
       assert.equal(readFileSync(file, "utf8"), "synthetic-video");
       return { duration_seconds: 1, frames: 30, measured_fps: 30, p95_frame_gap_ms: 33.3, max_frame_gap_ms: 34, width: 320, height: 240, codec: "synthetic", bytes: 15 };
@@ -212,4 +214,172 @@ test("session cleanup errors do not skip owned-process cleanup or hide recording
   });
   assert.equal(f.closed, true);
   assert.equal(f.removed, true);
+});
+
+function pointerFixture({ blocked = false, blockOnMove = false } = {}) {
+  const events = [];
+  const child = {};
+  const element = {
+    getBoundingClientRect: () => ({ x: 10, y: 15, width: 40, height: 10 }),
+    matches: () => false,
+    contains: node => node === child,
+  };
+  const context = {
+    document: {
+      querySelector: selector => selector === "#target" ? element : null,
+      elementFromPoint: (x, y) => !blocked && x === 30 && y === 20 ? child : {},
+    },
+    getComputedStyle: () => ({ visibility: "visible", display: "block" }),
+  };
+  const session = {
+    async send(method, params) {
+      if (method === "Runtime.evaluate") return { result: { value: runInNewContext(params.expression, context) } };
+      assert.equal(method, "Input.dispatchMouseEvent");
+      assert.equal(params.x, 30);
+      assert.equal(params.y, 20);
+      events.push(params.type);
+      if (blockOnMove && params.type === "mouseMoved") blocked = true;
+    },
+  };
+  return { events, run: (action = "click") => executeStep(session, { action, selector: "#target", duration_ms: 0 }, { x: null, y: null }) };
+}
+
+test("recording does not dispatch a click or hover onto an obstructing element", async () => {
+  const fixture = pointerFixture({ blocked: true });
+  await assert.rejects(fixture.run(), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  await assert.rejects(fixture.run("hover"), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  assert.deepEqual(fixture.events, []);
+});
+
+test("recording accepts a nested hit and checks again after moving the pointer", async () => {
+  const normal = pointerFixture();
+  await normal.run();
+  assert.deepEqual(normal.events, ["mouseMoved", "mousePressed", "mouseReleased"]);
+  const blocked = pointerFixture({ blockOnMove: true });
+  await assert.rejects(blocked.run(), { code: "BROWSER_TARGET_NOT_ACTIONABLE" });
+  assert.deepEqual(blocked.events, ["mouseMoved"]);
+});
+
+
+function streamFixture(t, { startError, startResult, stopResult, rejectStop, firstStopError, readError, closeError, loseOutputDir, forbidProtocol = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "forgeway-record-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const flow = join(dir, "flow.json");
+  const outputDir = loseOutputDir ? join(dir, "output") : dir;
+  if (loseOutputDir) mkdirSync(outputDir);
+  const output = join(outputDir, "result.mp4");
+  const targetUrl = "http://localhost/record-fixture";
+  const endpoint = "http://127.0.0.1:1234";
+  const commands = [];
+  const closedStreams = [];
+  let stops = 0;
+  const requests = [];
+  writeFileSync(flow, JSON.stringify({
+    schema_version: "forgeway-browser-flow/1", target_url: targetUrl,
+    capture: { audio: false, max_width: 320, max_height: 240, frame_rate: 12, min_fps: 8 },
+    steps: readError || loseOutputDir || firstStopError ? [{ action: "pause", duration_ms: 1 }] : [{ action: "assert", selector: "#missing", state: "visible" }], max_duration_ms: 1000
+  }));
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    if (url.endsWith("/json/list")) return { ok: true, json: async () => [
+      { type: "page", id: "test", url: targetUrl, webSocketDebuggerUrl: "ws://127.0.0.1:1234/devtools/page/test" }
+    ] };
+    if (forbidProtocol) throw new Error("protocol introspection unavailable");
+    return { ok: true, json: async () => ({
+      domains: [{ domain: "Page", commands: [{ name: "startScreenRecording" }, { name: "stopScreenRecording" }] }]
+    }) };
+  });
+  t.mock.method(CdpSession, "connect", async () => ({
+    async send(method, params) {
+      commands.push(method);
+      if (method === "Runtime.evaluate") return { result: { value: params.expression === "location.href" ? targetUrl : { visible: false } } };
+      if (method === "Page.startScreenRecording") {
+        if (startError) throw startError;
+        return startResult ?? {};
+      }
+      if (method === "Page.stopScreenRecording") {
+        if (++stops === 1 && firstStopError) throw firstStopError;
+        if (rejectStop) throw new Error("forced stop failure");
+        if (loseOutputDir) rmSync(outputDir, { recursive: true, force: true });
+        return stopResult ?? {};
+      }
+      if (method === "IO.read" && readError) throw readError;
+      if (method === "IO.close") {
+        closedStreams.push(params.handle);
+        if (closeError) throw closeError;
+      }
+      return {};
+    },
+    close() { commands.push("close"); }
+  }));
+  return { output, dir, commands, requests, closedStreams, run: () => browserCommand("record", {
+    endpoint: [endpoint], "target-id": ["test"], flow: [flow], out: [output]
+  }, ["browser", "record"]) };
+}
+
+test("recording tests native method availability without requesting protocol JSON", async (t) => {
+  const error = Object.assign(new Error("method unavailable"), { code: "BROWSER_CDP_ERROR", protocolCode: -32601 });
+  const f = streamFixture(t, { startError: error, forbidProtocol: true });
+  await assert.rejects(f.run, { code: "BROWSER_RECORDING_UNAVAILABLE", exitCode: 3 });
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.commands.includes("Page.startScreenRecording"), true);
+  assert.equal(f.commands.at(-1), "close");
+  assert.equal(existsSync(f.output), false);
+});
+
+test("a recording start transport failure keeps its original classification", async (t) => {
+  const error = Object.assign(new Error("connection closed"), { code: "BROWSER_RUNTIME_FAILED" });
+  const f = streamFixture(t, { startError: error, forbidProtocol: true });
+  await assert.rejects(f.run, (actual) => actual === error);
+  assert.equal(f.commands.at(-1), "close");
+  assert.deepEqual(readdirSync(f.dir), ["flow.json"]);
+});
+
+for (const [mode, step] of [["reject", "stop_recording"], ["no stream", "missing_stream"]]) {
+  test(`action failure remains primary when recording stop has ${mode}`, async (t) => {
+    const f = streamFixture(t, { rejectStop: mode === "reject" });
+    await assert.rejects(f.run, { code: "BROWSER_ASSERTION_FAILED", message: new RegExp(step) });
+    assert.equal(f.commands.at(-1), "close");
+    assert.deepEqual(readdirSync(f.dir), ["flow.json"]);
+  });
+}
+
+test("failed stream reads close the stream before detaching and preserve the original failure", async (t) => {
+  const readError = Object.assign(new Error("forced read failure"), { code: "FORCED_READ_FAILURE" });
+  const f = streamFixture(t, { stopResult: { stream: "recorded" }, readError, closeError: new Error("forced close failure") });
+  await assert.rejects(f.run, (actual) => actual === readError && actual.message.includes("close_stream"));
+  assert.deepEqual(f.commands.slice(-3), ["IO.read", "IO.close", "close"]);
+  assert.deepEqual(readdirSync(f.dir), ["flow.json"]);
+});
+
+test("losing the output directory rejects normally and releases the received browser stream", async (t) => {
+  const f = streamFixture(t, { stopResult: { stream: "recorded" }, loseOutputDir: true });
+  await assert.rejects(f.run, { code: "ENOENT", syscall: "open", exitCode: 3 });
+  assert.deepEqual(f.commands.slice(-3), ["Page.stopScreenRecording", "IO.close", "close"]);
+  assert.deepEqual(readdirSync(f.dir), ["flow.json"]);
+});
+
+test("failed initial stop closes all known streams once after retry", async (t) => {
+  for (const [stopResult, expected] of [[{}, ["start"]], [{ stream: "start" }, ["start"]], [{ stream: "stop" }, ["start", "stop"]]]) {
+    await t.test(JSON.stringify(stopResult), async (sub) => {
+      const firstStopError = new Error("forced initial stop failure");
+      const f = streamFixture(sub, { startResult: { stream: "start" }, stopResult, firstStopError });
+      await assert.rejects(f.run, (actual) => actual === firstStopError);
+      assert.equal(f.commands.filter((method) => method === "Page.stopScreenRecording").length, 2);
+      assert.deepEqual(f.closedStreams, expected);
+      assert.equal(f.commands.at(-1), "close");
+      assert.deepEqual(readdirSync(f.dir), ["flow.json"]);
+    });
+  }
+});
+
+test("CDP preserves the numeric method error from the actual response envelope", async () => {
+  const socket = new EventTarget();
+  socket.readyState = WebSocket.OPEN;
+  socket.send = (raw) => {
+    const { id } = JSON.parse(raw);
+    socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id, error: { code: -32601, message: "method not found" } }) }));
+  };
+  const session = new CdpSession(socket);
+  await assert.rejects(session.send("Page.startScreenRecording"), { code: "BROWSER_CDP_ERROR", protocolCode: -32601 });
 });

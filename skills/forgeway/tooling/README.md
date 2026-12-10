@@ -135,6 +135,12 @@ the inspected artifact. Results are JSON and retain the original inspector's
 A missing, failing, silent or timed-out version probe is shown as `null`;
 `launch_prerequisites_present: false` means the launcher prerequisites did
 not pass. A version response by itself does not demonstrate real recording.
+Doctor emits `forgeway-browser-doctor/2`. With `--endpoint`, it only reads
+the loopback target list, rejecting redirects. It does not attach to any page
+or query the protocol schema. For callers migrating from `/1`, read
+`connection.reachable` for discovery and `native_recording_status: "not_checked"`
+for the recording state; the old boolean fields stay false and no longer indicate
+lack of browser support. Only an authorized `record` run checks recording.
 `forgeway browser record --flow flow.json --out recording.mp4 --launch-headless --chrome /path/to/chrome`
 uses an isolated temporary Chrome profile. For an existing Chrome that already exposes
 loopback CDP, use `targets --endpoint http://127.0.0.1:PORT` and then `record` with
@@ -188,6 +194,7 @@ Prepare the locked dependencies and run checks from the maintenance repository r
 
 ```sh
 npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+node skills/forgeway/tooling/validate.mjs --all
 npm test
 node --test tests/workspace/test-delivery-receipts.mjs
 node tests/workspace/test-workflow-state-validation.mjs
@@ -309,33 +316,33 @@ The resolver accepts strict JSON only. It rejects duplicate object keys recursiv
 including escaped spellings of the same key, before semantic validation; parse errors
 do not echo caller-provided JSON.
 
-`validate.mjs` is the explicit Artifact validation entry point in v1. Its historical
-no-argument fixture mode depends on files not included in this checkout; use the
-external input modes below, not a nonexistent `npm run validate` script. It:
+From the repository root, run `node skills/forgeway/tooling/validate.mjs --all`.
+From an installed Skill directory with locked dependencies, run
+`node tooling/validate.mjs --all`. This bundled, read-only check:
 
-- compiles the required JSON Schemas and validates the selected external input;
-- enforces Portfolio count/profile/unique-ID rules;
-- enforces topology cardinality, repository/component uniqueness and references;
-- validates campaign-owned and project-owned manifest placement without reading target repositories;
-- binds 1.1 Portfolio Results to repository/component basis and required gates;
-- aggregates required component gates, rejects required `not-applicable`, and requires gate-specific Evidence IDs for `pass`, `fail`, `partial` and `blocked`;
-- rejects duplicate repository identity values, cross-gate Evidence reuse within one result scope and campaign manifest paths outside their exact campaign;
-- rejects absolute or parent-traversal paths and secret-value fields;
-- emits a concise JSON result and exits non-zero on any finding.
+- validates the shipped Artifact and Portfolio templates and example Requirement;
+- checks selected invalid versions, topology, references, paths, gate evidence,
+  and Portfolio Result binding using synthetic variants of the shipped templates;
+- checks relative Markdown link targets inside the Skill, not anchors or remote URLs;
+- emits JSON and exits non-zero when a check fails.
 
-It does not clone projects, guess commands, execute target repositories, modify files, or collect credentials. Target execution remains a separately authorized consumer.
+It registers the shipped schemas, but does not certify every runtime schema or
+execute a target repository. The root test suite runs it from the source and
+checks the installed distribution separately.
 
 ## External read-only validation
 
-From the verified Skill package directory, with explicit caller-owned input paths:
+Run the bundled validator from the target working directory. Paths after the
+flags are relative to that directory; the verified Skill copy must have its
+locked runtime dependencies installed.
 
 ```bash
-node tooling/validate.mjs --artifact project ../target/delivery/project.yaml
-node tooling/validate.mjs --artifact requirement ../target/delivery/requirements/REQ-DEMO-001.yaml
-node tooling/validate.mjs --portfolio /path/to/portfolio.yaml
-node tooling/validate.mjs \
-  --portfolio-result /path/to/portfolio-result.yaml \
-  --portfolio /path/to/portfolio.lock.yaml
+node "<skill-directory>/tooling/validate.mjs" --artifact project delivery/project.yaml
+node "<skill-directory>/tooling/validate.mjs" --artifact requirement delivery/requirements/REQ-DEMO-001.yaml
+node "<skill-directory>/tooling/validate.mjs" --portfolio .codex/artifacts/portfolio.lock.yaml
+node "<skill-directory>/tooling/validate.mjs" \
+  --portfolio-result .codex/artifacts/portfolio-result.yaml \
+  --portfolio .codex/artifacts/portfolio.lock.yaml
 ```
 
 Portfolio Result validation requires the immutable input Portfolio and checks its byte-level SHA-256, campaign, system SHA, profiles, gates, project IDs, project SHAs, modes and Requirement IDs. Unknown flags, missing files and invalid artifacts exit non-zero. Output labels use only the input basename so a recorded report does not leak a machine-local path.
@@ -482,7 +489,7 @@ folder private. Installed runtime dependencies use the installed package lock:
 
 持久使用时：`forgeway browser mock extension --config project-mock.json --project demo --environment local --scenario populated --url http://localhost:8080/app/ --directory /new/mock-extension` 生成含自动场景的来源受限扩展目录。通过 Chrome 支持的安装流程加载一次后，刷新、重新打开和重启浏览器均自动生效。通用扩展也可在管理页选择“自动启用此环境”；关闭后保留关闭状态。自动环境不允许范围重叠或真实业务写放行。命令不安装到日常 Profile，不激活已有浏览器。要求全程后台时，仅进行文件生成、后台协议或 headless 验证；不能用前台安装代替后台能力。
 
-自动验收须遵循[后台测试规范](../standards/evidence.md#browser-testing-without-foreground-interruption)：默认任务自有 headless/后台目标，保持用户窗口和所选标签页不变，包含点击后弹出的模拟详情页；不得反复打开已通过的详情用例。门户 Mock 测试不授权修改门户业务源码，后台能力不足时保留受影响验收为 `Not verified`。
+自动验收须遵循[后台测试规范](../standards/evidence.md#browser-testing-without-foreground-interruption)：默认任务自有 headless/后台目标，保持用户窗口和所选标签页不变，包含点击后弹出的模拟详情页；不得反复打开已通过的详情用例。门户 Mock 测试不授权修改门户业务源码，默认路线不可用时换用等价且获准的隔离路线；没有等价路线时才将受影响项记为 `Not verified`。
 
 AI控制Forgeway自有会话：以 `open --headless` 启动后，执行 `forgeway browser mock apply --session /owned/session --config project-mock.json --url http://localhost:8080/app/` 更新并自动启用环境；`resume` 使用相同流程，两者不激活窗口。`status` 回读配置语义hash、自动设置、绑定和页面标识；active要求全部匹配，旧绑定或配置漂移显示stale。此入口校验自有Profile与扩展管理页身份，不连接日常浏览器，也不改变浏览器工具安全策略。
 

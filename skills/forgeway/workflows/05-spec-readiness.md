@@ -60,4 +60,4 @@ A ready existing project may complete this Stage entirely by referencing current
 
 - Earliest missing Stage and stale-result projection: `node tooling/workflow-stage.mjs next --copy-snapshot --state <workflow-state.json> --delivery-db <delivery.sqlite>`.
 - Registry/Stage document parity: `node tooling/workflow-stage.mjs validate`.
-- Focused fixtures: `node fixtures/workflow-stage/test-core.mjs`.
+- Focused workflow-state regression (maintenance repository root): `node tests/workspace/test-workflow-state-validation.mjs`.

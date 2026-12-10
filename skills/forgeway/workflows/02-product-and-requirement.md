@@ -63,4 +63,4 @@ Do not rebuild a PRD because Forgeway entered an existing repository. Reference 
 
 - Requirement/schema checks through the repository validator when an authorized Requirement is written.
 - Stage registry and transition checks: `node tooling/workflow-stage.mjs validate`.
-- Focused earliest-stage/resume checks: `node fixtures/workflow-stage/test-core.mjs`.
+- Focused workflow-state regression (maintenance repository root): `node tests/workspace/test-workflow-state-validation.mjs`.

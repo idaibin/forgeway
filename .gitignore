@@ -1,0 +1,2 @@
+# Installed dependencies are not source; keep manifests and lockfiles tracked.
+node_modules/

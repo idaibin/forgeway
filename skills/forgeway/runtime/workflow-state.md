@@ -10,7 +10,7 @@
 | Producer | host adapter after reading current Run/Attempt/Result/Evidence/Receipt refs |
 | Non-LLM consumer | `tooling/workflow-stage.mjs next` |
 | Version | `forgeway-workflow-state/1` |
-| Validator | `validateWorkflowState` plus `fixtures/workflow-stage/test-core.mjs` |
+| Validator | `validateWorkflowState`; maintenance checks: `node tests/workspace/test-workflow-state-validation.mjs` from the repository root |
 | Drift policy | recompute whenever basis, Stage registry, result identity, Evidence, decision, interrupt, or goal changes |
 | Retirement | after selector and host adapters read a successor and replay tests preserve stop/resume behavior |
 
@@ -128,10 +128,11 @@ reconcile the operation's attributable result before creating a new Attempt. Unk
 delivery completion requires exact target-bound Receipt readback; missing evidence is
 not a safe-retry decision. A basis change requires owner revalidation before mutation.
 
-`fixtures/workflow-stage/test-core.mjs` closes its writer and invokes fresh CLI
-processes against the persisted database. It covers next action, same-Attempt resume,
-basis staleness and unavailable capability, then compares all events unchanged.
-This is executable process recovery evidence. An actual second AI acceptance remains
+The maintenance test `tests/workspace/test-workflow-state-validation.mjs` closes its
+writer and launches fresh CLI processes against a snapshot of the persisted database.
+It covers resuming the same running Attempt and rejecting a stale snapshot that
+labels an already cancelled Attempt as running, with the source DB and state
+unchanged. An actual second AI acceptance remains
 a separate target-layer check: give only the fixed handoff to the new context, have it
 identify the same next action and missing gates, then compare its output with the
 deterministic projection and live target authority. Record its actual identity,
@@ -165,10 +166,8 @@ reject absent, valued and repeated copy flags without source-byte changes.
 For an already completed, fixed rollback-journal snapshot, change the caller explicitly:
 
 ```bash
-# Direct source invocation; the caller supplies both fixed input paths.
-node tooling/workflow-stage.mjs next --copy-snapshot --state <workflow-state.json> --delivery-db <completed-snapshot.sqlite>
-# Existing npm script: forward arguments after the npm separator.
-npm run workflow:next -- --copy-snapshot --state <workflow-state.json> --delivery-db <completed-snapshot.sqlite>
+# Run from the Skill directory and replace both filenames with your fixed input paths.
+node tooling/workflow-stage.mjs next --copy-snapshot --state workflow-state.json --delivery-db completed-snapshot.sqlite
 ```
 
 Opt-in dispatch adds `--view dispatch` and the selected Stage's exact capability

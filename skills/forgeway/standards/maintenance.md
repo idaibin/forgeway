@@ -187,6 +187,9 @@ guidance. Isolate the intended semantic change; preserve unrelated routing and o
 constraints. A paragraph edited in one file can still change several independent
 requirements. Compare task quality against acceptance taken from the original task,
 not from either candidate's output, and disclose whether scoring was independent.
+Predeclare critical business assertions as individual gates: a regression on one
+cannot be offset by a higher total. If a trial prompt reveals the rule under test,
+its pass does not show that removing the instruction is safe.
 
 Keep task outcome, observed behavior, tool calls, raw usage, wall time and verified
 charges separate. Record execution order, repetitions, cache/warmup observations and

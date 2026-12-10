@@ -140,6 +140,19 @@ Use a host-native choice dialog when available. During the window, prepare only 
 
 Timeout resolves optional scope preferences only. A required decision, missing authority, permission to change production or destructive action remains pending. Reuse the project's evidence policy for simulator, Mock, live gateway and device results. Product defects go to implementation; the verifier reruns the original failing case and affected regression on the corrected basis.
 
+## Incremental verification and stopping
+
+- 续作、交接或修复后，先回读现有用例与证据。只验变更影响、上轮失败及必要证据缺口。大任务分批验，局部改动定向验；禁止每批或每处修改后默认全量复验；同一验收项的预期、目标与运行条件仍等价，且有依据确认未受变更影响时，直接引用已有通过证据。记录原基线与本轮适用理由，不把旧结果记作本轮实跑。
+- 影响判断覆盖共享组件、配置、依赖和受影响调用方；不能证明等价，就定向复验该项。路由可达不等于业务通过、Mock 不补真实环境证据。仅在用户明确要求、到达项目必选门禁，或影响确实覆盖全范围时做全量，并说明依据；不提前在每批重复跑正式门禁。
+- 所需结论有证据就停止；同一尝试没有新信息时，先诊断或换获准的方法，不按页面、新会话或截图数量重复同一轮执行，也不重复搭建仍可用的隔离环境或保存相同证据。
+
+## Long-running task focus
+
+- 沿用已有计划或验收记录，只保留当前主目标、通过条件、已验基线、阻断和下一项，不另建平行台账。先定本批要交付的主结果，按变更与风险组织验收、测试及对照：页面看展示和交互，接口看受影响契约及调用方，业务模块看关键流程及结果回读。共用改动合并验证，不把三层都机械跑全。优先关闭影响关键流程或交付的差异；不阻断的细小差异集中处理，不因一个视觉微调重跑未受影响的提交、回读或完整双端流程。
+- 每批开始前定一个可核查的产出和复查点（时间、尝试次数或执行额度均可）。用同一合成夹具、隔离环境和已固定的对照基线合并同类检查；每批结束只记录新增通过、修复、仍缺证据或具体阻塞，不用命令、截图、提交数代替进展，也不以汇报频次代替推进。
+- 相同失败再次出现却没有新信息，不再原样尝试。先区分产品、夹具与工具故障，再用单个代表用例或最小检查证伪新假设；没有获准的等价路线就标明这项受阻，继续同一主线内可独立完成的工作。入口、业务断言和真实目标分开计数；仅采集对当前判定必要的日志片段或图像，不重复回读整段历史。
+- 交接或长上下文续作时，记住已完成项、源与产物身份、未完成项及下一条可执行验证；先读这份记录再补必要上下文。不为刷新上下文换会话、重扫已验范围或另起竞争执行者。必选验收不因为分批而省略。
+
 ## Native test execution
 
 1. 计划：确定目标、当前 SHA/工作区、影响面、风险、环境、工具、排除范围；小改动不用另写计划文件。
@@ -147,7 +160,7 @@ Timeout resolves optional scope preferences only. A required decision, missing a
 3. 执行：调用项目原生命令或获准宿主工具，隔离数据。对未知或未完成提交，按适用性验证原请求不重复、其他独立动作仍能触发，并分开核点击、请求发出和业务完成。
    - 对「不存在／未触发」的断言，先绑定实际目标并用适用的正对照证明测试可命中；禁用配置本身没有目标时，用对应启用用例作对照。不能因找错选择器、角色或夹具而通过。
    - 改 CLI 入口、启动器、安装或更新链时，从用户实际使用的命令验受影响的参数及结果，覆盖项目已支持且受影响的别名、软链或安装路径；源码直调、构建、安装及实际执行分别取证。
-4. 回读：保存实际命令、基线、用例结果和证据位置，分开通过、失败、受阻、未运行和明确排除。Mock、静态、构建、真实接口和部署互不替代；修复后只重跑受影响部分。
+4. 回读：保存实际命令、基线、用例结果和证据位置，分开通过、失败、受阻、未运行和明确排除。Mock、静态、构建、真实接口和部署互不替代；按[增量复验](#incremental-verification-and-stopping)区分本轮实跑与沿用证据。
 
 ## Functional acceptance inventory
 
@@ -399,12 +412,17 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 
 ## Browser testing without foreground interruption
 
-Browser tests, screenshots, recordings and page inspection MUST run in the background.
-Playwright automation MUST default to `headless: true` in a task-owned browser/context.
-A headed demonstration or debugging session requires an explicit user request with a
-bounded target and duration; a headless failure MUST NOT trigger a headed fallback.
-Apply the [short browser rules](../templates/project-agents-rules.md) for browser
-selection and tab reuse. Use the built-in browser's effective default viewport unless
+Choose an available, authorized route that can verify the required target and
+state without interrupting the user. Prefer a task-owned background surface for
+automated checks; no browser, driver or headless mode is mandatory. If that route
+fails, switch to an authorized equivalent (for example, an isolated browser or
+the host's browser or computer controls) rather than retrying a broken route.
+A visible browser on an isolated desktop does not count as taking over the user's
+foreground. Host-supported locked use is an option only if already enabled and
+authorized. Get approval before taking over the user's foreground or expanding
+device, account or data access. Where users specify the actual browser or device
+as part of acceptance, a different surface is not equivalent.
+Apply the [short browser rules](../templates/project-agents-rules.md) for acceptance. Use the built-in browser's effective default viewport unless
 acceptance specifies dimensions; for an isolated Playwright context use the accepted
 matrix or one representative viewport. Read back the effective state.
 For an existing local user browser, use its current viewport without resizing or
@@ -420,13 +438,14 @@ state transitions MUST record the actual interaction on the selected surface.
 Extracted frames and static views can support analysis but cannot establish a
 continuous behavior or a post-fix result.
 
-Execution MUST preserve the user's active app, window and selected browser tab. This
-includes indirect effects: page clicks, `window.open`, popups, redirects and extension
-preview navigation MUST NOT activate a window or switch the user's selected tab.
+Unless the user authorizes foreground interaction for a specific target and scope,
+execution MUST preserve their active app, window and selected browser tab. This
+includes indirect effects from clicks, `window.open`, popups, redirects and extension previews.
 Creating a tab with a background flag alone does not prove that its later interactions
 preserve focus. Daily browser tabs MUST NOT be reused as automated test targets merely
 to obtain session state. Operations explicitly authorized for a local browser/profile
-still require a verified background route and the user's existing state boundaries.
+still require preserving the user's existing state and verifying that the route
+does not interrupt their foreground, unless that interaction was expressly authorized.
 
 The test owner MUST inventory task-created targets and correlate each list-to-detail
 case with its resulting page. A passing case MUST NOT be reopened repeatedly for extra
@@ -435,9 +454,10 @@ Mock detail pages MUST stay inside the background test surface and MUST NOT accu
 as repeated tabs in the user's browser. Close only identity-matched task-created pages
 and read back cleanup without activating or selecting user windows or tabs.
 
-When the available capability cannot preserve these conditions, stop the affected
-browser operation and report its evidence as `Not verified`; continue independent
-authorized work without using foreground interaction as a substitute.
+When no authorized equivalent can preserve these conditions, report only the
+affected claim as `Not verified` and continue independent work. Record the
+actual environment and what the replacement verified; Mock or static evidence
+does not replace a required real run.
 
 Parallel page verification MAY use independent agents when the service, accepted
 reference state and target sessions are stable and the work packages do not share a

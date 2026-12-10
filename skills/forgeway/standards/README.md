@@ -2,7 +2,7 @@
 
 ## 按任务选读
 
-- 前端：先读[公共组件、请求反馈与交互](./ui-components-and-tokens.md)，样式改动再查 [CSS](./frontend-css.md)。
+- 前端：先读[组件复用红线](./ui-components-and-tokens.md#component-reuse-red-lines)；改交互、反馈、样式或性能时再查各自正文。
 - 后端：读[代码与服务边界](./code-design.md)、涉及的[接口与数据](./interfaces-and-data.md)和[安全与隐私](./security-and-privacy.md)；语言细节只选项目对应 profile。
 - SQLite 性能：按 [SQLite 数据库设计](./sqlite-design.md)审查写入、查询和回退，按 [SQLite 查询与迁移性能](./system-benchmarks.md#sqlite-查询与迁移性能)做接口对照和容量验收。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。

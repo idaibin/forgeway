@@ -50,18 +50,23 @@ separately from success and successful empty results.
 
 - 输入和回显分别覆盖多行、长文本与项目长度限制；说明何时换行、截断、省略或允许查看全文，不让重要信息被遮挡。
 - 按场景决定搜索防抖与过期响应处理、点击节流或写操作防重复；不能用一个全局锁误拦无关交互。Loading、空态、错误及重试按已确认的公共组件和产品行为实现，不临时另造。
-- 审查追到真正渲染的文字、箭头和整行命中、悬停、按下及键盘焦点；只套公共外壳而内部重写同类控件，不算复用。纯文案改动不强制重跑组件交互。
+- 核对实际渲染的文字、箭头及整行命中、悬停、按下与键盘焦点；纯文案变更不强制重跑未受影响的交互。
 
 - 普通详情首个有效点击应直接进入目标路由，不等待详情数据；权限、签名等合同明确的必要前置仍须执行。拖动本身不应触发跳转。涉及轮播、懒加载或弱网时，用手滑后只点一次、冷入口及挂起详情请求验证，确认其他入口可用。
 - 文本按原生契约明确长度单位；中文输入法组合期间不提前搜索、提交或截断。覆盖组合结束、粘贴、多行及超长回显。省略只作用于展示，不截断允许保存的值；需要查看全文时，触屏和键盘均可到达。
 - Loading 归到实际操作、区域或页面，不叠加未经确认的遮罩。核对成功、空、失败和取消的结束状态；已过时请求不得改变新操作的 Loading。
 - 改图标时沿用项目公共入口和图标家族，在目标尺寸与状态检查清晰度、基线、裁切、命中和焦点；纯图标按钮由按钮提供可访问名称，不以导入路径或图标展示页代替真实调用处。
 
+## Component reuse red lines
+
+1. **禁止私自实现。** 涉及项目受控控件时，先核公开入口、实际调用方和组件能力；已有适用实现，业务代码必须复用。没有适用实现时，由公共组件 owner 按项目流程决定扩展或批准明确例外；未确认前不得私造替代控件。审查追到真正处理交互的 DOM；只套公共外壳、里面另写同类控件，不算复用。
+2. **禁止重复实现。** 同一控件语义与交互合同由一个公共实现负责；不得因调用方、页面、主题或状态不同而复制组件、长期保留平行实现，或借本地 fallback 悄悄接管同一行为。可有公开变体和有明确业务职责的组合；审查核实际调用链是否仍回到同一个实现，不按文件名或入口数量推断。
+3. **禁止绕过导入边界。** 业务代码只从项目声明的 public import 使用受控控件；不得直引第三方 primitive、跨边界深引内部路径，或让各调用方重复接入受控基础 UI 依赖。第三方 UI 直引仅限项目约定的 adapter roots 或已批准的有界例外。审查核项目公开路径、依赖声明和真实 import；合法的逐组件公开路径不算绕过。
+
 ## Project-owned UI boundary
 
 - 前端项目 SHOULD 声明项目拥有的公共 UI 路径，惯例为 `components/ui` 或框架等价目录，并声明一个或多个稳定 public import。
 - 公共 UI MAY 同时持有第三方控件适配、基础组件和无业务规则的组合组件；“第三方／自定义”或封装层数不构成独立目录的充分理由。布局外壳、业务数据与规则按其实际 owner 归属；跨页面复用本身不使业务组件成为基础 UI。具体目录沿用项目决定，不强制建立 `common` 或统一合并已有目录。
-- 业务代码 MUST 通过该公共层消费被项目列为受控的 Button、Input、Select、Dialog、Form control、feedback 和其它高频交互组件；不得直接绕过到第三方 UI primitive。
 - public import MAY 是逐组件路径。标准不得强制总 barrel；项目 MUST 根据 tree shaking、client/server boundary、bundle 和框架约束决定是否提供聚合入口。
 - 使用聚合入口时，内部组件 SHOULD 直接引用其实际依赖，避免回引自身入口形成循环；图表、编辑器等重型能力按项目加载边界单独消费。调整入口 MUST 同步第三方适配白名单、真实调用方、测试 harness 和路径文档，并检查公开消费者及越界反例。
 - 本地 wrapper MUST 拥有至少一项真实职责：稳定语义、token 映射、状态策略、可访问性、行为、跨页面复用或底层替换边界。只改名或无差别透传的零价值 wrapper MUST NOT 准入。
@@ -70,7 +75,7 @@ separately from success and successful empty results.
 
 ## Third-party adapters and escape hatches
 
-- 第三方 UI 库 MUST 只在项目声明的 adapter roots 内直接引用；业务代码必须使用项目 public import。项目 MAY 将图标、图表、地图或编辑器作为不同依赖类别分别治理。
+- 项目 MAY 将图标、图表、地图或编辑器作为独立依赖类别治理；同类受控依赖仍按[导入红线](#component-reuse-red-lines)执行。
 - 第三方库的主题变量 SHOULD 由 Semantic Token adapter 映射；不得在项目 token 源中复制第三方完整内部 token 系统。
 - 深层内部 import MUST 默认禁止。只有目标依赖的公开合同明确支持、版本和构建边界已固定且项目 validator 覆盖时，才 MAY 作为有期限例外。
 - 对虚拟表格、富文本、地图等尚未准入的复杂能力，项目 MAY 使用 controlled escape hatch。每个例外 MUST 记录精确 consumer path、dependency/import、owner、reason、review condition、expiry 或 retirement decision。
@@ -136,7 +141,7 @@ layout, not a physical keyboard, device safe area or native WebView.
 - Design Tokens 只拥有颜色、字体、间距、尺寸、形状、阴影、层级和动效等设计值；不得拥有页面信息架构、权限、状态机、交互流程或验收。
 - Page/UI contract MUST 继续记录页面区域、组件选择、loading/empty/error/populated、responsive、权限呈现、交互和验收。
 - Markdown 是默认的人类 UI 合同。只有目标项目已声明非 LLM consumer、schema、validator、drift 和 retirement 时，才 MAY 增加 Page UI JSON/YAML；Forgeway 不要求项目为 AI 单独建立该格式。
-- Build、lint、token generation 和 Registry validation 只证明各自静态边界。键盘、focus、responsive、theme、视觉和真实交互仍需对应 browser 或 desktop evidence；未执行项保持 `Not verified`。
+- Build、lint、token generation 和 Registry validation 只证明各自静态边界。键盘、focus、responsive、theme、视觉和真实交互仍需对应 browser 或 desktop evidence；未执行项保持 `Not verified`。声称键盘可达时，须从真实前序状态按键到达并确认实际焦点；直接聚焦目标或仅用鼠标打开不算可达证据。
 - 声称视觉等价时，immutable evidence MUST 绑定当前实现 basis、任务拥有的截图字节和 viewport/state；baseline 与 candidate 不得静默覆盖。全图 RMSE、像素相似度或其它聚合图像指标是 diagnostic only，不能替代关键状态、可访问性、computed style 和 geometry 断言。容差必须来自页面合同或已接受基线，不得把某个项目的 `1px` 规则升级为通用常量。
 - 证据采集 MUST 到达真实可访问的目标状态或页面。为截图方便而使用不可达 DOM、拼接失真的 full-page capture 或静态 mock，不得证明运行等价；限制必须记录为 `Not verified`。
 
