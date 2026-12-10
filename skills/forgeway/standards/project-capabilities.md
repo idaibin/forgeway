@@ -53,6 +53,11 @@ commands. Follow the effective instruction hierarchy; a local convention cannot
 lower safety, credential/data protection, explicit authorization or evidence
 boundaries. An unresolved authority conflict blocks only dependent work. These baseline principles also guide standalone work.
 
+Before declaring an owner, tool, integration or configuration absent, verify the
+relevant project roots, effective entrypoints and actual consumer chain. State
+material exclusions and unreadable sources; limited coverage proves only what was
+observed within that coverage. Continue independently verifiable work within scope.
+
 ### Rule ownership and enforcement
 
 - Standards own shared obligations. Handbook material explains rationale and points

@@ -376,6 +376,7 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 - 同一应用的开发、诊断、验收和构建 MUST 复用一个已选定的构建项目及其原生入口。改动和并行任务用同一仓库的 Git 分支或 worktree 隔离，后续构建复用已选定的 checkout。每次执行前核对仓库、分支或 worktree、目标提交和当前项目路径。
 - 构建版本、平台、环境、试验轮次和失败重试 MUST NOT 触发复制应用源码、新建构建项目或在 IDE／构建工具中重复导入、打开或注册同一应用。可用分支承载差异，可在授权范围内使用独立 worktree；切换 checkout 时复用同一项目入口。必要的中间文件、日志、签名产物和验收证据可按轮次输出到项目规定的位置，输出目录不作为项目打开。
 - 复验记录 MUST 能从产物追溯到原项目、实际 checkout 和提交。构建工具无法复用项目时，只暂停受影响的构建并记录具体限制；禁止通过再建一份工程绕过。
+- 前端、后端和客户端在构建、生成、打包或重验前 MUST 检查同一目标的现有输出和回执。按实际源码及相关未提交输入、依赖锁、工具链、影响结果的配置、构建目标和所需验收覆盖核对身份。现有产物或证据完整且适用时直接复用；仅在输入、目标或所需证据变化、缺失或失效时执行受影响部分。一次正式构建的已核验输出应供后续打包、验包和装机验收复用。
 
 ## Delivery readiness and recovery
 
@@ -388,6 +389,7 @@ changed authority, rule or relevant source invalidates the dependent verdict.
   影响安装、配置、API 或使用方式时同步原文档。聚焦当前授权变更，保留无关 dirty work。
   声明源码通过不等于已提交、已推送或已发布。
 - 获准提交时核对实际暂存差异，只提交任务内文件或改动块。无关内容已暂存时停提交，不擅自清空；混合文件不能整份纳入。提交后回读提交内容与剩余改动，不扩大推送授权。
+- 获准同步分支前 MUST 固定源与目标的引用、提交和待集成范围，并核对发布状态、已有合并拓扑及占用的工作树。同步后回读实际引用和差异，保留目标外的内容。共享历史改写、强制推送以及可能丢失业务语义的冲突须按各自授权处理；冲突影响未明确时保留现场并停止相关集成。
 - 部署适用时 MUST 在原发布记录确定包/环境身份、前置检查、发布后验证及回退触发条件、
   owner、目标与方法；对配置和数据影响按 [数据恢复](interfaces-and-data.md#data) 单独
   核对。验证包括原生健康信号和受影响关键业务读回，不把进程存活当作业务成功。
@@ -413,7 +415,10 @@ authorized isolated surface when allowed or mark only that dependent claim
 local surface. The verifier MUST identify any cross-tab effects and record the
 final state; it MUST NOT claim task-level isolation for a shared setting.
 A viewport size alone does not prove a physical device or its browser configuration;
-report those acceptance layers separately.
+report those acceptance layers separately. Evidence for motion, flicker, loading or
+state transitions MUST record the actual interaction on the selected surface.
+Extracted frames and static views can support analysis but cannot establish a
+continuous behavior or a post-fix result.
 
 Execution MUST preserve the user's active app, window and selected browser tab. This
 includes indirect effects: page clicks, `window.open`, popups, redirects and extension
@@ -555,7 +560,20 @@ and hashes in current results, and keep raw binary data and full diagnostics out
 of durable JSON. Use host-managed scratch for archive extraction and isolated
 artifact inspection. Repeated builds and verification use the [existing build
 project](#reuse-one-build-project), the project's current result path and the
-host's existing rotation mechanism.
+host's existing rotation mechanism. The producer MUST direct reproducible
+intermediates there or to a bounded native output with an identified cleanup owner.
+Do not archive or copy a complete compile tree, dependency cache, test database
+workspace or checkout as proof of a successful run; retain the minimum artifact
+and evidence justified by the consumer.
+
+For a replaceable delivery, keep one current verified artifact per project,
+component or delivery unit, target environment, platform and purpose. For a visual
+assertion, match the case, page, viewport, theme, role and interaction state as
+applicable before replacing its screenshot. Distinct acceptance states, original
+failure evidence, supported rollback and required reference artifacts have their own
+purpose. Verify the new output, update active references, then retire only its
+superseded local counterpart under applicable authorization. Preserve the last
+valid output when the replacement fails verification.
 
 Keep one canonical case inventory. Reuse stable case IDs across reruns and update
 one current verification record per case, target/environment and evidence layer.

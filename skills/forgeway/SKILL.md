@@ -7,11 +7,11 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 当前 AI 用宿主已有的编辑、终端、浏览器及项目原生命令做事。不搜索、安装、读取或转派外部 Skills；不要求 Skill 目录、能力注册、任务账本或全套交付流程。旧工作流记录和兼容工具只在用户明确要求核查或恢复该记录时使用；其输出不授权执行。
 
-## 读项目 → 做本次任务 → 验证
+## 每次研发任务的执行检查
 
-1. 定目标、范围和基线。读当前项目及子目录生效的 `AGENTS.md`、相关源码、实际调用方和项目命令；有 Git 时确认根、分支、提交及未提交改动。保留现有修改。只读任务不改文件、Git 或宿主状态，不运行会改状态的命令。
-2. 在授权范围内直接做。小改动只读相关规则和代码，不补无关文档、表格或任务。项目的 PRD 决定业务，接口事实在原生契约，设计和组件在项目原处；冲突只停受影响工作，不猜需求。初始化或补规范，按[项目 AGENTS.md](standards/project-capabilities.md#project-agentsmd)；不覆盖已有目录或规则。
-3. 跑受影响的原生检查，读回实际结果。必要时看[测试与审查意图](standards/evidence.md#test-and-review-intent)、[项目测试归属](standards/evidence.md#project-test-asset-ownership)与[验收覆盖](standards/evidence.md#functional-acceptance-inventory)。根据真实场景核对成功、失败、空态和边界，不为跑绿改验收。区分源码、测试、浏览器、打包、安装、加载、部署；证据缺失就明确未验。只汇报改动、实际检查和剩余风险。
+1. **开工核对。** 固定用户目标、权限、改动和验收范围。读项目和目标路径生效的 `AGENTS.md`、相关实现与真实调用方；有 Git 时回读根目录、分支或 worktree、提交及暂存、未暂存和未跟踪改动。续办先读原任务及证据。只读任务按只读范围执行。
+2. **运行前核对。** 在授权范围内使用原生命令和项目合同。新增依赖、导入项目、构建、生成或重验前，核对已有能力、可用产物与证据；按需应用[构建项目复用](standards/evidence.md#reuse-one-build-project)和[证据留存](standards/evidence.md#evidence-volume-and-retention)。需要写输出时先确定归属、位置、限额和替换方式。小改动只读有关规则、源码和合同；初始化或补规范沿用[项目 AGENTS.md](standards/project-capabilities.md#project-agentsmd)。
+3. **收尾回读。** 运行实际受影响的[原生检查](standards/evidence.md#native-test-execution)，按场景验证成功、失败、空态和边界。回读实际结果，更新既有验收引用，核对临时输出、当前交付物和应替换的旧件。按[证据标准](standards/evidence.md)区分源码、测试、浏览器、打包、安装、加载、部署及各自未验项。只执行当前任务适用的操作，缺少必要证据时说明缺口。
 
 ## 按需规则
 
