@@ -35,7 +35,11 @@ profile removal yields `cleanup_confirmed=false` and retains the profile.
 A live child surviving both signals can still keep the CLI alive. The implementation
 does not detach, unref, force process exit, or falsely claim cleanup. Close of the
 direct child and its stdio is not evidence that every Chrome descendant stopped.
-The existing recording/MP4 path's cleanup after successful launch is unchanged.
+After successful launch, recording keeps a complete, inspected MP4 even if stream,
+session or owned-process cleanup fails. The command still fails; the CLI's stderr
+error includes `retained_video` with its path, SHA-256 and byte count only after
+exclusive publication succeeds. Failed writes and invalid videos are not published,
+and a competing output file is never overwritten or claimed as this recording.
 
 The exported function's optional dependencies and shorter timing bounds are an
 internal deterministic-fixture seam, not CLI flags or an alternate production

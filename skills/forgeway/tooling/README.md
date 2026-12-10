@@ -149,6 +149,11 @@ does not set browser Dimensions. It requires `ffprobe` on PATH and Chrome with
 `Page.startScreenRecording`. Exit 3 means a runtime failure or a recording that
 missed the configured smoothness threshold. The flow format and acceptance rules
 are in [REQ-FORGEWAY-002](../product/features/REQ-FORGEWAY-002-browser-recording.md).
+Video results include `video.sha256`. If recording and media inspection succeed but
+stream, session, or owned-browser cleanup fails, the CLI still exits nonzero and
+keeps the video. Its stderr JSON includes `error.retained_video` (`path`, `sha256`,
+`bytes`) after exclusive publication succeeds; this does not mark the run as
+successful or authorize delivery.
 
 Example flow:
 
