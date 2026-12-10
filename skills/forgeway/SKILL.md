@@ -9,7 +9,7 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 ## 每次研发任务的执行检查
 
-1. **开工核对。** 固定用户目标、权限、改动和验收范围。读项目和目标路径生效的 `AGENTS.md`、相关实现与真实调用方；有 Git 时回读根目录、分支或 worktree、提交及暂存、未暂存和未跟踪改动。续办先读原任务及证据。只读任务不改文件、Git 或宿主状态。
+1. **开工核对。** 固定用户目标、权限、改动和验收范围。读项目和目标路径生效的 `AGENTS.md`、相关实现与真实调用方；有 Git 时回读根目录、分支或 worktree、提交及暂存、未暂存和未跟踪改动。续办先读原任务及证据，按[工作树复用](standards/evidence.md#reuse-one-build-project)接续。只读任务不改文件、Git 或宿主状态。
 2. **运行前核对。** 在授权范围内使用原生命令和项目合同。新增依赖、导入项目、构建、生成或重验前，核对已有能力、可用产物与证据；按需应用[构建项目复用](standards/evidence.md#reuse-one-build-project)和[证据留存](standards/evidence.md#evidence-volume-and-retention)。需要写输出时先确定归属、位置、限额和替换方式。小改动只读有关规则、源码和合同；初始化或补规范沿用[项目 AGENTS.md](standards/project-capabilities.md#project-agentsmd)。
 3. **收尾回读。** 先按[增量复验](standards/evidence.md#incremental-verification-and-stopping)复用适用证据，再运行实际受影响的[原生检查](standards/evidence.md#native-test-execution)，按场景验证成功、失败、空态和边界。回读实际结果，更新既有验收引用，核对临时输出、当前交付物和应替换的旧件。按[证据标准](standards/evidence.md)区分源码、测试、浏览器、打包、安装、加载、部署及各自未验项。只执行当前任务适用的操作，缺少必要证据时说明缺口。
 
