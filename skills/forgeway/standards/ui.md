@@ -29,9 +29,10 @@
   图片/视频/音频/海报等独立内容产出仍属于 Createway。
 - Product UI implementation Gate MUST 与 browser verification Gate 分开。Build、typecheck、
   静态 DOM 检查或 UI 文本不得替代浏览器证据。按 UI 规格核视口、交互、响应式和可访问性，并记录 console 与覆盖限制。只有项目已采用结构化门禁时，才把观察绑定到现有 Result Package，不为普通验收新建它。
+- 组件或 token 可用性按每个受影响应用实际解析的包、版本及导出核对；最新文档或相邻应用不能证明本应用可用，实际交互另验。
 - Forgeway 内部 Product UI module MUST 只消费 Delivery Graph 投影或明确的目标项目 API；
   页面不得写回、重算或根据展示状态提升 Gate。
-- 项目采用 Google `DESIGN.md` shared authority 时，official format lint 只证明格式可读。仅在项目明确采用该结构化设计门禁时，现有 UI specified/reviewed Gate 才消费 `ui.contract.specify@1.2.0` 的
+- 项目采用 Google `DESIGN.md` shared authority 时，official format lint 只证明格式可读。仅在项目明确采用该结构化设计门禁时，现有 UI specified/reviewed Gate 才消费 `ui.contract.specify@1.3.0` 的
   `ui-spec-design-completeness/1` 结果、精确 DESIGN/source/approval artifact hashes、Result
   PackageManifest，以及 host-trusted approval authorization receipt。
 - `ready-for-human-approval`、`not-ready`、本地

@@ -30,7 +30,7 @@ node "$FORGEWAY_DIR/tooling/forgeway.mjs" version
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
+在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
 
 ```sh
 npm --prefix skills/forgeway ci --omit=dev --ignore-scripts

@@ -46,10 +46,10 @@ including expected absences of extra text, controls and layout regions. Check fo
 raw diagnostics, preserve user input as specified, and record failure
 separately from success and successful empty results.
 
-## Common interaction checks
+## Text and interaction boundaries
 
 - 输入和回显分别覆盖多行、长文本与项目长度限制；说明何时换行、截断、省略或允许查看全文，不让重要信息被遮挡。
-- 按场景决定搜索防抖与过期响应处理、点击节流或写操作防重复；不能用一个全局锁误拦无关交互。Loading、空态、错误及重试按已确认的公共组件和产品行为实现，不临时另造。
+- 按实际重复风险选择搜索防抖和点击节流，不拖慢输入回显，不让过期结果、错误或反馈覆盖新状态；写操作仍须遵循[操作规则](business-scenarios.md#state-and-action-rules)；不能用一个全局锁误拦无关交互。Loading、空态、错误及重试按已确认的公共组件和产品行为实现，不临时另造。
 - 核对实际渲染的文字、箭头及整行命中、悬停、按下与键盘焦点；纯文案变更不强制重跑未受影响的交互。
 
 - 普通详情首个有效点击应直接进入目标路由，不等待详情数据；权限、签名等合同明确的必要前置仍须执行。拖动本身不应触发跳转。涉及轮播、懒加载或弱网时，用手滑后只点一次、冷入口及挂起详情请求验证，确认其他入口可用。

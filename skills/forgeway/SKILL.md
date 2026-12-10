@@ -26,5 +26,5 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 ## 需要时才用工具
 
 - CLI 从实际加载的本包定位：在目标项目目录执行 `node "<loaded-skill-root>/tooling/forgeway.mjs" <arguments>`，不要误用另一份同名安装。[工具入口](tooling/README.md)。
-- 明确需要项目 Mock、录制或产物检查才调本包工具。Mock 在项目认定的隔离测试区，保留代码写入边界，区分页面结果与真实接口证据；用例适用时核依赖查询和刷新读回。打包不是构建或发布。
+- 明确需要项目 Mock、录制或产物检查才调本包工具。Mock 在项目认定的隔离测试区，保留代码写入边界，区分页面结果与真实接口证据，标明合成或来源未确认的响应；用例适用时核依赖查询和刷新读回。打包不是构建或发布。
 - Forgeway 本体的更新走[维护](workflows/maintenance.md)，已结束批次的复盘走[事后复盘](workflows/post-task-retrospective.md)。普通改动不新增调度、角色、交接表或归档。
