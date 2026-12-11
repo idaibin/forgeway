@@ -60,7 +60,7 @@ separately from success and successful empty results.
 ## Component reuse red lines
 
 1. **禁止私自实现。** 涉及项目受控控件时，先核公开入口、实际调用方和组件能力；已有适用实现，业务代码必须复用。没有适用实现时，由公共组件 owner 按项目流程决定扩展或批准明确例外；未确认前不得私造替代控件。审查追到真正处理交互的 DOM；只套公共外壳、里面另写同类控件，不算复用。
-2. **禁止重复实现。** 同一控件语义与交互合同由一个公共实现负责；不得因调用方、页面、主题或状态不同而复制组件、长期保留平行实现，或借本地 fallback 悄悄接管同一行为。可有公开变体和有明确业务职责的组合；审查核实际调用链是否仍回到同一个实现，不按文件名或入口数量推断。
+2. **禁止重复实现。** 同一控件语义与交互合同由一个公共实现负责；不得因调用方、页面、主题或状态不同而复制组件、长期保留平行实现，或借本地 fallback 悄悄接管同一行为。可有公开变体和有明确业务职责的组合；审查核实际调用链是否仍回到同一个实现，不按文件名或入口数量推断。同一角色控件在两个及以上仓库或互不相认的目录副本中出现可互认实现时，MUST 登记 Gap 并由公共组件 owner 评估抽取共享包；共享包 MUST 声明 owner、semantic version 和消费仓同步验证，消费仓按每个受影响应用实际解析的包版本复验受影响组件。
 3. **禁止绕过导入边界。** 业务代码只从项目声明的 public import 使用受控控件；不得直引第三方 primitive、跨边界深引内部路径，或让各调用方重复接入受控基础 UI 依赖。第三方 UI 直引仅限项目约定的 adapter roots 或已批准的有界例外。审查核项目公开路径、依赖声明和真实 import；合法的逐组件公开路径不算绕过。
 
 ## Project-owned UI boundary
@@ -132,6 +132,7 @@ layout, not a physical keyboard, device safe area or native WebView.
 - DTCG、CTI 或其它外部约定 MAY 作为格式与命名参考；项目 MUST 明确其实际采用子集。外部标准不得自动成为项目 token authority。
 - CSS variables、TypeScript constants、主题文件和第三方 adapter 若声明为 generated，MUST 由同一权威 token 源重建并保持不可手改。
 - CI MUST 重新生成并检查漂移；仅验证 JSON 语法不得证明 CSS、类型、主题或第三方 adapter 已同步。
+- `DESIGN.md` 声明的每个视觉值 MUST 有对应 token 承载；组件不得用 fallback 默认值或字面量承载已声明视觉值（有值无变量）。Token gate MUST 抽查声明值到定义的映射，缺失或 fallback 兜底按违规处理。
 - Token usage gate MUST 区分 Primitive、Semantic 和 Component，而不能只检查 `var(...)` 或禁止硬编码值。业务页面引用 Primitive、未准入 Component Token 或未知 token 时必须失败。
 - Token gate MUST 拒绝未知引用、循环引用、Component 到 Primitive 的越层引用，以及 authored CSS custom-property self-reference；生成文件中不存在自引用不能证明手写样式没有自引用。
 - 只有至少两个真实项目需要同步发布同一 token 边界，且版本、兼容、发布和回滚 owner 已存在时，才 SHOULD 抽取跨项目 token package。
