@@ -8,6 +8,7 @@
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
 - 测试与浏览器：按[测试执行](./evidence.md#native-test-execution)和[后台验收](./evidence.md#browser-testing-without-foreground-interruption)取证；审查读[审查步骤](../workflows/09-review.md#procedure)。
 - 项目 `AGENTS.md`：只下发[短规则](../templates/project-agents-rules.md)，按[项目更新](./project-capabilities.md#project-agentsmd)处理。
+- Android 模拟器：按[全量页面对照与缺陷复验](./evidence.md#android-emulator-comparison-and-defect-retest)执行。
 
 ## 专项参考
 

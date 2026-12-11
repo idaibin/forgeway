@@ -560,6 +560,12 @@ it MUST NOT spawn an equivalent retry or change transport to conceal a failure o
 policy refusal. Resume only affected gates after the required capability, authority
 or environment changes; independently authorized checks continue.
 
+### Android emulator comparison and defect retest
+
+- **定向视觉与交互复验。** Android 模拟器对照默认使用当前宿主可用的最新 Terra 系列模型，在目标模拟器上实际进入页面并完成相关点击、输入、滚动或状态切换。规范和模板使用系列名，执行记录写明实际使用的模型。宿主无可用 Terra 时，记录受影响的复验项及原因，继续可独立执行的 ADB 对照。
+- **全量页面对照。** 全量页面继续用 ADB 自动化。逐条按项目路由清单导航，在固定设备与构建、相同视口及相同账号或夹具状态下，回读实际路由，等待与用例对应的内容状态后再采集页面。同一台模拟器被两类操作使用时顺序执行，避免互相改变页面状态。
+- **逐项修复和闭环。** 发现差异时先在原入口和相同状态复现。涉及数据时同时核对实际请求、响应和夹具命中。逐项修复后，在实际加载修复产物的模拟器上重复原操作，将前后证据与结论更新到原逐页记录。ADB 到页和截图覆盖可证明采集范围，交互通过须有实际操作与结果回读。
+
 ## Evidence volume and retention
 
 Resolve the runner's versioned receipt before accepting a result. The caller
