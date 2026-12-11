@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,6 +13,10 @@ const skill = path.join(repository, "skills/forgeway");
 const validator = "tooling/validate.mjs";
 const packageLock = "skills/forgeway/package-lock.json";
 const run = (args, cwd) => spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+const sourcePackage = (root, readOnly, include = []) => run([
+  path.join(skill, "tooling/forgeway.mjs"), "delivery", "package", "--root", ".",
+  ...(readOnly ? ["--read-only"] : []), ...include.flatMap(file => ["--include", file])
+], root);
 
 async function temporary(t) {
   const dir = await mkdtemp(path.join(await realpath(tmpdir()), "forgeway-maintenance-"));
@@ -81,4 +86,66 @@ test("read-only source package excludes installed dependencies but includes lock
   assert.ok(![...records.keys()].some((name) => name.split("/").includes("node_modules")));
   assert.equal(git("status", "--porcelain=v1", "-uall"), worktreeState);
   assert.equal(await readFile(path.join(root, dependency), "utf8"), "export const sample = true;\n");
+
+  const included = jsonResult(sourcePackage(root, true, [dependency]), 0);
+  assert.ok(included.files.some(file => file.path === dependency));
+  assert.ok(!included.files.some(file => file.path === rootDependency));
+  git("add", "-f", "--", rootDependency);
+  git("-c", "user.name=Forgeway fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Track an intentional dependency source");
+  const tracked = jsonResult(sourcePackage(root, true), 0);
+  assert.equal(tracked.files.find(file => file.path === rootDependency)?.status, "tracked");
+  assert.ok(!tracked.files.some(file => file.path === dependency));
 });
+
+for (const readOnly of [false, true]) {
+  test(`non-Git package excludes dependency trees before limits (read_only=${readOnly})`, async t => {
+    const root = await temporary(t);
+    const sourceFiles = ["package-lock.json", packageLock, "apps/web/package-lock.json", "skills/forgeway/tooling/new-source.mjs"];
+    const dependency = "skills/forgeway/node_modules/dependency/index.js";
+    const payload = "apps/web/node_modules/dependency/payload.bin";
+    for (const file of [...sourceFiles, dependency, payload, "node_modules/dependency/index.js"]) {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), "synthetic package input\n");
+    }
+    // Excluded dependencies must not consume the read-only byte budget.
+    await truncate(path.join(root, payload), 32 * 1024 * 1024 + 1);
+    const manifest = jsonResult(sourcePackage(root, readOnly), 0);
+    assert.deepEqual(manifest.files.map(file => file.path).sort(), sourceFiles.sort());
+    assert.equal(manifest.basis.head_sha, null);
+    const included = jsonResult(sourcePackage(root, readOnly, [dependency]), 0);
+    assert.deepEqual(included.files.map(file => file.path).sort(), [...sourceFiles, dependency].sort());
+    assert.equal(await readFile(path.join(root, dependency), "utf8"), "synthetic package input\n");
+  });
+
+  test(`non-Git package retains ordinary files named node_modules (read_only=${readOnly})`, async t => {
+    const root = await temporary(t);
+    await mkdir(path.join(root, "source"));
+    for (const file of ["node_modules", "source/node_modules", "package-lock.json"]) {
+      await writeFile(path.join(root, file), "ordinary source\n");
+    }
+    const manifest = jsonResult(sourcePackage(root, readOnly), 0);
+    assert.deepEqual(manifest.files.map(file => file.path).sort(), ["node_modules", "package-lock.json", "source/node_modules"]);
+  });
+
+  test(`non-Git package requires exact includes for dependency links (read_only=${readOnly})`, async t => {
+    const root = await temporary(t), target = await temporary(t);
+    const links = ["node_modules", "apps/web/node_modules"];
+    await writeFile(path.join(target, "dependency.js"), "outside dependency\n");
+    await writeFile(path.join(root, "package-lock.json"), "{}\n");
+    for (const file of links) {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await symlink(target, path.join(root, file), "junction");
+    }
+    const manifest = jsonResult(sourcePackage(root, readOnly), 0);
+    assert.deepEqual(manifest.files.map(file => file.path), ["package-lock.json"]);
+    const included = jsonResult(sourcePackage(root, readOnly, links), 0);
+    for (const file of links) {
+      const record = included.files.find(entry => entry.path === file);
+      assert.equal(record?.mode, "120000");
+      assert.equal(record.sha256, createHash("sha256").update(await readlink(path.join(root, file))).digest("hex"));
+    }
+    const escaped = sourcePackage(root, readOnly, ["apps/web/node_modules/dependency.js"]);
+    assert.equal(escaped.status, 2, escaped.stderr);
+    assert.equal(JSON.parse(escaped.stderr).error.code, "PACKAGE_PATH_ESCAPE");
+  });
+}
