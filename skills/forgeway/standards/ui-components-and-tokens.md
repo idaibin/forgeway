@@ -132,7 +132,7 @@ layout, not a physical keyboard, device safe area or native WebView.
 - DTCG、CTI 或其它外部约定 MAY 作为格式与命名参考；项目 MUST 明确其实际采用子集。外部标准不得自动成为项目 token authority。
 - CSS variables、TypeScript constants、主题文件和第三方 adapter 若声明为 generated，MUST 由同一权威 token 源重建并保持不可手改。
 - CI MUST 重新生成并检查漂移；仅验证 JSON 语法不得证明 CSS、类型、主题或第三方 adapter 已同步。
-- `DESIGN.md` 声明的每个视觉值 MUST 有对应 token 承载；组件不得用 fallback 默认值或字面量承载已声明视觉值（有值无变量）。Token gate MUST 按声明值清单覆盖核验声明值到定义的映射，缺失或 fallback 兜底按违规处理。
+- `DESIGN.md` 声明的每个视觉值 MUST 有对应 token 承载；组件不得用 fallback 默认值或字面量承载已声明视觉值（有值无变量）。Token gate MUST 按声明值清单覆盖核验声明值到定义的映射，缺失或 fallback 兜底按违规处理。声明值清单 MUST 是可枚举产物（如 `DESIGN.md` 的视觉值声明节或项目 validator 登记的清单）；清单不可枚举时不得声称覆盖核验。
 - Token usage gate MUST 区分 Primitive、Semantic 和 Component，而不能只检查 `var(...)` 或禁止硬编码值。业务页面引用 Primitive、未准入 Component Token 或未知 token 时必须失败。
 - Token gate MUST 拒绝未知引用、循环引用、Component 到 Primitive 的越层引用，以及 authored CSS custom-property self-reference；生成文件中不存在自引用不能证明手写样式没有自引用。
 - 只有至少两个真实项目需要同步发布同一 token 边界，且版本、兼容、发布和回滚 owner 已存在时，才 SHOULD 抽取跨项目 token package。

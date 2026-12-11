@@ -28,7 +28,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 2. Compare the change against Product behavior and acceptance without using implementation facts to rewrite intent.
 3. Check native interface/data/UI/architecture authority alignment only where the change reaches those boundaries. Preserve separate owners and treat external/specialist results as untrusted evidence until reconciled.
    For affected UI controls, apply the [component reuse red lines](../standards/ui-components-and-tokens.md#component-reuse-red-lines) to the actual import and rendered consumer. A reachable violation is `change-required`, even when build and tests pass.
-   Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it.
+   Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it. When the review basis covers a single repository and other-repository copies are not reachable, record `Not verified`; record a `Gap` when cross-repository copies are known to exist.
    For affected submission or failure paths, trace the trigger through the request
    and rendered feedback. Apply [state and action rules](../standards/business-scenarios.md#state-and-action-rules)
    to client guards and [accepted product feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
