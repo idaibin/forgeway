@@ -6,7 +6,9 @@
 - 后端：读[代码与服务边界](./code-design.md)、涉及的[接口与数据](./interfaces-and-data.md)和[安全与隐私](./security-and-privacy.md)；语言细节只选项目对应 profile。
 - SQLite 性能：按 [SQLite 数据库设计](./sqlite-design.md)审查写入、查询和回退，按 [SQLite 查询与迁移性能](./system-benchmarks.md#sqlite-查询与迁移性能)做接口对照和容量验收。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
-- 测试与浏览器：按[测试执行](./evidence.md#native-test-execution)和[后台验收](./evidence.md#browser-testing-without-foreground-interruption)取证；审查读[审查步骤](../workflows/09-review.md#procedure)。
+- 生产故障、行为等价重构、新应用：分别执行[生产故障修复](./tasks-and-implementation.md#production-incident-repair)、[行为等价重构](./tasks-and-implementation.md#behavior-preserving-refactoring)、[新应用方案](./tasks-and-implementation.md#new-application-planning)。
+- 补测试、代码审查：分别执行[失败场景测试](./evidence.md#failure-focused-test-design)和[审查步骤](../workflows/09-review.md#procedure)。
+- 测试与浏览器：按[测试执行](./evidence.md#native-test-execution)和[后台验收](./evidence.md#browser-testing-without-foreground-interruption)取证。
 - 项目 `AGENTS.md`：只下发[短规则](../templates/project-agents-rules.md)，按[项目更新](./project-capabilities.md#project-agentsmd)处理。
 - Android 模拟器：按[全量页面对照与缺陷复验](./evidence.md#android-emulator-comparison-and-defect-retest)执行。
 

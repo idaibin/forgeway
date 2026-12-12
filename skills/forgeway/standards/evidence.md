@@ -128,6 +128,7 @@ In Forgeway projects the current agent owns execution and result collection. Res
 | Full (全量测试、完整测试、全量回归) | Execute the entire existing test plan for the named system, clients and environments within authorization. Reconcile its inventory with passed, failed, blocked and unexecuted cases. If the inventory is incomplete, report what ran and the coverage gap. |
 | Boundary (边界测试、异常测试) | Exercise limits and transitions with explicit expected outcomes, e.g. empty/one/full page, just before/at a threshold, duplicate actions, disconnect/reconnect. |
 | Failure and race-condition testing (异常与竞态测试) | Combine business actions, timing and recoverable failures to challenge invariants such as single submission, retained input or correct navigation. A separate request concerning access control or security requires its own scope. |
+| Failure-focused test additions (补测试、只加测试) | Apply [failure-focused test design](#failure-focused-test-design) and keep product fixes in a separately authorized implementation. |
 | Expert review (专家审查、代码评审) | Fix the review basis and original requirements. Use an independent reviewer when available and authorized, otherwise identify the result as self-review. Run targeted checks to substantiate findings. Return findings and remaining uncertainty. |
 
 Preserve combinations: “移动端全量回归并做边界测试” selects the complete mobile plan plus relevant boundary cases; “专家审查并全量回归” requests both outputs. A repetition count applies to each specified scenario.
@@ -161,6 +162,11 @@ Timeout resolves optional scope preferences only. A required decision, missing a
    - 对「不存在／未触发」的断言，先绑定实际目标并用适用的正对照证明测试可命中；禁用配置本身没有目标时，用对应启用用例作对照。不能因找错选择器、角色或夹具而通过。
    - 改 CLI 入口、启动器、安装或更新链时，从用户实际使用的命令验受影响的参数及结果，覆盖项目已支持且受影响的别名、软链或安装路径；源码直调、构建、安装及实际执行分别取证。
 4. 回读：保存实际命令、基线、用例结果和证据位置，分开通过、失败、受阻、未运行和明确排除。Mock、静态、构建、真实接口和部署互不替代；按[增量复验](#incremental-verification-and-stopping)区分本轮实跑与沿用证据。
+
+## Failure-focused test design
+
+- 固定被测函数及实际调用链，列出适用的失败情况，包括无效输入、空值、边界、错误类型、网络失败和竞态。按实际调用、数据和运行条件估计发生概率并排序，标明无法核实的判断。
+- 按排序用现有框架和稳定入口编写前五种情况的测试，适用情况不足五种时覆盖全部。保持产品实现原样，按[原生测试执行](#native-test-execution)运行，报告通过、失败和缺口；逐项给出失败的修复建议，区分产品缺陷与夹具或环境问题。
 
 ## Functional acceptance inventory
 

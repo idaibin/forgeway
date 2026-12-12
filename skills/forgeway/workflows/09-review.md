@@ -42,7 +42,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    scope and the evidence from an unresolved write to the next independent action.
    Return `change-required` for reachable violations even when automated checks
    pass. Record missing transition or rendered-state evidence as an acceptance gap.
-4. Review correctness, security, performance, maintainability, compatibility, migration, generation drift, tests, and evidence sufficiency within the selected scope.
+4. Review correctness, security, performance, maintainability, compatibility, migration, generation drift, tests, and evidence sufficiency within the selected scope. Inspect failure handling and recovery, including timeouts or partial effects where reachable. For production-facing paths, use 10× current traffic to reason about bottlenecks and the next six months of likely changes to identify concrete maintenance risks. Label projections and unknown baselines; live load tests require their own authority and evidence.
    For user-facing changes, check affected workflows under the project's supported
    client conditions: low CPU capacity or available memory, slow or unstable
    networks, and the minimum supported device, OS, browser, WebView, or client
@@ -60,7 +60,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    and symbol, its reachable caller and the matching accepted contract. Reuse relevant
    current-basis focused evidence, or check the affected behavior if it is missing.
    A similarly named file or export alone is not proof.
-7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements.
+7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements. In the review summary, rank up to five evidenced findings by impact and state where each occurs, why it matters, and how to fix it. Keep additional blocking findings in the review result so the summary limit cannot clear a gate. Use the summary for findings and gaps.
 8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
 
 ## Exit contract

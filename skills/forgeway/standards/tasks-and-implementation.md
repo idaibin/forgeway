@@ -19,6 +19,11 @@
 - 持续任务再次派发前，协调者 MUST 先把上一工作包的实际产物、目标层回读、失败终态和剩余缺口归并回原功能与验收项。同一验收项未闭合时，不得按页面、检查项、新轮次或新名称重复派发等价工作。同一工作包同一时刻仅有一个实施 owner，按需要使用一个独立 reviewer；owner 不可用时按 Capability and authority 规则停止受影响执行，完成原工作包归并后，可向重新解析的唯一 owner 明确交接既有产物、失败记录与剩余验收，不重置原验收项或重试边界。有独立授权且边界互不重叠的工作仍可并行。子任务完成和检查数量不得替代原功能验收。
 - 命令 MUST 使用 `cwd` 与 `argv[]` 表达；不得把 secret 值写入 Task。
 
+### New application planning
+
+- 新应用从用户、使用场景和唯一核心功能开始，按 [Product](product-and-requirements.md#product) 明确预期结果。先交技术方案，包含推荐技术栈及理由、目录结构、数据模型、v1 必须项与 v2 延后项、可逐步独立验证的实施顺序，以及影响最大的三项风险。
+- 方案获得用户明确确认前 MUST 停在设计，保留实现和脚手架操作待授权。确认后默认只实施第一步，运行该步的[原生检查](evidence.md#native-test-execution)，交回实际结果并停在用户验收点。用户已明确授权的后续步骤按该范围执行。
+
 ## Capability and authority
 
 - Task dispatch MUST 以当前 Stage 所需的语义能力、已接受输入、预期输出、mutation boundary、authorization needs、evidence class 和 terminal contract 进行匹配；不得按 provider/model/CLI 品牌或固定顺序选择 owner。
@@ -68,6 +73,16 @@
 - Product、Domain、Interface、Data、UI、`DESIGN.md`、`AGENTS.md`、Repository Asset Graph 和测试只能由各自语义 owner 决定是否更新；Artifact 出现在流水线中不构成修改理由。
 - Bug 修复或 Requirement Change MAY 使用当前 basis 的 Graph impact 缩小范围，但 MUST 回读 live source；graph 缺失、stale 或 miss 不得证明不存在。
 - 实现完成后 MUST 回报改动、命令、实际结果和未验边界；仅项目已有 Result Package/验收 ID 时回填。
+
+### Production incident repair
+
+- 依据报错、报错文件、用户预期和实际调用链排查，按[已报告缺陷验收](evidence.md#reported-defect-closure)绑定原失败操作。修改代码前 MUST 用两到三句话说明根因和依据，另列可能受影响的文件及其调用关系，并给出置信度。证据不足以区分会产生不同补丁的解释时，向用户索取关键事实，暂停依赖它的修改。
+- 修复 MUST 限于根因所需的改动，排除相邻重构、重命名和顺手优化。运行相关原生测试，给出实际命令、退出状态和关键输出。原生产症状无法复现或回读时，按同一验收规则保留缺口。
+
+### Behavior-preserving refactoring
+
+- 明确授权的可读性或可维护性重构 MUST 保持可观察行为和公开函数名称、签名，沿用现有依赖。先跑受影响的原生测试作为基线。使用描述性内部变量名，对指定文件中超过 40 行的函数按[结构归属](code-design.md#structural-ownership-before-implementation)的职责拆分。若拆分会破坏既有行为或公共契约，保留冲突项并说明原因；此门槛仅用于本重构范围。
+- 拟删除的死代码 MUST 先列出并按[不可达代码清理](dead-code-cleanup.md#evidence-and-scope)验证，随后只删除已证实可移除的项。改完重跑同一组基线测试，回报两轮实际结果，并用表格列出各项改动、原因和风险等级（低、中、高）。
 
 ## Evidence and handoff
 
