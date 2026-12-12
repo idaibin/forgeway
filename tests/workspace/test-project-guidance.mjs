@@ -17,6 +17,8 @@ try {
   const rulePath = "templates/project-agents-rules.md";
   const rules = readFileSync(new URL(`../../skills/forgeway/${rulePath}`, import.meta.url), "utf8");
   assert.doesNotMatch(rules, /Forgeway|Skills?|Agents?|Codex|AI|调度|会话|内置浏览器|标签/u);
+  assert.match(rules, /公开变体.*可访问名称.*正反操作.*禁用后恢复/u);
+  assert.match(rules, /按受影响的应用和运行端分别核对.*零匹配.*缺失断言/u);
   for (const path of ["AGENTS.md", "apps/frontend/AGENTS.md", "apps/backend/AGENTS.md"]) {
     const generated = readFileSync(join(target, path), "utf8");
     assert.ok(generated.includes(result.workspace_id), path);

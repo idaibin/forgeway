@@ -65,6 +65,13 @@ separately from success and successful empty results.
 
 复用检查还须沿公开变体、组合、页面样式和最终渲染逐层核对。页面覆盖由共享组件负责的表面、阴影或焦点时，即使导入正确，也要按重复实现处理。静态检查应以实际违规样例和合法布局样例验证边界，明确未覆盖的动态样式和例外。
 
+### 同一角色的判定与验收
+
+- 先比较用途、值和事件、交互状态、内容及运行环境。各调用方一致的行为归公共默认值，已确认的形态差异用公开变体，页面保留业务配置、内容和外部布局。迁移时保留已配置值、缺省值及合法的组合状态。跨框架或原生端可共用语义和验收用例，各自沿用适用的实现入口。
+- 沿真实调用检查条件分支、插槽、全局样式和浮层挂载处。对齐到实际绘制、裁切、显示文字、命中和接收焦点的节点。覆盖边缘与相邻独立操作，核对一次有效操作恰好触发一次，取消、禁用及约定阻止操作的加载态均不触发目标动作。
+- 成对操作要走完两个方向，如展开和收起、输入和清空。核对可访问名称、焦点去向和恢复后的内容。相邻标签不保证已关联控件，能聚焦也不保证能用键盘打开悬停内容。继承禁用的控件要测父级切换、自身覆盖和恢复。
+- 跨应用检查须分别确认每个目标发现了预期调用、解析到预期实现并执行了相应用例。零匹配、只读到类型或工具、跳过安装核验均须单列，不能用其他应用的通过结果补齐。示例渲染与业务页面验收分别判定。
+
 ## Project-owned UI boundary
 
 - 前端项目 SHOULD 声明项目拥有的公共 UI 路径，惯例为 `components/ui` 或框架等价目录，并声明一个或多个稳定 public import。
@@ -181,3 +188,7 @@ old responses and completion events MUST NOT affect a newer session. First-paint
 shell/mask/content, hit-testing, focus and perceived latency claims require matching
 rendered evidence. Component fixtures and zero-duration declarations alone do not
 establish those claims. Select only the criteria affected by the change.
+
+For example, close an editor for A, open a new item or B, then let A's pending
+validation, response or exit callback finish. Check the new fields, selection,
+available actions and focus, including any state held by a nested picker.

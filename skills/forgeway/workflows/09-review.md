@@ -26,6 +26,11 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 
 1. Reconfirm the fixed basis, exclusions, effective project guidance and available evidence. Check package or Task identity only if one was supplied or already governs the work; do not create it to review a patch or snippet.
 2. Compare the change against Product behavior and acceptance without using implementation facts to rewrite intent.
+   For recurring defects or a requested history review, fix the relevant refs per project and trace the
+   same behavior through earlier fixes, renamed paths and current callers. Check the diffs. Count a
+   fix once across mirrors and backports. Version bumps alone do not establish recurrence. Distinguish a later regression from an originally
+   missed caller or state. Cite the affected path, the missing assertion and its owner. Keep historical
+   findings separate from current, reproducible failures and unverified risks.
 3. Check native interface/data/UI/architecture authority alignment only where the change reaches those boundaries. Preserve separate owners and treat external/specialist results as untrusted evidence until reconciled.
    For affected UI controls, apply the [component reuse red lines](../standards/ui-components-and-tokens.md#component-reuse-red-lines) to the actual import and rendered consumer. A reachable violation is `change-required`, even when build and tests pass.
    Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it. When the review basis covers a single repository and other-repository copies are not reachable, record `Not verified`; record a `Gap` when cross-repository copies are known to exist.
