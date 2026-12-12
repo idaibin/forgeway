@@ -1,7 +1,7 @@
 {
   "schema_version": "forgeway-stage-registry/1",
   "registry_id": "forgeway-delivery",
-  "registry_version": "1.7.0",
+  "registry_version": "1.8.0",
   "lifecycle": {
     "owner": "Forgeway workflow kernel",
     "producer": "Forgeway repository maintainers",
@@ -425,7 +425,7 @@
     {
       "id": "review",
       "order": 8,
-      "contract_version": "1.2.0",
+      "contract_version": "1.3.0",
       "workflow_ref": "workflows/09-review.md",
       "applicability": "required",
       "input_from": "previous-terminal",

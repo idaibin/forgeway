@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readStageRegistry, projectNextAction } from "../../skills/forgeway/tooling/workflow-stage.mjs";
@@ -82,6 +82,9 @@ function run(label, goal = "deliver", deliveryCase = null) {
       stage_states.push({stage_id:s.id,status:"completed",contract_version:s.contract_version,basis_fingerprint:basis,attempt_ref:a.attempt_id,stage_execution_id,run_input_package_id:p.package_id,stage_input_package_id:p.package_id,stage_result_package_id:p.package_id,result_fingerprint:"sha256:"+p.aggregate_sha256,evidence_refs,...deliveryState});
     }
     const state = { schema_version: "forgeway-workflow-state/1", run_id, run_input_package_id: p.package_id, goal, basis: { fingerprint: basis }, stage_states };
+    if (label === "previous-review") {
+      stage_states.find(record => record.stage_id === "review").contract_version = "1.2.0";
+    }
     const view = projectNextAction(registry, state, { deliveryStore: db });
     if (view.status === "blocked") {
       assert.equal(view.selected_stage.stop_state, "review-blocking-finding");
@@ -102,6 +105,18 @@ function run(label, goal = "deliver", deliveryCase = null) {
   } finally {db.close();}
 }
 try {
+  const review = registry.stages.find(stage => stage.id === "review");
+  const procedure = readFileSync(new URL(`../../skills/forgeway/${review.workflow_ref}`, import.meta.url), "utf8")
+    .split("## Procedure")[1].split("## Exit contract")[0].replace(/\s+/g, " ");
+  assert.match(procedure, /user-facing changes.*low CPU capacity or available memory/);
+  assert.match(procedure, /slow or unstable networks.*lost input on timeout or reconnect/);
+  assert.match(procedure, /minimum supported device, OS, browser, WebView, or client version.*unsupported APIs or assets/);
+  assert.match(procedure, /support matrix and existing budgets.*label simulated conditions.*Not verified.*target or evidence is missing/);
+  const stale = run("previous-review");
+  assert.equal(stale.stageView, "resume-stale-stage");
+  assert.equal(stale.stage, "review");
+  assert.equal(stale.execution, false);
+
   const good = run("positive");
   assert.equal(good.predicate, "satisfied");
   assert.equal(good.stageView, "next-stage");

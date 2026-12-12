@@ -5,7 +5,7 @@ Resolve review-only and combined regression requests using [test and review inte
 ## Stage contract
 
 - Stage ID: `review`
-- Contract version: `1.2.0`
+- Contract version: `1.3.0`
 - Applicability: `required`
 - Semantic owner request: `repository.change.review`
 - Maximum mutation: `read-only`
@@ -43,6 +43,17 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    Return `change-required` for reachable violations even when automated checks
    pass. Record missing transition or rendered-state evidence as an acceptance gap.
 4. Review correctness, security, performance, maintainability, compatibility, migration, generation drift, tests, and evidence sufficiency within the selected scope.
+   For user-facing changes, check affected workflows under the project's supported
+   client conditions: low CPU capacity or available memory, slow or unstable
+   networks, and the minimum supported device, OS, browser, WebView, or client
+   version where applicable. Look for blocked input or rendering, lost input on
+   timeout or reconnect, and unsupported APIs or assets that prevent completion.
+   Report automatic recovery and manual retry separately. A newer browser with
+   selected APIs disabled tests those capabilities only.
+   Use the project's support matrix and existing budgets. For frontend measurements,
+   follow [the performance evidence standard](../standards/frontend-performance-verification.md#freeze-the-experiment);
+   label simulated conditions and mark compatibility or performance `Not verified`
+   when the relevant target or evidence is missing.
 5. Attribute each finding to a reachable path/behavior, fixed basis, severity, semantic owner, falsifiable condition, and required verification. Deduplicate overlapping specialist or external findings.
 6. Distinguish introduced/regressed issues from pre-existing observations and out-of-scope risks. Do not inflate uncertain or unverified concerns into deterministic failures.
    When concluding that no change is needed, cite the effective implementation file
