@@ -160,8 +160,9 @@ function scanLegacySkillReferences(root, agents) {
 
 
 function projectRulesBlock(eol = "\n") {
-  const rules = readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8")
-    .replace(/\r\n/g, "\n").trimEnd() + "\n";
+  // Keep Markdown block spacing inside the hashed payload so formatting preserves the markers.
+  const rules = "\n" + readFileSync(new URL(`../${AGENTS_RULES}`, import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n").trim() + "\n\n";
   return `${RULES_MARK} sha256=${sha256(rules)} -->\n${rules}${RULES_END}\n`.replaceAll("\n", eol);
 }
 

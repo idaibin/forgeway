@@ -48,6 +48,8 @@ try {
   const invoke = (...args) => spawnSync(process.execPath, [fileURLToPath(cli), "workspace", "guidance", existing, ...args], { encoding: "utf8" });
   assert.notEqual(invoke("--apply", "--apply", "--expect", preview.current_sha256).status, 0);
   assert.equal(readFileSync(file, "utf8"), original);
+  assert.match(preview.managed_rules, /-->\r\n\r\n## /);
+  assert.match(preview.managed_rules, /\r\n\r\n<!-- forgeway:rules:end -->/);
   const applied = invoke("--apply", "--expect", preview.current_sha256);
   assert.equal(applied.status, 0, applied.stderr);
   assert.equal(JSON.parse(applied.stdout).applied, true);
