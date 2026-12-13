@@ -2,7 +2,7 @@ import { mockCommand } from './mock/index.mjs';
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { link, open, unlink } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants as osConstants, tmpdir } from "node:os";
 import path from "node:path";
 import { CdpSession, delay, discoverTargets, endpointUrl, evaluate, executeStep } from "./cdp.mjs";
@@ -195,13 +195,17 @@ export async function launchHeadless(chrome, {
 
 async function saveRecording(session, handle, output) {
   let bytes = 0;
+  const hash = createHash("sha256");
   for (let index = 0; index < 100000; index += 1) {
     const chunk = await session.send("IO.read", { handle, size: 1048576 });
     const data = chunk.base64Encoded ? Buffer.from(chunk.data, "base64") : Buffer.from(chunk.data ?? "", "utf8");
     bytes += data.length;
     if (bytes > 2_000_000_000) fail("recording exceeds 2 GB limit", "BROWSER_RECORDING_TOO_LARGE", 3);
-    if (data.length) await output.writeFile(data);
-    if (chunk.eof) return;
+    if (data.length) {
+      await output.writeFile(data);
+      hash.update(data);
+    }
+    if (chunk.eof) return hash.digest("hex");
   }
   fail("recording stream did not finish", "BROWSER_RECORDING_INCOMPLETE", 3);
 }
@@ -262,6 +266,14 @@ export async function record(flags, {
   };
   const temporary = path.resolve(out) + `.partial-${randomUUID()}`;
   let temporaryCreated = false;
+  let published = false;
+  const recordingError = (error) => {
+    if (published) {
+      const { path, sha256, bytes } = result.video;
+      error.retainedVideo = { path, sha256, bytes };
+    }
+    return error;
+  };
   try {
     if (launch) {
       owned = await launchBrowser(one(flags, "chrome"));
@@ -323,10 +335,11 @@ export async function record(flags, {
     }
     if (!handle) fail("native recording returned no stream", "BROWSER_RECORDING_INCOMPLETE", 3);
     let output;
+    let videoSha256;
     try {
       output = await open(temporary, "wx", 0o600);
       temporaryCreated = true;
-      await saveRecording(session, handle, output);
+      videoSha256 = await saveRecording(session, handle, output);
     }
     catch (error) {
       if (output) await attempt("close_partial", () => output.close());
@@ -336,7 +349,7 @@ export async function record(flags, {
     const video = inspect(temporary);
     if (video.duration_seconds > flow.max_duration_ms / 1000 + 2) fail("recording duration exceeds the fixed flow", "BROWSER_VIDEO_INVALID", 3);
     const smooth = video.measured_fps >= flow.capture.min_fps && video.p95_frame_gap_ms <= 100 && video.max_frame_gap_ms <= 500;
-    result = { schema_version: "forgeway-browser-recording/1", status: smooth ? "pass" : "partial", target_id: target.id, target_url_sha256: flowFingerprint(Buffer.from(flow.target_url)), flow_sha256: sha256, action_count: actions.length, actions, video: { ...video, path: path.resolve(out), min_fps: flow.capture.min_fps, smoothness_verified: smooth }, authorizes_delivery: false };
+    result = { schema_version: "forgeway-browser-recording/1", status: smooth ? "pass" : "partial", target_id: target.id, target_url_sha256: flowFingerprint(Buffer.from(flow.target_url)), flow_sha256: sha256, action_count: actions.length, actions, video: { ...video, path: path.resolve(out), sha256: videoSha256, min_fps: flow.capture.min_fps, smoothness_verified: smooth }, authorizes_delivery: false };
   } catch (error) { primary = error; }
   if (started) {
     await attempt("stop_retry", async () => rememberStream(await session.send("Page.stopScreenRecording")));
@@ -347,20 +360,22 @@ export async function record(flags, {
   if (session) await teardown(() => session.close());
   // The launcher confirms the owned process closed before cleaning its profile.
   if (owned) await teardown(() => owned.dispose());
-  if (!primary && !cleanup.length && !teardownErrors.length) {
-    try { await link(temporary, out); } catch (error) { primary = error; }
+  // A cleanup failure does not invalidate a complete, inspected recording.
+  if (!primary && result) {
+    try { await link(temporary, out); published = true; } catch (error) { primary = error; }
   }
   if (temporaryCreated) await attempt("remove_partial", async () => {
     try { await unlink(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; }
   });
   if (teardownErrors.length) {
     const failures = primary ? [primary, ...teardownErrors] : teardownErrors;
-    const detail = failures.map(error => `${error.code ? error.code + ": " : ""}${error.message}`).join("; ");
+    const detail = [...failures.map(error => `${error.code ? error.code + ": " : ""}${error.message}`),
+      ...(cleanup.length ? [`recording cleanup: ${cleanup.join(", ")}`] : [])].join("; ");
     const error = new AggregateError(failures, `browser recording cleanup failed: ${detail}`, { cause: failures[0] });
     error.code = "BROWSER_CLEANUP_FAILED";
     error.exitCode = 3;
     error.cleanupDiagnostics = teardownErrors.find(item => item.cleanupDiagnostics)?.cleanupDiagnostics;
-    throw error;
+    throw recordingError(error);
   }
   if (primary) {
     // Capture and publication have already started; preserve the underlying error code.
@@ -368,10 +383,12 @@ export async function record(flags, {
     if (cleanup.length) {
       primary.message += ` (recording cleanup: ${cleanup.join(", ")})`;
     }
-    throw primary;
+    throw recordingError(primary);
   }
   if (cleanup.some((step) => step !== "remove_partial")) {
-    fail(`recording cleanup failed: ${cleanup.join(", ")}`, "BROWSER_RECORDING_CLEANUP_FAILED", 3);
+    throw recordingError(Object.assign(new Error(`recording cleanup failed: ${cleanup.join(", ")}`), {
+      code: "BROWSER_RECORDING_CLEANUP_FAILED", exitCode: 3
+    }));
   }
   if (cleanup.length) result.cleanup_warning = cleanup;
   return result;

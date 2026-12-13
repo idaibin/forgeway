@@ -650,6 +650,11 @@ async function main() {
 try {
   await main();
 } catch (cause) {
-  process.stderr.write(`${JSON.stringify({ schema_version: CLI_VERSION, error: { code: cause.code ?? "FORGEWAY_CLI_ERROR", message: cause.message } })}\n`);
+  const error = { code: cause.code ?? "FORGEWAY_CLI_ERROR", message: cause.message };
+  if (cause.retainedVideo) {
+    const { path, sha256, bytes } = cause.retainedVideo;
+    error.retained_video = { path, sha256, bytes };
+  }
+  process.stderr.write(`${JSON.stringify({ schema_version: CLI_VERSION, error })}\n`);
   process.exitCode = cause.exitCode ?? 2;
 }

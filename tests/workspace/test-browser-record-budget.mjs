@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { runInNewContext } from "node:vm";
+import { fileURLToPath } from "node:url";
 import { CdpSession, executeStep } from "../../skills/forgeway/tooling/browser/cdp.mjs";
 import { browserCommand, inspectVideo, launchHeadless, record, runRecordingActions } from "../../skills/forgeway/tooling/browser/index.mjs";
 
@@ -69,7 +72,7 @@ test("recording smoothness only counts frames from the primary video stream", ()
   assert.equal(result.max_frame_gap_ms, 125);
 });
 
-function recordingFixture(t, mode = "normal", { unavailable = false, sessionCloseError = false } = {}) {
+function recordingFixture(t, mode = "normal", { unavailable = false, sessionCloseError = false, streamCloseError = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "forgeway-record-fixture-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const url = "data:text/html,synthetic-recording";
@@ -106,6 +109,7 @@ function recordingFixture(t, mode = "normal", { unavailable = false, sessionClos
       if (method === "Page.stopScreenRecording") return { stream: "synthetic-stream" };
       if (method === "IO.read") return { data: "synthetic-video", eof: true };
       if (method === "IO.close" && mode === "already-closed") finish();
+      if (method === "IO.close" && streamCloseError) throw Error("synthetic stream close error");
       return {};
     },
     close: () => { sessionClosed = true; if (sessionCloseError) throw Error("synthetic session close error"); }
@@ -142,6 +146,7 @@ test("normal recording verifies the artifact and waits for its owned browser clo
   assert.equal(result.status, "pass");
   assert.equal(result.action_count, 1);
   assert.equal(result.video.path, f.out);
+  assert.equal(result.video.sha256, createHash("sha256").update("synthetic-video").digest("hex"));
   assert.equal(readFileSync(f.out, "utf8"), "synthetic-video");
   assert.equal(f.commands.filter(command => command === "Page.stopScreenRecording").length, 1);
   assert.equal(f.sessionClosed, true);
@@ -171,7 +176,7 @@ test("recording escalates only its still-live owned child and confirms close", a
 });
 
 for (const mode of ["never", "error", "throw", "exit-only", "remove-error"]) {
-  test(`recording ${mode} cleanup fails explicitly and retains the owned profile`, { timeout: 3000 }, async t => {
+  test(`recording ${mode} cleanup fails explicitly and retains the owned profile and verified video`, { timeout: 3000 }, async t => {
     const f = recordingFixture(t, mode);
     await assert.rejects(record(f.flags, f.options), error => {
       assert.equal(error.code, "BROWSER_CLEANUP_FAILED");
@@ -179,14 +184,123 @@ for (const mode of ["never", "error", "throw", "exit-only", "remove-error"]) {
       assert.equal(error.cleanupDiagnostics.cleanup_confirmed, false);
       assert.equal(error.cleanupDiagnostics.profile_removed, false);
       if (["error", "throw", "remove-error"].includes(mode)) assert.ok(error.cleanupDiagnostics.errors.length > 0);
+      assert.equal(readFileSync(f.out, "utf8"), "synthetic-video");
+      assert.deepEqual(error.retainedVideo, {
+        path: f.out,
+        sha256: createHash("sha256").update(readFileSync(f.out)).digest("hex"),
+        bytes: Buffer.byteLength("synthetic-video")
+      });
       return true;
     });
     assert.equal(existsSync(f.profile), true);
     assert.equal(f.removed, false);
     assert.equal(f.sessionClosed, true);
+    assert.equal(readdirSync(f.root).some(file => file.includes(".partial-")), false);
     assert.deepEqual(f.signals, ["exit-only", "remove-error"].includes(mode) ? ["SIGTERM"] : ["SIGTERM", "SIGKILL"]);
   });
 }
+
+for (const streamCloseError of [false, true]) {
+  test(`session cleanup failure retains verified video with stream failure=${streamCloseError}`, async t => {
+    const f = recordingFixture(t, "session-error", { sessionCloseError: true, streamCloseError });
+    await assert.rejects(record(f.flags, f.options), error => {
+      assert.equal(error.code, "BROWSER_CLEANUP_FAILED");
+      assert.equal(error.exitCode, 3);
+      assert.match(error.message, /synthetic session close error/);
+      if (streamCloseError) assert.match(error.message, /close_stream/);
+      assert.equal(error.retainedVideo.path, f.out);
+      assert.equal(error.retainedVideo.sha256, createHash("sha256").update(readFileSync(f.out)).digest("hex"));
+      return true;
+    });
+    assert.equal(readFileSync(f.out, "utf8"), "synthetic-video");
+    assert.equal(f.closed, true);
+    assert.equal(f.removed, true);
+  });
+}
+
+test("stream cleanup failure keeps the verified video and still fails", async t => {
+  const f = recordingFixture(t, "normal", { streamCloseError: true });
+  await assert.rejects(record(f.flags, f.options), error => {
+    assert.equal(error.code, "BROWSER_RECORDING_CLEANUP_FAILED");
+    assert.equal(error.exitCode, 3);
+    assert.match(error.message, /close_stream/);
+    assert.equal(error.retainedVideo.path, f.out);
+    assert.equal(readFileSync(f.out, "utf8"), "synthetic-video");
+    return true;
+  });
+});
+
+test("publication conflict preserves the other file without claiming it as recorded evidence", async t => {
+  const f = recordingFixture(t);
+  const inspect = f.options.inspect;
+  f.options.inspect = file => {
+    const result = inspect(file);
+    writeFileSync(f.out, "another writer's video");
+    return result;
+  };
+  await assert.rejects(record(f.flags, f.options), error => {
+    assert.equal(error.code, "EEXIST");
+    assert.equal(error.retainedVideo, undefined);
+    return true;
+  });
+  assert.equal(readFileSync(f.out, "utf8"), "another writer's video");
+  assert.equal(readdirSync(f.root).some(file => file.includes(".partial-")), false);
+});
+
+test("failed video inspection removes its temporary file without a retained artifact claim", async t => {
+  const f = recordingFixture(t);
+  const invalid = Object.assign(Error("synthetic invalid video"), { code: "BROWSER_VIDEO_INVALID" });
+  f.options.inspect = () => { throw invalid; };
+  await assert.rejects(record(f.flags, f.options), error => error === invalid && error.retainedVideo === undefined);
+  assert.equal(existsSync(f.out), false);
+  assert.deepEqual(readdirSync(f.root), ["flow.json"]);
+});
+
+test("the CLI reports retained video metadata on stderr while cleanup exits nonzero", async t => {
+  const f = recordingFixture(t);
+  const cli = fileURLToPath(new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url));
+  const cdp = new URL("../../skills/forgeway/tooling/browser/cdp.mjs", import.meta.url).href;
+  const script = `
+    import childProcess from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    import { CdpSession } from ${JSON.stringify(cdp)};
+    const url = "data:text/html,synthetic-recording";
+    childProcess.execFileSync = () => JSON.stringify({
+      format: { duration: "1", size: "15" },
+      streams: [{ codec_name: "synthetic", width: 320, height: 240 }],
+      frames: Array.from({ length: 30 }, (_, i) => ({ best_effort_timestamp_time: i / 30 }))
+    });
+    syncBuiltinESMExports();
+    globalThis.fetch = async () => ({ ok: true, json: async () => [
+      { type: "page", id: "fixture", url, webSocketDebuggerUrl: "ws://127.0.0.1:1234/devtools/page/fixture" }
+    ] });
+    CdpSession.connect = async () => ({
+      async send(method) {
+        if (method === "Runtime.evaluate") return { result: { value: url } };
+        if (method === "Page.stopScreenRecording") return { stream: "fixture" };
+        if (method === "IO.read") return { data: "synthetic-video", eof: true };
+        return {};
+      },
+      close() { throw Error("synthetic session close error"); }
+    });
+    process.argv = ${JSON.stringify([process.execPath, cli, "browser", "record", "--endpoint", "http://127.0.0.1:1234", "--target-id", "fixture", "--flow", f.flags.flow[0], "--out", f.out])};
+    await import(${JSON.stringify(new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url).href)});
+  `;
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+    encoding: "utf8", timeout: 15000, env: { ...process.env, NODE_NO_WARNINGS: "1" }
+  });
+  assert.equal(result.status, 3, result.stderr);
+  assert.equal(result.stdout, "");
+  const report = JSON.parse(result.stderr);
+  assert.equal(report.schema_version, "forgeway-cli/1");
+  assert.equal(report.error.code, "BROWSER_CLEANUP_FAILED");
+  assert.deepEqual(report.error.retained_video, {
+    path: f.out,
+    sha256: createHash("sha256").update("synthetic-video").digest("hex"),
+    bytes: Buffer.byteLength("synthetic-video")
+  });
+  assert.equal(readFileSync(report.error.retained_video.path, "utf8"), "synthetic-video");
+});
 
 test("an owned process that closed during recording is not signalled again", async t => {
   const f = recordingFixture(t, "already-closed");
