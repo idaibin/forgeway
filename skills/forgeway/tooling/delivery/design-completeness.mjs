@@ -125,7 +125,8 @@ export function evaluateDesignCompletenessObservation(observation, context = {},
   if (observation.kind !== "artifact-validation" ||
       observation.producer?.capability_id !== DESIGN_COMPLETENESS_CAPABILITY.capability_id ||
       observation.producer?.capability_version !== DESIGN_COMPLETENESS_CAPABILITY.capability_version ||
-      !observation.claim_refs?.includes(DESIGN_COMPLETENESS_CLAIM_REF)) {
+      observation.claim_refs?.length !== 1 ||
+      observation.claim_refs[0] !== DESIGN_COMPLETENESS_CLAIM_REF) {
     return denied(DESIGN_COMPLETENESS_FAILURE_CODES.CAPABILITY_UNSUPPORTED, "Observation capability, kind, version, or claim ref is unsupported");
   }
   const payload = observation.payload;

@@ -1,3 +1,10 @@
+import {
+  createDesignCompletenessAuthorizer, designCompletenessGatePredicate,
+  DESIGN_COMPLETENESS_CAPABILITY, DESIGN_COMPLETENESS_CLAIM_REF,
+  DESIGN_COMPLETENESS_CONSUMER_VERSION, DESIGN_COMPLETENESS_POLICY_VERSION,
+  DESIGN_MD_CLI_VERSION, DESIGN_MD_SPEC_COMMIT
+} from "../../skills/forgeway/tooling/delivery/design-completeness.mjs";
+import { protocolContractGatePredicates, PROTOCOL_CONTRACT_CLAIMS } from "../../skills/forgeway/tooling/delivery/protocol-contracts.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -323,3 +330,95 @@ for (const rotating of [false, true]) {
     assert.throws(invoke, { code: "CODEX_HOOK_RECEIPT_CONFLICT" });
   });
 }
+
+test("DESIGN authorization and the independent contract gate retain their own scope", t => {
+  const paths = {
+    design_path: "DESIGN.md", source_artifact_path: "design-source.txt",
+    completeness_result_path: "completeness.json", approval_record_path: "approval.json"
+  };
+  const design = Buffer.from("Synthetic accepted design");
+  const source = Buffer.from("Synthetic design source");
+  const design_sha256 = sha256(design);
+  const approval = Buffer.from(JSON.stringify({
+    status: "approved", design_sha256, approved_by_id: "reviewer",
+    proposer_id: "author", implementer_id: "implementer"
+  }));
+  const completeness = Buffer.from(JSON.stringify({
+    design_path: paths.design_path, design_sha256,
+    official_format: {
+      status: "valid", result: { errors: 0 }, spec_commit: DESIGN_MD_SPEC_COMMIT, cli_version: DESIGN_MD_CLI_VERSION
+    },
+    shared_authority_completeness: {
+      policy_version: DESIGN_COMPLETENESS_POLICY_VERSION, stage: "adopted",
+      status: "awaiting-trusted-approval-verification", errors: [],
+      token_groups: ["colors", "typography", "spacing", "rounded", "components"],
+      shared_components: "present", source_artifact: paths.source_artifact_path,
+      source_sha256: sha256(source), source_ref: "accepted-source", source_status: "approved",
+      approval_record: paths.approval_record_path, approval_record_sha256: sha256(approval),
+      approval_design_sha256: design_sha256, approved_by: "reviewer", proposer: "author", implementer: "implementer"
+    }
+  }));
+  const artifacts = new Map([
+    [paths.design_path, design], [paths.source_artifact_path, source],
+    [paths.completeness_result_path, completeness], [paths.approval_record_path, approval]
+  ]);
+  const bound = PROTOCOL_CONTRACT_CLAIMS.sourceConformance;
+  const store = createDeliveryStore({
+    authorizeObservation: createDesignCompletenessAuthorizer({
+      readArtifact: file => artifacts.get(file),
+      authorizeApproval: input => ({
+        ...input, granted: true, receipt: "design-review",
+        approved_by_principal_id: "reviewer", proposer_principal_id: "author", implementer_principal_id: "implementer"
+      }),
+      fallbackAuthorizer: observation => ({
+        granted: observation.producer.capability_id === "test.protocol" && observation.claim_refs[0] === bound,
+        receipt: "protocol-review"
+      })
+    })
+  });
+  t.after(() => store.close());
+  const basis = store.createPackage({
+    repository_id: "example", files: [...artifacts].map(([path, contents]) => ({
+      path, status: "tracked", mode: "100644", bytes: contents.length, sha256: sha256(contents)
+    }))
+  });
+  const { run_id } = store.createRun({
+    input_basis_package_id: basis.package_id, capability_id: "test.gates",
+    policy: {
+      ...policy, policy_id: "test-independent-gates",
+      predicates: {
+        design: designCompletenessGatePredicate(),
+        protocol: protocolContractGatePredicates({ authorityStrategy: "contract-first", phase: "implementation" })["protocol-source-conformance"]
+      }
+    }
+  });
+  const { attempt_id } = store.createAttempt({ run_id, result_package_id: basis.package_id });
+  const base = {
+    run_id, attempt_id, result_package_id: basis.package_id, kind: "artifact-validation",
+    collector: { id: "test", version: "1" }, permission: { mode: "read-only", granted: true, authorization_ref: "test" }
+  };
+  const designEvidence = {
+    ...base, producer: DESIGN_COMPLETENESS_CAPABILITY, claim_refs: [DESIGN_COMPLETENESS_CLAIM_REF],
+    artifact_hash: sha256(completeness),
+    payload: {
+      valid: true, validator_id: DESIGN_COMPLETENESS_POLICY_VERSION,
+      consumer_version: DESIGN_COMPLETENESS_CONSUMER_VERSION, artifact_hash: sha256(completeness), binding: paths
+    }
+  };
+  const state = name => store.projectPredicates({ run_id }).predicates[name].state;
+  assert.equal(store.recordObservation({
+    ...designEvidence, claim_refs: [DESIGN_COMPLETENESS_CLAIM_REF, "gate:unrelated"]
+  }).validation.eligible, false);
+  assert.equal(store.recordObservation({
+    ...designEvidence, payload: { ...designEvidence.payload, binding: { ...paths, approval_record_path: "missing.json" } }
+  }).validation.eligible, false);
+  assert.equal(state("design"), "not-verified");
+  assert.equal(store.recordObservation(designEvidence).validation.eligible, true);
+  assert.equal(state("design"), "satisfied");
+  assert.equal(state("protocol"), "not-verified");
+  assert.equal(store.recordObservation({
+    ...base, producer: { capability_id: "test.protocol", capability_version: "1" }, claim_refs: [bound],
+    payload: { valid: true, validator_id: "test-protocol", artifact_hash: sha256(source) }
+  }).validation.eligible, true);
+  assert.equal(state("protocol"), "satisfied");
+});

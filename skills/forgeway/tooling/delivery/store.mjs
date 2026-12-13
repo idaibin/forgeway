@@ -1,3 +1,4 @@
+import { DESIGN_COMPLETENESS_CLAIM_REF, DESIGN_COMPLETENESS_POLICY_VERSION } from "./design-completeness.mjs";
 import { mkdirSync } from "node:fs";
 import { captureReadSnapshot } from "./read-snapshot.mjs";
 import path from "node:path";
@@ -470,7 +471,14 @@ function requirementProjection(requirement, observations, run, currentResultPack
 
 function projectPolicy(policy, run, observations) {
   const currentResultPackage = latestResultPackage(run.attempts);
-  const eligibleObservations = observations.filter((observation) => observation.validation?.eligible === true);
+  const eligibleObservations = observations.filter((observation) => {
+    if (observation.validation?.eligible !== true) return false;
+    // Keep earlier immutable records readable while requiring the same narrow authority for projection.
+    if (observation.kind !== "artifact-validation" ||
+        (observation.payload?.validator_id !== DESIGN_COMPLETENESS_POLICY_VERSION &&
+         !observation.claim_refs?.includes(DESIGN_COMPLETENESS_CLAIM_REF))) return true;
+    return observation.claim_refs?.length === 1 && observation.claim_refs[0] === DESIGN_COMPLETENESS_CLAIM_REF;
+  });
   const predicates = {};
   for (const [name, predicate] of Object.entries(policy.predicates)) {
     if (!predicate.applicable) {
