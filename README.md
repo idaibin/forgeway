@@ -40,6 +40,8 @@ npm test
 
 真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。
 
+页面巡检和视觉回归可用 [HTML 验收报告样板](skills/forgeway/templates/verification-report.html)，填写方式见[模板说明](skills/forgeway/templates/README.md#html-verification-report)。修改样板交互或统计时，另用已有 Chromium 执行 `npm run test:report -- --chrome /path/to/chrome`；可加 `--output <证据目录>` 保留浏览器检查结果。该检查验证报告的展示与交互，不代表样例项目或 Android、iOS、Harmony 真机验收。
+
 依赖目录由 Git 忽略，锁文件和未忽略的新增源码仍计入只读源码包。
 
 HTTP 基准在临时目录调用包内 CLI 生成示例，检查回环服务响应、分页、同用户双令牌和重启读回。12 个负载阶段共校验 1,440 次列表读取，另计 12 次预热和功能检查，输出逐请求耗时与终态。SQLite 基准使用示例迁移和合成数据，断言全表扫描和索引查找各自的查询计划；每组预热 10 次、计时 100 次，每次均核对同一组 20 条结果。两项基准的耗时仅用于同条件比较。

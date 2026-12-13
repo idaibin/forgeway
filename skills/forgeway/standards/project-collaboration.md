@@ -18,7 +18,7 @@ Preferences control language, response detail, final-document style and structur
 
 ## Project workflow records
 
-Formal project documentation may describe the current stage map, change invalidation, role boundaries and release rules. Run-local handoffs, validation reports, screenshots and evidence belong in the target's ignored evidence area unless a project owner explicitly adopts a final receipt. Use `templates/handoff.md`, `templates/verification-report.md` and `templates/release-checklist.md` only for an actual slice; do not prefill success.
+Formal project documentation may describe the current stage map, change invalidation, role boundaries and release rules. Run-local handoffs, validation reports, screenshots and evidence belong in the target's ignored evidence area unless a project owner explicitly adopts a final receipt. Use `templates/handoff.md`, [`verification-report.html`](../templates/verification-report.html) or [`verification-report.md`](../templates/verification-report.md), and `templates/release-checklist.md` only for an actual slice; do not prefill success. Select the report view under the [evidence retention rules](evidence.md#evidence-volume-and-retention), keeping one authoritative record for the same scope.
 
 ## Task handoff wording
 

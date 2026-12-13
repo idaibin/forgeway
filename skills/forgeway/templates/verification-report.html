@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>Forgeway · 验收报告样板</title>
+  <style>
+    :root { color-scheme: light; --bg:#f4f6f8; --paper:#fff; --ink:#172b3a; --muted:#52616d; --line:#dbe2e8; --accent:#215878; --pass:#17613c; --pass-bg:#e9f4ec; --fail:#a12830; --fail-bg:#fceced; --wait:#795500; --wait-bg:#fff5d9; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    button,input,select { font:inherit; }
+    button,a,input,select,summary { -webkit-tap-highlight-color:transparent; }
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid #357ca6; outline-offset:3px; }
+    button { cursor:pointer; }
+    main { max-width:1480px; margin:auto; padding:30px 28px 60px; }
+    h1,h2,h3,h4,p { margin:0; overflow-wrap:anywhere; }
+    h1 { font-size:clamp(25px,3vw,35px); line-height:1.3; letter-spacing:-.025em; }
+    h2 { font-size:20px; } h3 { font-size:18px; } h4 { font-size:16px; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.9em; overflow-wrap:anywhere; }
+    .muted,.help { color:var(--muted); font-size:13px; }
+    .topline { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+    .brand { font-weight:700; letter-spacing:.11em; font-size:12px; }
+    .notice { border:1px solid #e5d39b; border-radius:12px; padding:14px 18px; background:var(--wait-bg); margin-bottom:22px; }
+    .notice strong { color:#684a00; } .notice p { margin-top:3px; }
+    #report-errors { border-color:#e4b2b6; background:var(--fail-bg); }
+    #report-errors h2 { color:var(--fail); }
+    .headline { display:flex; gap:24px; justify-content:space-between; align-items:start; margin-bottom:20px; }
+    .headline > div { min-width:0; }
+    .headline p { margin-top:8px; }
+    .verdict { flex:none; max-width:340px; text-align:right; }
+    .badge { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:6px; font-size:13px; font-weight:650; background:#edf1f4; color:#425360; }
+    .pass { background:var(--pass-bg); color:var(--pass); }
+    .fail { background:var(--fail-bg); color:var(--fail); }
+    .partial,.blocked,.not-run { background:var(--wait-bg); color:var(--wait); }
+    .panel { border:1px solid var(--line); border-radius:14px; background:var(--paper); padding:20px; margin-top:18px; }
+    .section-head { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:12px; }
+    dl { margin:0; } dt { font-size:12px; color:var(--muted); } dd { margin:2px 0 0; overflow-wrap:anywhere; }
+    .basis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 24px; }
+    .summary-scroll { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:11px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+    th { color:var(--muted); font-size:12px; font-weight:600; } tbody tr:last-child td { border-bottom:0; }
+    .toolbar { display:grid; grid-template-columns:minmax(180px,1fr) repeat(3,minmax(130px,auto)); gap:14px; align-items:end; }
+    label { display:block; color:var(--muted); font-size:12px; }
+    input,select { display:block; width:100%; border:1px solid #becbd5; background:white; color:var(--ink); border-radius:7px; padding:9px 11px; margin-top:5px; min-height:43px; }
+    .result-line { margin:13px 0 0; color:var(--muted); font-size:13px; }
+    .case { border:1px solid var(--line); border-radius:14px; background:white; margin-top:20px; overflow:hidden; }
+    .case-head { padding:20px; background:#f9fbfc; border-bottom:1px solid var(--line); }
+    .case-head h3 { margin:6px 0; } .case-head .expected { margin-top:12px; }
+    .target-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .target { min-width:0; padding:20px; border-right:1px solid var(--line); }
+    .target:last-child { border-right:0; }
+    .target-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:12px; }
+    .target p { margin:9px 0; overflow-wrap:anywhere; }
+    .facts { display:grid; gap:10px; margin-top:14px; }
+    .facts dt { font-size:11px; } .facts dd { font-size:13px; }
+    .issue { font-size:12px; color:var(--muted); }
+    .screens { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+    .screens.single { grid-template-columns:minmax(0,1fr); }
+    figure { margin:0; min-width:0; } figcaption { font-size:12px; color:var(--muted); margin-top:5px; overflow-wrap:anywhere; white-space:pre-line; }
+    .image-button { display:block; width:100%; padding:0; border:1px solid var(--line); border-radius:8px; background:#edf2f5; overflow:hidden; }
+    .image-button img { display:block; width:100%; max-height:300px; object-fit:contain; }
+    .missing { min-height:108px; display:flex; align-items:center; justify-content:center; text-align:center; padding:14px; background:#f3f5f7; color:var(--muted); border:1px dashed #b6c3ce; border-radius:8px; font-size:13px; }
+    .comparison-note { padding:8px 10px; background:#f3f5f7; border-radius:6px; font-size:12px; }
+    .evidence-links { display:flex; flex-wrap:wrap; gap:5px 12px; }
+    .evidence-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:14px; }
+    .evidence-item { border-top:1px solid var(--line); padding-top:12px; min-width:0; }
+    .evidence-item p { margin:4px 0; overflow-wrap:anywhere; }
+    details summary { cursor:pointer; font-weight:650; }
+    .empty { padding:40px 16px; text-align:center; color:var(--muted); }
+    footer { margin-top:24px; color:var(--muted); font-size:12px; }
+    dialog { border:1px solid var(--line); border-radius:12px; max-width:min(1100px,94vw); width:fit-content; max-height:94vh; padding:18px; }
+    dialog::backdrop { background:rgb(14 28 40 / .65); }
+    .dialog-head { display:flex; gap:24px; align-items:center; justify-content:space-between; margin-bottom:14px; }
+    .dialog-head button { border:1px solid #becbd5; background:white; padding:6px 14px; border-radius:6px; }
+    #image-full { display:block; max-width:100%; max-height:70vh; object-fit:contain; margin:auto; }
+    #image-context { max-width:960px; margin-top:12px; overflow-wrap:anywhere; }
+    [hidden] { display:none !important; }
+    @media (max-width:1000px) { .target-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .target { border-bottom:1px solid var(--line); } .target:nth-child(2n) { border-right:0; } .basis { grid-template-columns:repeat(2,minmax(0,1fr)); } .toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:640px) { main { padding:18px 14px 40px; } .headline { display:block; } .verdict { margin-top:16px; text-align:left; } .basis,.target-grid,.evidence-list,.toolbar { grid-template-columns:minmax(0,1fr); } .target { border-right:0; } .panel,.case-head,.target { padding:16px; } }
+    @media print { body { background:white; } main { padding:0; max-width:none; } .toolbar,.result-line,.topline a,dialog { display:none !important; } .panel,.case { box-shadow:none; break-inside:avoid; } .target-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .image-button img { max-height:210px; } .case[hidden],.target[hidden] { display:block !important; } a { color:inherit; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="topline"><span class="brand">FORGEWAY / VERIFICATION</span><a href="#evidence-index">证据索引</a></div>
+  <section id="demo-notice" class="notice" aria-label="样板说明"><strong>样板预览 · 合成示例 · 不代表真实验收</strong><p class="help">以下状态和图像只演示报告结构。请从项目当前验收记录生成正式内容；截图采集成功不等于功能通过。</p></section>
+  <section id="report-errors" class="notice" role="alert" hidden><h2>报告数据无效 · Not verified</h2><ul id="error-list"></ul><p>请修正当前数据后重新生成。该页面不保存、覆盖或删除任何验收记录。</p></section>
+  <header class="headline"><div><h1 id="report-title">验收报告</h1><p id="report-scope" class="muted"></p></div><div class="verdict"><p class="muted">原记录总评</p><strong id="verdict" class="badge not-run">Not verified</strong><p id="verdict-basis" class="help"></p><p id="image-warning" class="help">图像回读：Not verified。预览按需加载，未作全量文件与哈希核验。</p></div></header>
+  <section id="basis-panel" class="panel" aria-labelledby="basis-title"><div class="section-head"><h2 id="basis-title">固定基线</h2><span id="updated-at" class="muted"></span></div><dl id="basis" class="basis"></dl></section>
+  <section id="summary-panel" class="panel" aria-labelledby="summary-title"><div class="section-head"><h2 id="summary-title">按端覆盖</h2><span class="muted">汇总不随筛选变化</span></div><div class="summary-scroll"><table id="summary"><caption class="help">以冻结的用例 × 端清单计数；排除项仍列出原因。</caption><thead><tr><th scope="col">端</th><th scope="col">计划</th><th scope="col">明确排除</th><th scope="col">适用计划</th><th scope="col">已有执行结果</th><th scope="col">本轮实跑 / 沿用</th><th scope="col">通过</th><th scope="col">部分执行</th><th scope="col">受阻 / 未运行</th><th scope="col">未关闭问题</th><th scope="col">完整执行覆盖率</th><th scope="col">通过率</th></tr></thead><tbody></tbody></table></div><p class="help">已有执行结果 = 原记录通过 + 失败 + 部分执行；完整执行 = 原记录通过 + 失败。完整执行覆盖率 = 完整执行 / 适用计划；通过率 = 通过 / 完整执行。部分执行不计完整覆盖；正式报告缺必要身份绑定的通过记录不计通过数。分母为 0 时显示 N/A。问题按用例与端计数，不代表去重后的缺陷数。</p></section>
+  <section id="filter-panel" class="panel" aria-label="筛选验收项"><div class="toolbar"><label>搜索模块、页面或文案<input id="search" type="search" placeholder="如：新闻、详情、清空" autocomplete="off"></label><label>执行状态<select id="status-filter"><option value="all">全部状态</option><option value="pass">通过</option><option value="fail">失败</option><option value="partial">部分执行</option><option value="blocked">受阻</option><option value="not-run">未运行</option><option value="excluded">明确排除</option></select></label><label>问题状态<select id="issue-filter"><option value="all">全部问题状态</option><option value="open">未关闭</option><option value="fixed">已修复</option><option value="none">未登记问题</option></select></label><label>端<select id="target-filter"><option value="all">全部端</option></select></label></div><p id="result-count" class="result-line" role="status" aria-live="polite"></p></section>
+  <section id="cases" aria-label="验收项与多端对照"></section><p id="empty" class="empty" hidden>没有匹配项。可清空搜索或切换筛选条件。</p>
+  <section id="evidence-index" class="panel" aria-labelledby="evidence-title"><details open><summary id="evidence-title">证据索引 · 一份内容，多处引用</summary><p class="help">文件按 locator 与 SHA-256 识别；同一证据可在当前结果与修复对照中引用。相同图片不意味着不同端、不同基线或不同断言自动通过。此阅读视图不校验文件字节或审批 gate。</p><div id="evidence-list" class="evidence-list"></div></details></section>
+  <footer>沿用一个稳定报告路径。替换前核验新结果与引用；失败时保留上次有效版本并注明本次状态。原始失败、修复对照和强制留存证据独立保留，不复制整套历史报告。</footer>
+</main>
+<dialog id="image-dialog" aria-labelledby="image-title"><div class="dialog-head"><h2 id="image-title">原图</h2><button id="image-close" type="button">关闭</button></div><img id="image-full" alt=""><p id="image-context" class="help"></p></dialog>
+<noscript><p>此样板需要 JavaScript 生成阅读视图。当前内容未渲染，验收状态为 Not verified。</p></noscript>
+<!-- Only replace this JSON from the project's current authoritative record.
+     Serialize with JSON.stringify(data).replace(/</g, '\\u003c') before embedding.
+     Do not insert raw logs, credentials or binary evidence. demo:* are built-in
+     illustrations available only when demo=true; formal evidence uses relative paths. -->
+<script type="application/json" id="report-data">
+{
+  "demo": true,
+  "title": "移动门户 · 验收报告样板",
+  "scope": "合成演示：页面巡检、修复前后对照与增量复验；不是任何真实项目的验收结论。",
+  "recordSource": "合成示例；正式使用时填写项目当前权威验收记录及身份",
+  "updatedAt": "2026-12-13T12:00:00+08:00",
+  "verdict": "Not verified",
+  "verdictBasis": "模板不执行测试，也不推导或批准正式 gate。",
+  "basis": {"repository":"example/portal（合成）","commit":"Not verified","dirty":"Not verified","testRevision":"Not verified","environment":"隔离演示，无真实服务或设备","dataSource":"合成示例"},
+  "targets": [{"id":"android","label":"Android"},{"id":"ios","label":"iOS"},{"id":"harmony","label":"Harmony"}],
+  "evidence": [
+    {"id":"E-A-BEFORE","kind":"image","locator":"demo:before","sha256":"Not verified","basis":"合成：修复前基线","source":"合成示意","capturedAt":"2026-12-12T10:00:00+08:00","context":"Android · 新闻详情 · 展开 · 390×844 · 浅色 · 员工"},
+    {"id":"E-A-AFTER","kind":"image","locator":"demo:after","sha256":"Not verified","basis":"合成：当前基线","source":"合成示意","capturedAt":"2026-12-13T10:00:00+08:00","context":"Android · 新闻详情 · 展开 · 390×844 · 浅色 · 员工"},
+    {"id":"E-I-CURRENT","kind":"image","locator":"demo:before","sha256":"Not verified","basis":"合成：当前基线","source":"合成示意；相同示意字节不证明跨端一致","capturedAt":"2026-12-13T10:10:00+08:00","context":"iOS · 新闻详情 · 展开 · 390×844 · 浅色 · 员工"},
+    {"id":"E-A-SEARCH","kind":"record","locator":"","sha256":"Not verified","basis":"合成：当前基线","source":"合成执行记录，无真实日志","capturedAt":"2026-12-13T10:20:00+08:00","context":"Android · 搜索 · 清空后的空态；只覆盖部分断言"},
+    {"id":"E-I-SEARCH","kind":"record","locator":"","sha256":"Not verified","basis":"合成：上一有效基线","source":"合成执行记录，无真实日志","capturedAt":"2026-12-12T11:00:00+08:00","context":"iOS · 搜索 · 清空后的空态；未于本轮实跑"}
+  ],
+  "cases": [
+    {"id":"CASE-NEWS-DETAIL","module":"新闻","page":"新闻详情","state":"长标题展开","requirement":"合成需求：标题完整换行，正文可读","expected":"长标题完整显示；不遮挡日期、正文和返回入口。","results":[
+      {"target":"android","status":"pass","issue":"fixed","actual":"示例：标题已换行，原失败断言已复验。","origin":"current","runBasis":"合成：当前基线","executedAt":"2026-12-13T10:00:00+08:00","reuseReason":"","reason":"","owner":"示例负责人","closeWhen":"示例：原失败断言与受影响检查均通过","evidenceIds":["E-A-AFTER"],"comparison":{"before":"E-A-BEFORE","after":"E-A-AFTER","comparable":true,"reason":"合成示意：同端、同页面、同角色、同状态与同尺寸，仅修复版本不同。"}},
+      {"target":"ios","status":"fail","issue":"open","actual":"示例：长标题仍截断，部分内容不可读。","origin":"current","runBasis":"合成：当前基线","executedAt":"2026-12-13T10:10:00+08:00","reuseReason":"","reason":"长文案显示不满足示例预期","owner":"示例前端负责人","closeWhen":"修复后按同一长标题和页面状态复验","evidenceIds":["E-I-CURRENT"],"comparison":{"before":"","after":"E-I-CURRENT","comparable":false,"reason":"缺少匹配的修复前图；当前图仅证明当前状态。"}},
+      {"target":"harmony","status":"blocked","issue":"none","actual":"未执行：缺少获准设备与匹配安装包。","origin":"none","runBasis":"Not verified","executedAt":"","reuseReason":"","reason":"ENVIRONMENT_BLOCKED：示例设备不可用","owner":"示例环境负责人","closeWhen":"准备匹配设备与安装包后执行原用例","evidenceIds":[],"comparison":null}
+    ]},
+    {"id":"CASE-SEARCH-CLEAR","module":"搜索","page":"全站搜索","state":"清空后的空态","requirement":"合成需求：清空后不再展示上一查询结果","expected":"清空输入后旧请求不得覆盖当前空态；输入仍可编辑。","results":[
+      {"target":"android","status":"partial","issue":"open","actual":"示例：输入可编辑已检查；较早请求晚返回尚未覆盖。","origin":"current","runBasis":"合成：当前基线","executedAt":"2026-12-13T10:20:00+08:00","reuseReason":"","reason":"竞态断言尚缺证据","owner":"示例测试负责人","closeWhen":"补齐旧请求晚返回及状态读回","evidenceIds":["E-A-SEARCH"],"comparison":null},
+      {"target":"ios","status":"pass","issue":"none","actual":"示例：引用上一有效基线上的完整断言结果。","origin":"reused","runBasis":"合成：上一有效基线","executedAt":"2026-12-12T11:00:00+08:00","reuseReason":"合成说明：本轮只修改 Android 标题样式；已核对 iOS 搜索实现、依赖与运行条件未受影响。","reason":"","owner":"示例测试负责人","closeWhen":"沿用适用性改变时重新打开该项","evidenceIds":["E-I-SEARCH"],"comparison":null},
+      {"target":"harmony","status":"not-run","issue":"none","actual":"未运行，没有执行结果。","origin":"none","runBasis":"Not verified","executedAt":"","reuseReason":"","reason":"本轮尚未执行此用例","owner":"示例测试负责人","closeWhen":"按既有预期执行并记录结果","evidenceIds":[],"comparison":null}
+    ]},
+    {"id":"CASE-PLATFORM-SHARE","module":"系统能力","page":"详情分享","state":"系统分享入口","requirement":"合成范围决定：本批只演示明确排除","expected":"排除项保留原计划身份、排除原因及决定来源。","results":[
+      {"target":"android","status":"excluded","issue":"none","actual":"本批明确排除，未执行。","origin":"none","runBasis":"Not verified","executedAt":"","reuseReason":"","reason":"合成范围决定：本批未包含系统分享能力；不是验收通过","owner":"示例范围负责人","closeWhen":"纳入后续范围时恢复为未运行","evidenceIds":[],"comparison":null},
+      {"target":"ios","status":"excluded","issue":"none","actual":"本批明确排除，未执行。","origin":"none","runBasis":"Not verified","executedAt":"","reuseReason":"","reason":"合成范围决定：本批未包含系统分享能力；不是验收通过","owner":"示例范围负责人","closeWhen":"纳入后续范围时恢复为未运行","evidenceIds":[],"comparison":null},
+      {"target":"harmony","status":"excluded","issue":"none","actual":"本批明确排除，未执行。","origin":"none","runBasis":"Not verified","executedAt":"","reuseReason":"","reason":"合成范围决定：本批未包含系统分享能力；不是验收通过","owner":"示例范围负责人","closeWhen":"纳入后续范围时恢复为未运行","evidenceIds":[],"comparison":null}
+    ]}
+  ]
+}
+</script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const statuses = {pass:"通过",fail:"失败",partial:"部分执行",blocked:"受阻", "not-run":"未运行",excluded:"明确排除"};
+  const issues = {open:"未关闭",fixed:"已修复",none:"未登记问题"};
+  const executed = status => ["pass","fail","partial"].includes(status);
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  const known = value => text(value) && !/^(Not verified|unknown|待填写|待验证|待核验|未验证|未知|\{\{)/i.test(value.trim());
+  const element = (tag, value, className) => { const node=document.createElement(tag); if(value!==undefined) node.textContent=value; if(className) node.className=className; return node; };
+  const pair = (dl, label, value) => { const item=element("div"); item.append(element("dt",label),element("dd",value)); dl.append(item); };
+  const percent = (n,d) => d ? `${n}/${d} · ${(100*n/d).toFixed(1)}%` : `${n}/${d} · N/A`;
+  function locator(value, demo) {
+    // URL consumers trim surrounding whitespace; reject it before classification.
+    if (!text(value) || value !== value.trim()) return null;
+    if (demo && ["demo:before","demo:after"].includes(value)) return {type:"demo",url:value};
+    if (/^https:\/\//i.test(value)) {
+      try { const url=new URL(value); return url.username || url.password ? null : {type:"external",url:url.href}; } catch { return null; }
+    }
+    let decoded; try { decoded=decodeURIComponent(value); } catch { return null; }
+    if (!decoded || decoded !== decoded.trim() || /^[\/\\]/.test(decoded) || /[:\\%?#\u0000-\u001f]/.test(decoded) || decoded.split("/").includes("..")) return null;
+    if (!/^[\p{L}\p{N} ._~()/\-]+$/u.test(decoded)) return null;
+    return {type:"relative",url:value};
+  }
+  function validate(data) {
+    const errors=[]; const check=(yes,message)=>{if(!yes) errors.push(message);};
+    if(!object(data)) return ["顶层必须是报告对象。"];
+    check(typeof data.demo==="boolean","demo 必须显式设为 true 或 false。");
+    for(const key of ["title","scope","recordSource","updatedAt","verdict","verdictBasis"]) check(text(data[key]),`缺少 ${key}。`);
+    check(["Not verified","Pass","Fail","Blocked","Partial"].includes(data.verdict),"未知的总评。");
+    check(Number.isFinite(Date.parse(data.updatedAt)),"updatedAt 必须是有效时间。");
+    check(object(data.basis),"缺少 basis。");
+    if(object(data.basis)) for(const key of ["repository","commit","dirty","testRevision","environment","dataSource"]) check(text(data.basis[key]),`缺少 basis.${key}。`);
+    if(!Array.isArray(data.targets)||!data.targets.length||!Array.isArray(data.evidence)||!Array.isArray(data.cases)) return [...errors,"targets 不能为空，evidence 与 cases 必须为数组。"];
+    const targets=new Set(), evidence=new Map(), caseKeys=new Set();
+    for(const target of data.targets) {
+      if(!object(target)||!text(target.id)||!text(target.label)) {errors.push("端缺少 id 或 label。");continue;}
+      check(!targets.has(target.id),`重复端：${target.id}`); targets.add(target.id);
+    }
+    for(const item of data.evidence) {
+      if(!object(item)||!text(item.id)) {errors.push("证据缺少 id。");continue;}
+      check(!evidence.has(item.id),`重复证据 ID：${item.id}`); evidence.set(item.id,item);
+      check(["image","record","log"].includes(item.kind),`${item.id}：未知证据类型。`);
+      for(const key of ["sha256","basis","source","capturedAt","context"]) check(text(item[key]),`${item.id}：缺少 ${key}。`);
+      if(text(item.locator)) check(Boolean(locator(item.locator,data.demo)),`${item.id}：证据路径不安全或不支持。`);
+      else check(data.demo && item.kind!=="image",`${item.id}：缺少证据路径。`);
+      check(Number.isFinite(Date.parse(item.capturedAt)),`${item.id}：采集时间无效。`);
+    }
+    for(const row of data.cases) {
+      if(!object(row)) {errors.push("用例必须是对象。");continue;}
+      for(const key of ["id","module","page","state","requirement","expected"]) check(text(row[key]),`用例缺少 ${key}。`);
+      const caseKey=JSON.stringify([row.id,row.state]); check(!caseKeys.has(caseKey),`重复用例与状态：${row.id}`); caseKeys.add(caseKey);
+      if(!Array.isArray(row.results)) {errors.push(`${row.id}：results 必须为数组。`);continue;}
+      const seen=new Set();
+      for(const result of row.results) {
+        if(!object(result)) {errors.push(`${row.id}：结果必须是对象。`);continue;}
+        const at=`${row.id}/${result.target}`;
+        check(targets.has(result.target),`${at}：未知端。`); check(!seen.has(result.target),`${at}：重复结果。`); seen.add(result.target);
+        check(Object.hasOwn(statuses,result.status),`${at}：未知执行状态。`); check(Object.hasOwn(issues,result.issue),`${at}：未知问题状态。`);
+        for(const key of ["actual","runBasis","owner","closeWhen"]) check(text(result[key]),`${at}：缺少 ${key}。`);
+        check(Array.isArray(result.evidenceIds),`${at}：evidenceIds 必须为数组。`);
+        if(Array.isArray(result.evidenceIds)) {
+          check(new Set(result.evidenceIds).size===result.evidenceIds.length,`${at}：证据引用重复。`);
+          for(const id of result.evidenceIds) check(evidence.has(id),`${at}：证据 ${id} 不存在。`);
+        }
+        if(executed(result.status)) {
+          check(["current","reused"].includes(result.origin),`${at}：执行结果必须区分本轮实跑与沿用。`);
+          check(Number.isFinite(Date.parse(result.executedAt)),`${at}：缺少有效执行时间。`);
+          check(result.evidenceIds?.length>0,`${at}：执行结果缺少证据。`);
+        } else {
+          check(result.origin==="none",`${at}：未执行项不能标为本轮实跑或沿用。`);
+          check(result.executedAt==="",`${at}：未执行项不得填入执行时间。`);
+        }
+        if(result.origin==="reused") check(text(result.reuseReason),`${at}：沿用结果缺少适用理由。`);
+        if(["fail","partial","blocked","not-run","excluded"].includes(result.status)) check(text(result.reason),`${at}：缺少失败、缺口或排除原因。`);
+        if(result.issue==="fixed") check(result.status==="pass",`${at}：已修复只能配合通过的原断言结果。`);
+        if(["fail","partial"].includes(result.status)) check(result.issue==="open",`${at}：失败或部分执行的缺口须保持未关闭。`);
+        if(result.comparison!==null) {
+          const comparison=result.comparison;
+          if(!object(comparison)) {errors.push(`${at}：comparison 必须是对象或 null。`);continue;}
+          check(typeof comparison.comparable==="boolean" && text(comparison.reason),`${at}：缺少可比性决定与原因。`);
+          for(const side of ["before","after"]) if(text(comparison[side])) check(evidence.get(comparison[side])?.kind==="image",`${at}：${side} 必须引用图像证据。`);
+          if(text(comparison.after)) check(Array.isArray(result.evidenceIds)&&result.evidenceIds.includes(comparison.after),`${at}：comparison.after 必须属于当前结果的 evidenceIds。`);
+          if(comparison.comparable) check(text(comparison.before)&&text(comparison.after),`${at}：缺图不能标为可比。`);
+        }
+      }
+      check(seen.size===targets.size && [...targets].every(id=>seen.has(id)),`${row.id}：必须列出各端结果；不适用请显式 excluded 并解释。`);
+    }
+    return errors;
+  }
+  function demoImage(kind) {
+    const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 390 560");
+    const add=(tag,attrs,content)=>{const item=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs)) item.setAttribute(key,value);if(content) item.textContent=content;svg.append(item);};
+    add("rect",{width:390,height:560,fill:"#f6f8fa"}); add("rect",{x:18,y:18,width:354,height:524,rx:16,fill:"white",stroke:"#dae2e8"});
+    add("text",{x:38,y:55,fill:"#52616d","font-size":15},"‹  新闻详情");
+    const fixed=kind==="demo:after";
+    add("rect",{x:34,y:78,width:322,height:fixed?96:56,rx:7,fill:fixed?"#e9f4ec":"#fceced"});
+    add("text",{x:46,y:105,fill:"#172b3a","font-size":18},fixed?"集团年度工作安排与重点任务":"集团年度工作安排与重点…");
+    if(fixed) add("text",{x:46,y:135,fill:"#172b3a","font-size":18},"长标题完整展示示意");
+    const top=fixed?204:166;
+    add("text",{x:38,y:top,fill:"#73818b","font-size":12},"示例日期 · 示例来源");
+    for(let i=0;i<6;i++) add("rect",{x:38,y:top+26+i*24,width:i===5?200:310,height:9,rx:3,fill:"#e3e8ed"});
+    add("text",{x:195,y:477,"text-anchor":"middle",fill:"#52616d","font-size":25,"font-weight":700},"合成示意");
+    add("text",{x:195,y:505,"text-anchor":"middle",fill:"#73818b","font-size":13},"非设备截图 · 不证明验收结果");
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+  }
+  let report, evidence, opener;
+  const unreadImages=new Set(), externalImages=new Set();
+  function imageReadback(item,failed) {
+    (failed?unreadImages:externalImages).add(item.id);
+    $("image-warning").hidden=false;
+    $("image-warning").textContent=unreadImages.size?`图像回读：Not verified。已发现 ${unreadImages.size} 份图像无法读取；预览未覆盖全部引用，原记录总评和统计保持原值。`:`图像回读：Not verified。有 ${externalImages.size} 份外部图像未在此页核验；请回读原始证据，原记录总评不由预览改写。`;
+  }
+  function bindingGap(result) {
+    if(report.demo) return "";
+    if(result.origin==="reused"&&!known(result.reuseReason)) return "原证据在本轮的适用性尚未确认";
+    if(!known(result.runBasis)) return "实际执行基线尚未绑定";
+    for(const id of result.evidenceIds) {
+      const item=evidence.get(id);
+      if(!/^[a-f0-9]{64}$/i.test(item.sha256)||!["locator","basis","source","context"].every(key=>known(item[key]))) return `证据 ${id} 身份或来源尚未绑定`;
+    }
+    return "";
+  }
+  function openImage(source,item,button) {
+    opener=button; $("image-title").textContent=`${item.id} · 原图`;
+    $("image-full").src=source; $("image-full").alt=`${item.context}；${item.source}`;
+    $("image-context").textContent=`${item.basis} · ${item.capturedAt} · ${item.context} · ${item.source}`;
+    $("image-dialog").showModal();
+  }
+  $("image-close").addEventListener("click",()=>$("image-dialog").close());
+  $("image-dialog").addEventListener("close",()=>{ $("image-full").removeAttribute("src"); opener?.focus(); });
+  function picture(id,label) {
+    const figure=element("figure"), item=evidence.get(id), caption=element("figcaption",`${label}${item ? ` · ${item.id}\n基线：${item.basis}\n上下文：${item.context}\n来源：${item.source}\n采集：${item.capturedAt}` : ""}`);
+    if(!item) {figure.append(element("div","缺图 · Not verified","missing"),caption);return figure;}
+    const location=locator(item.locator,report.demo);
+    if(!location || location.type==="external") {
+      const missing=element("div",location ? "外部图像不自动加载；可打开原始证据。" : "图像不可访问 · Not verified","missing");
+      figure.append(missing,caption);
+      if(location) {imageReadback(item,false);const link=element("a","打开原始证据");link.href=location.url;link.target="_blank";link.rel="noopener noreferrer";figure.append(link);}
+      return figure;
+    }
+    const source=location.type==="demo"?demoImage(location.url):location.url;
+    const button=element("button",undefined,"image-button");button.type="button";button.setAttribute("aria-label",`查看原图：${label} ${item.id}`);
+    const image=element("img");image.alt=`${label}：${item.context}；${item.source}`;image.loading="lazy";
+    image.addEventListener("error",()=>{button.replaceWith(element("div",`缺图或读取失败：${item.id} · Not verified`,"missing"));caption.append(document.createTextNode(" · 原记录状态不代表图像已核验"));imageReadback(item,true);},{once:true});
+    image.src=source;button.append(image);button.addEventListener("click",()=>openImage(source,item,button));
+    figure.append(button,caption);return figure;
+  }
+  function renderSummary() {
+    const body=$("summary").tBodies[0];
+    for(const target of report.targets) {
+      const rows=report.cases.map(row=>row.results.find(result=>result.target===target.id));
+      const count=predicate=>rows.filter(predicate).length;
+      const plan=rows.length,excluded=count(row=>row.status==="excluded"),applicable=plan-excluded;
+      const ran=count(row=>executed(row.status)),completed=count(row=>["pass","fail"].includes(row.status)),passed=count(row=>row.status==="pass"&&!bindingGap(row));
+      const values=[target.label,plan,excluded,applicable,ran,`${count(row=>executed(row.status)&&row.origin==="current")} / ${count(row=>executed(row.status)&&row.origin==="reused")}`,passed,count(row=>row.status==="partial"),`${count(row=>row.status==="blocked")} / ${count(row=>row.status==="not-run")}`,count(row=>row.issue==="open"),percent(completed,applicable),percent(passed,completed)];
+      const tr=element("tr");tr.dataset.target=target.id;
+      values.forEach((value,index)=>{const cell=element(index===0?"th":"td",String(value));if(index===0) cell.scope="row";tr.append(cell);});body.append(tr);
+    }
+  }
+  function resultCard(result) {
+    const target=report.targets.find(item=>item.id===result.target), card=element("article",undefined,"target"); card.dataset.target=result.target;card.dataset.status=result.status;card.dataset.issue=result.issue;
+    const gap=result.status==="pass"?bindingGap(result):"";
+    const head=element("div",undefined,"target-head");head.append(element("h4",target.label),element("span",gap?"通过待核验 · Not verified":`${report.demo?"示例 · ":""}${statuses[result.status]}`,`badge ${gap?"partial":result.status}`));card.append(head,element("p",`问题：${issues[result.issue]}`,"issue"),element("p",result.actual));
+    if(gap) card.append(element("p",`原记录为通过，但${gap}；当前不计入通过数。`,"comparison-note"));
+    if(result.reason) card.append(element("p",result.reason,"comparison-note"));
+    const facts=element("dl",undefined,"facts");pair(facts,"执行来源",result.origin==="current"?"本轮实跑":result.origin==="reused"?"沿用原记录（非本轮实跑）":"未执行");pair(facts,"实际执行基线",result.runBasis);
+    if(result.executedAt) pair(facts,"原始执行时间",result.executedAt);if(result.reuseReason) pair(facts,"本轮沿用理由",result.reuseReason);
+    pair(facts,"负责人 / 关闭条件",`${result.owner} / ${result.closeWhen}`);card.append(facts);
+    const screens=element("div",undefined,"screens");
+    if(result.comparison) {
+      screens.append(picture(result.comparison.before,"修复前"),picture(result.comparison.after,"修复后 / 当前"));card.append(screens,element("p",`${result.comparison.comparable?"可对照":"不可比"}：${result.comparison.reason}`,"comparison-note"));
+    } else {
+      const current=result.evidenceIds.find(id=>evidence.get(id)?.kind==="image");screens.classList.add("single");screens.append(picture(current,"当前状态"));card.append(screens);
+    }
+    const refs=element("p",undefined,"evidence-links");
+    if(!result.evidenceIds.length) refs.append(element("span","无执行证据","help"));
+    for(const id of result.evidenceIds) {const link=element("a",id);link.href=`#${evidence.get(id).anchor}`;refs.append(link);}
+    card.append(refs);return card;
+  }
+  function renderCases() {
+    for(const row of report.cases) {
+      const section=element("article",undefined,"case");section.dataset.caseId=row.id;
+      section.dataset.search=JSON.stringify(row).toLocaleLowerCase();
+      const head=element("header",undefined,"case-head");head.append(element("p",`${row.id} · ${row.module}`,"muted"),element("h3",row.page),element("p",`状态：${row.state} · 需求：${row.requirement}`,"help"),element("p",`预期：${row.expected}`,"expected"));
+      const grid=element("div",undefined,"target-grid");for(const result of row.results) grid.append(resultCard(result));section.append(head,grid);$("cases").append(section);
+    }
+  }
+  function filter() {
+    const query=$("search").value.trim().toLocaleLowerCase(),status=$("status-filter").value,issue=$("issue-filter").value,target=$("target-filter").value;
+    let shown=0,results=0;
+    for(const card of $("cases").children) {
+      const matches=!query||card.dataset.search.includes(query);let any=false;
+      for(const row of card.querySelectorAll(".target")) {
+        row.hidden=!(matches&&(status==="all"||row.dataset.status===status)&&(issue==="all"||row.dataset.issue===issue)&&(target==="all"||row.dataset.target===target));
+        if(!row.hidden) {any=true;results++;}
+      }
+      card.hidden=!any;if(any) shown++;
+    }
+    $("empty").hidden=shown!==0;$("result-count").textContent=`显示 ${shown}/${report.cases.length} 个用例状态，${results} 个端结果。筛选仅影响明细。`;
+  }
+  function renderEvidence() {
+    for(const item of evidence.values()) {
+      const article=element("article",undefined,"evidence-item");article.id=item.anchor;
+      article.append(element("h4",`${item.id} · ${item.kind}`),element("p",item.context),element("p",`${item.basis} · ${item.capturedAt}`,"help"),element("p",`来源：${item.source}`,"help"));
+      const location=locator(item.locator,report.demo),path=element("p",undefined,"help");
+      if(location&&location.type!=="demo") {const link=element("a",item.locator);link.href=location.url;link.target="_blank";link.rel="noopener noreferrer";path.append(link);} else path.textContent=location?"内置合成图，仅用于展示":"合成记录，无原始文件";
+      article.append(path,element("p",`SHA-256：${item.sha256}`,"help"));$("evidence-list").append(article);
+    }
+  }
+  try {
+    report=JSON.parse($("report-data").textContent);const errors=validate(report);
+    if(errors.length) throw new Error(errors.join("\n"));
+    evidence=new Map(report.evidence.map((item,index)=>[item.id,{...item,anchor:`evidence-${index+1}`} ]));
+    $("demo-notice").hidden=!report.demo;$("report-title").textContent=report.title;document.title=`${report.title} · Forgeway`;
+    $("report-scope").textContent=report.scope;$("updated-at").textContent=report.updatedAt;
+    for(const [label,key] of [["仓库","repository"],["源码 commit / 内容身份","commit"],["相关未提交内容身份","dirty"],["测试资产身份","testRevision"],["目标环境","environment"],["数据来源","dataSource"]]) pair($("basis"),label,report.basis[key]);
+    pair($("basis"),"当前权威记录",report.recordSource);
+    const rows=report.cases.flatMap(row=>row.results),applicable=rows.filter(row=>row.status!=="excluded");
+    const basisPending=!["repository","dirty","testRevision","environment","dataSource"].every(key=>known(report.basis[key]))||! /^(?:[a-f0-9]{40}(?:[a-f0-9]{24})?|sha256:[a-f0-9]{64})$/i.test(report.basis.commit)||!known(report.recordSource)||!known(report.verdictBasis);
+    const contradiction=report.verdict==="Pass"&&(!applicable.length||applicable.some(row=>row.status!=="pass"||row.issue==="open"||bindingGap(row))||basisPending);
+    const verdict=report.demo||contradiction?"Not verified":report.verdict;
+    $("verdict").textContent=verdict;$("verdict").className=`badge ${verdict==="Pass"?"pass":verdict==="Fail"?"fail":"not-run"}`;
+    $("verdict-basis").textContent=contradiction?"原记录 Pass 与当前明细不一致，或必要身份尚未绑定；需由原验收负责人复核。":report.verdictBasis;
+    for(const target of report.targets) {const option=element("option",target.label);option.value=target.id;$("target-filter").append(option);}
+    renderSummary();renderCases();renderEvidence();filter();
+    for(const id of ["search","status-filter","issue-filter","target-filter"]) $(id).addEventListener(id==="search"?"input":"change",filter);
+  } catch(error) {
+    $("demo-notice").hidden=true;$("report-errors").hidden=false;$("verdict").textContent="Not verified";$("verdict").className="badge not-run";
+    for(const message of error.message.split("\n")) $("error-list").append(element("li",message));
+    for(const id of ["basis-panel","summary-panel","filter-panel","cases","evidence-index"]) $(id).hidden=true;
+    document.title="报告数据无效 · Not verified";
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,11 @@
 # Verification Report: {{SCOPE}}
 
+For page inspection or visual regression, use the [HTML template](verification-report.html)
+and its [filling instructions](README.md#html-verification-report). Keep one current
+reading entry for the same scope; this Markdown template remains available for other
+verification work. If both are required, derive them from the same project-owned
+record and link to the canonical result instead of maintaining duplicate conclusions.
+
 ## Fixed basis
 
 | Repository | Commit SHA | Worktree | Environment |

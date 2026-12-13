@@ -39,6 +39,7 @@ test("bundled validation works from source and a distribution-only Skill copy", 
   const files = await distributionFiles(skill);
   assert.ok(files.includes(validator));
   assert.ok(files.includes("package-lock.json"));
+  assert.ok(files.includes("templates/verification-report.html"), "ship the reusable HTML reading entry with the Skill");
   assert.ok(!files.some((name) => name.startsWith("node_modules/")));
   for (const file of files) {
     const target = path.join(root, file);
