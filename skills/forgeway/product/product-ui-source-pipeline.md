@@ -18,14 +18,11 @@ or making every independent Skill depend on Forgeway.
   create a candidate feature UI spec and a complete preview-generation prompt, then
   route image generation to an available Product Design/image capability. The user
   must select the exact output before it becomes the accepted visual source.
-- New project with supplied Lanhu, PSD, image, mockup or equivalent design source:
-  retain the original source or an immutable opaque reference plus its hash, revision,
-  rights/use boundary and viewport/state coverage. Extract proven shared visual
-  semantics into a candidate Google `DESIGN.md`; visually inferred or unavailable
-  values remain proposed or `Not verified`.
-- A newly created or changed `DESIGN.md` requires official format validation,
-  completeness validation and non-implementer human approval bound to its exact hash.
-  Source extraction cannot approve its own result.
+- When a design source is supplied, retain its original or immutable reference, hash,
+  revision, rights/use boundary and viewport/state coverage. Extract only proven shared
+  semantics into the project’s accepted authority; inferred or unavailable values stay
+  proposed or `Not verified`. See the [UI standard](../standards/ui.md) for adopting
+  Google `DESIGN.md` and the separate completeness approval policy.
 - After a design baseline is accepted, each new page receives its own feature UI spec.
   Before review and delivery, compare the implementation at the same viewport and state
   under the [visual verification standard](../standards/frontend-css.md#verification).
@@ -39,7 +36,7 @@ or making every independent Skill depend on Forgeway.
 | --- | --- | --- |
 | Product/Feature spec or PRD | Project product owner | Reuse, clarify or update only when product behavior changes |
 | Feature UI spec | Project design owner | Extract from an accepted source or author the next page contract |
-| Shared `DESIGN.md` | Project design owner plus named human approver | Create/change only for shared semantics and enforce exact-hash approval |
+| Shared visual authority | Project UI owner; `ui-spec` for the selected specification | Preserve the existing authority unless migration is authorized; apply format lint and optional completeness per the [UI standard](../standards/ui.md) |
 | `AGENTS.md` | target repository guidance owner | Update only when durable repository instructions, boundaries or commands change |
 | Repository Asset Graph / derived map | Optional built-in graph or native navigation | Scan/query for navigation and impact; never replace source or UI authority |
 | Tests and source | matching implementation owner | Implement the smallest accepted slice and native tests |
@@ -67,9 +64,8 @@ Product spec → candidate UI spec + complete generation prompt
 ### New project with supplied design source
 
 ```text
-source preservation/extraction → candidate DESIGN.md
-→ format/completeness checks → exact-hash human approval
-→ page UI spec → implementation → source/runtime comparison
+source preservation/extraction → resolve project-owned shared authority
+→ applicable validation and approval → page UI spec → implementation → source/runtime comparison
 → review → delivery
 ```
 
@@ -92,7 +88,7 @@ the exact result basis.
 | --- | --- |
 | `PU-SOURCE-01` | Existing/new project and source availability select one explicit UI path without changing Skill availability. |
 | `PU-SOURCE-02` | Supplied design sources retain stable identity, hash/revision, rights/use and evidence limitations. |
-| `PU-SOURCE-03` | Shared semantics enter `DESIGN.md`; page-local composition remains in feature UI specs. |
+| `PU-SOURCE-03` | Shared semantics stay in the selected project authority; a supplied source does not activate Google `DESIGN.md` or completeness. Page-local composition stays in feature UI specs. |
 | `PU-SOURCE-04` | Candidate preview generation stops for named human selection before implementation. |
 | `PU-SOURCE-05` | Implemented pages follow the [visual verification standard](../standards/frontend-css.md#verification) and complete required responsive/accessibility checks. |
 | `PU-SOURCE-06` | PRD, UI spec, DESIGN, guidance, repo graph, source and tests retain separate semantic owners. |
