@@ -52,6 +52,11 @@ symlink is represented by its link text rather than dereferenced target bytes.
 The producer must also declare them in Run scope; Forgeway does not search
 ignored directories or infer additional evidence files.
 
+Without Git metadata, default discovery skips `node_modules` directories and
+symbolic links at every depth. Lockfiles, other source and ordinary files named
+`node_modules` remain eligible. Exact `include` paths retain the same behavior;
+Git-owned captures continue to follow tracked paths and Git ignore rules.
+
 For bounded raw-byte capture through the existing CLI, use
 `node tooling/forgeway.mjs delivery package --root <checkout> --read-only`.
 The flag may appear once without a value and selects the same SDK `read_only: true` path: no checkout

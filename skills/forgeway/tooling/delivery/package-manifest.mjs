@@ -159,11 +159,13 @@ function untrackedPaths(root) {
 }
 
 function nonGitPaths(root) {
-  const excluded = new Set([".git", ".codex", "node_modules", "coverage", "dist", "build"]);
+  const excluded = new Set([".git", ".codex", "coverage", "dist", "build"]);
   const paths = [];
   const visit = (directory, prefix = "") => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (!prefix && excluded.has(entry.name)) continue;
+      // Dependency trees and links are not source; exact includes remain explicit.
+      if (entry.name === "node_modules" && (entry.isDirectory() || entry.isSymbolicLink())) continue;
       const relative = path.posix.join(prefix, entry.name);
       if (entry.isDirectory()) visit(path.join(directory, entry.name), relative);
       else paths.push(relative); // Special entries must be rejected, not silently omitted.
