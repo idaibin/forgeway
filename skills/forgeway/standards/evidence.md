@@ -611,6 +611,10 @@ purpose. Verify the new output, update active references, then retire only its
 superseded local counterpart under applicable authorization. Preserve the last
 valid output when the replacement fails verification.
 
+**可视化验收报告。** 页面巡检和视觉回归默认用 HTML 作为主要阅读入口，从当前验收记录生成。按模块、页面、文案搜索，按问题状态筛选。对同一页面、同一状态并排展示适用端（如 Android、iOS、Harmony），修复项对照修复前后，截图可放大查看原图。注明环境、数据来源和差异，缺图或不可比时明确标注，不用其他端或历史截图补作当前结果。用文字和颜色共同标识问题，异常用红色，通过用绿色，待验证用黄色，区分受阻、未运行和明确排除。按端列出计划数、已执行数、通过数和剩余问题，标明覆盖率和通过率的分母，分母为零时显示不适用。截图采集成功不能计作功能通过。
+
+**文档和数据去重。** 同一用途、同一范围的 HTML、Markdown、JSON 等交付物只保留最新有效的一份，沿用稳定路径，原位更新。只维护一份权威内容，按需生成阅读视图或机器可读数据，其他入口引用它，不强制生成多种格式。禁止按日期、轮次或版本另存重复快照，也不在同一文件内逐轮追加旧结论、整表或历史正文。替换前核验新结果和引用，失败时保留上次有效版本并标清本次状态。必要的前后对照、原始失败证据和强制留存记录按下述规则分别保留，以引用复用，不复制整套历史报告。
+
 Keep one canonical case inventory. Reuse stable case IDs across reruns and update
 one current verification record per case, target/environment and evidence layer.
 Record the tested source/build basis, outcome, time, and the matching screenshot
