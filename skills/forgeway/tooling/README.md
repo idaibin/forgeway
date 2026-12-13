@@ -1,5 +1,40 @@
 # Tooling
 
+## Project build and artifact enforcement
+
+Opt in only with trusted project commands on POSIX (Python 3 with `fcntl`).
+Keep state and build output in separate Git-ignored directories, outside tracked
+files. Start with an absent output. An existing output must match the recorded
+path and contents. Reconcile manual edits before rebuilding.
+Run `python3 -B tests/workspace/test_project_assets.py` from the repository root for regression coverage.
+
+Use `python3 -B scripts/project-assets.py --config <project-owned.json> build|check`
+from the installed Skill. Register a Git project with its declared build cwd,
+native build argv (one literal `{output}` token), required output file, and
+relative output and state paths. List Git inputs, ignored inputs that affect the
+build, executable version probes and effective environment names/prefixes.
+An incomplete declaration cannot safely decide when a build is reusable.
+The project build entry calls the guard before starting the native builder.
+A filesystem lock serializes the reuse decision and promotion. Only a verified
+replacement supersedes the known result. An interrupted promotion is reported
+for project-owner recovery.
+
+`publish zip|png <series> <staged-file>` checks a candidate staged directly in the
+configured state directory's `incoming/` directory. Success moves it into the
+series' single current path. `check` reports candidates left in `incoming/`; the
+producer reconciles any failed or unintended candidate before closing. The project caller chooses a stable
+key for each delivery purpose or page and acceptance state. ZIP checks cover
+archive integrity; the delivery owner still verifies its intended contents.
+PNG checks cover structure and checksums; the capture owner verifies the
+actual page and state. `check` detects extra files within a managed series and
+drift in the retained build. These checks do not search historical exports or
+other directories. Projects that declare a stable `delivery_name` can run `pack <approved-output-directory>`.
+The command reuses a verified archive for the same build, or stages and verifies a
+replacement through the existing pack CLI. It only replaces the previous archive
+recorded for that exact path and refuses an unowned or changed file.
+Hook enrollment belongs to the local host; use project
+commands in terminals and CI where the host hook is absent.
+
 ## Pack and installed command
 
 `forgeway pack doctor` checks local Info-ZIP availability. After an authorized build
