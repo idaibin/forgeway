@@ -204,6 +204,12 @@ test("summary states key acceptance only for selected cases, once across applica
   assert.match(requirement("COMP-17"), /配置/);
   assert.match(requirement("COMP-17"), /点击/);
   assert.match(requirement("COMP-17"), /对照/);
+  // The comparison must run on an isolated copy with the duplicate layers really removed.
+  assert.match(requirement("COMP-17"), /测试、审查各自独立验证.*只读.*浏览器内存隔离副本.*不写源码/);
+  assert.match(requirement("COMP-17"), /移除重复层/);
+  assert.match(requirement("COMP-17"), /改造前/);
+  assert.match(requirement("COMP-17"), /只测重合/);
+  assert.match(requirement("COMP-17"), /不得判通过/);
   assert.match(requirement("QUALITY-02"), /点击或触摸/);
   assert.match(requirement("QUALITY-02"), /不残留键盘焦点框/);
   assert.match(requirement("QUALITY-02"), /自定义按键效果/);
@@ -411,6 +417,10 @@ test("upgrades preserve project links, check all entry points, and never start s
   assert.deepEqual(check.entries, ["AGENTS.md"]);
   assert.equal(check.rules[0].status, "current");
   assert.equal(check.selection[0].checks, 1);
+  const plan = run(0, "plan", "--id", "COMP-17", "--summary", "--compact");
+  assert.equal(plan.registration.valid, true);
+  assert.deepEqual(plan.registration.issues, []);
+  assert.equal(plan.summary.key_acceptance[0].id, "COMP-17");
   assert.equal(run(0, "plan", "--file", "src/form.ts").registration.valid, true);
   assert.ok(!existsSync(join(cwd, "tests/ran")));
   const rules = applied.managed_rules;

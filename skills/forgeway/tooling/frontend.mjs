@@ -15,7 +15,7 @@ const key = c => c.app + "/" + c.id;
 // Restated acceptance for the few cases whose outcome is easy to read past. Only ids a plan actually
 // selected are stated, so an unrelated selection stays silent.
 const acceptanceOf = new Map([
-  ["COMP-17", "只合并可证等价的重复自有层，保留组件库生成节点与承担布局、语义、定位、事件的节点；内容、图标、尺寸、配置、点击、长按、排序与焦点须与改造前逐项对照等价。"],
+  ["COMP-17", "仅合并重复自有层，保留组件库和必要功能节点。测试、审查各自独立验证，源码只读也须在浏览器内存隔离副本移除重复层，不写源码。逐项对照改造前后的内容、图标、尺寸、配置、点击、长按、排序和焦点。只测重合不得判通过。"],
   ["QUALITY-02", "点击或触摸松开后不残留键盘焦点框、高亮或自定义按键效果；普通 Web 与移动端不额外测键盘，缺少自定义键盘支持不判缺陷；保留输入框正常聚焦输入、原生键盘焦点、按压反馈与业务选中态。"]
 ]);
 
