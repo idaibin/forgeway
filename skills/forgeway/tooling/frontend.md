@@ -2,6 +2,8 @@
 
 前端开发、审查和测试自动执行。以实际加载的 Skill 根目录下的 `node tooling/forgeway.mjs` 为入口，工作目录为目标项目。以下用 `forgeway` 简写。
 
+点名原生测试文件时，计划和执行都用 `--file` 跑完整文件。涉及关联回归时两步都自动加 `--related`，由 CLI 展开包含该文件的已登记套件。核对两步的 `scope` 和 `checks[].files`，若误跑单文件，按 `excludedRelatedFiles` 复核并补齐。未限定用例名时不按标题截选。要求不改项目文件时，可运行仅在系统临时目录创建并清理样例的测试，明确禁止临时写入时遵从限制并报告缺口。
+
 1. 开始时运行 `frontend plan`，默认按改动选例。核对目标版本、调用方、触发分组和可执行文件。未动代码用 `--file` 预选，已提交的范围用 `--base <ref>` 指定任务基线。补上同角色副本、运行端与间接依赖。工作区干净时按任务改用 `--file`、`--group` 或全量 `--all`。零匹配须复核，不能算通过。
 2. 收尾按相同范围自动运行 `frontend test`，审查用 `frontend review`。两者重新选例并执行本项目已核准的 Node 测试，审查只报告问题。先核实项目文件和脚本可信、作用范围与本次授权，禁止执行不可信检出中的代码。仅限静态审查时只用 plan。若有浏览器映射，按项目说明核对隔离环境、已有服务及测试前提，具备条件就自动加 `--browser`，否则单列缺口。勿自动启动服务、使用真实账号或写入业务数据。
 3. 结合[原生测试与回读](../standards/evidence.md#native-test-execution)执行未映射的项目检查，补充交互、真实页面、最低支持端、低资源、弱网及[所需证据](../standards/frontend-cases.md)。核对标题、操作和断言，不凭文件名、执行次数或一个套件的成功判业务通过。发现重复问题优先补相应项目的失败样本。结果写入项目原有测试工作区，按项目、版本、入口、角色和变体拆分，无跨端代证。
@@ -10,6 +12,8 @@
 
 ```sh
 forgeway frontend plan --changed --summary
+forgeway frontend test --file tests/unit/component.test.ts
+forgeway frontend test --file tests/unit/component.test.ts --related
 forgeway frontend test --changed
 forgeway frontend review --base main
 forgeway frontend test --group FORM,SPACE
@@ -27,6 +31,8 @@ forgeway frontend report --input run.json
 非 Git 父目录在 `AGENTS.md` 中写入 `forgeway frontend check`，用 Markdown 相对链接指向各直接子仓的 `AGENTS.md`。在已链接子仓内选例或执行时，CLI 自动只读检查这些仓库，结果见 `parent`，问题列入 `gaps`。也可在父目录用 `--file` 指向同一子仓内的文件。每次只执行目标仓的测试。
 
 ## 选例范围
+
+仅指定原生测试文件时，CLI 按规范化路径精确匹配 `checks[].files`。默认 `scope.mode=test-files`，只执行点名文件。加 `--related` 时为 `related`，同组以外的套件不会因关键词重叠而加入。未登记文件、应用不匹配或非法组合会报错。两种模式都保留浏览器前提和业务模板的独立状态。传入源码、混合改动、`--changed` 或 `--base` 时仍按影响选例，不加 `--related`。
 
 子应用同时检查源码根到仓库根之间的 `AGENTS.md` 和 `AGENTS.override.md`，排除同级应用的代码。仅改规则时选取本应用全量，混合改动按实际文件选例。
 

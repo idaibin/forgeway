@@ -114,6 +114,71 @@ test("development, review and testing select and run the same changed checks acr
   assert.deepEqual(run(0, "plan", "--base", "HEAD^").selection.map(s => s.app), ["web", "admin"]);
 });
 
+test("explicit native files run in full, related regression expands only their registered suites", t => {
+  const { cwd, put, run, profile, git } = fixture(t);
+  const name = "unit/component-index.test.mjs", file = "tests/" + name;
+  const sibling = "unit/usage.test.mjs";
+  const group = { groups: ["COMP", "SPACE", "QUALITY"], files: [sibling, name] };
+  profile({ web: { checks: [group, { groups: ["COMP"], files: ["other.test.mjs"] }] },
+    admin: { checks: [{ groups: ["COMP"], files: ["admin.test.mjs"] }] } });
+  put(file, 'import test from "node:test"; test("index", () => {}); test("different topic", () => {})');
+  put("tests/" + sibling, 'throw Error("related failure")');
+  put("tests/other.test.mjs", 'throw Error("unrelated")');
+  put("tests/admin.test.mjs", 'throw Error("different app")');
+  git("add", "tests");
+  git("commit", "-qm", "mapping");
+  put("src/session.js", "login");
+  const plan = run(0, "plan", "--file", file, "--summary");
+  assert.equal(plan.scope.mode, "test-files");
+  assert.deepEqual(plan.scope.excludedRelatedFiles, [sibling]);
+  assert.deepEqual(plan.basis.changed, [file]);
+  assert.deepEqual(plan.checks.map(c => [c.app, c.files]), [["web", [name]]]);
+  const exact = run(0, "test", "--file", file, "--file", join(cwd, file));
+  assert.deepEqual(exact.basis, plan.basis);
+  assert.deepEqual(exact.scope, plan.scope);
+  assert.equal(exact.checks[0].metrics.pass, 2);
+  assert.equal(exact.summary.counts.PASS, 0);
+  const related = run(0, "plan", "--file", file, "--related");
+  assert.equal(related.scope.mode, "related");
+  assert.deepEqual(related.checks.map(c => c.files), [[sibling, name]]);
+  assert.deepEqual(related.cases, exact.cases);
+  const result = run(1, "review", "--related", "--file", file);
+  assert.equal(result.summary.native.FAIL, 1);
+  assert.equal(result.checks[0].metrics.pass, 2);
+  assert.equal(result.checks[0].metrics.fail, 1);
+  put("tests/" + sibling, 'import test from "node:test"; test("usage", () => {})');
+  const both = run(0, "test", "--file", file, "--file", "tests/" + sibling);
+  assert.equal(both.checks[0].metrics.pass, 3);
+  assert.deepEqual(both.scope.excludedRelatedFiles, []);
+  assert.equal(run(0, "test", "--file", file, "--related").checks[0].metrics.pass, 3);
+  for (const args of [["--file", "src/card.vue"], ["--file", file, "--changed"], ["--group", "COMP"], []])
+    run(2, "plan", "--related", ...args);
+  run(2, "test", "--file", file, "--app", "admin");
+  run(2, "test", "--file", file, "--file", "tests/missing.test.mjs");
+  run(2, "test", "--file", "tests/other/component-index.test.mjs");
+  for (const args of [["--changed"], ["--base", "HEAD"], ["--file", "src/card.vue"]]) {
+    const mixed = run(0, "plan", "--file", file, ...args);
+    assert.equal(mixed.scope, undefined);
+    assert.equal(mixed.checks.length, 3);
+  }
+});
+
+test("explicit files honor nested roots, browser setup, missing files and duplicate mappings", t => {
+  const { put, run, cwd } = fixture(t);
+  const file = "apps/web/tests/unit/dialog.test.mjs";
+  const check = { groups: ["FORM"], files: ["unit/dialog.test.mjs"], browser: true };
+  put("apps/web/tests/forgeway.frontend.json", JSON.stringify({
+    sourceRoot: "..", apps: { web: { checks: [check, check] } }
+  }));
+  put(file, 'import test from "node:test"; test("one", () => {})');
+  assert.deepEqual(run(3, "test", "--file", file).summary.native, { BLOCKED: 1 });
+  const result = run(0, "review", "--file", file, "--file", "tests/unit/dialog.test.mjs", "--browser");
+  assert.equal(result.checks.length, 1);
+  assert.equal(result.checks[0].metrics.pass, 1);
+  rmSync(join(cwd, file));
+  assert.equal(run(3, "test", "--file", file, "--related", "--browser").summary.native.BLOCKED, 1);
+});
+
 test("trusted native tests run only for matching groups, browser is gated and skips never pass", t => {
   const { put, cwd, profile, run } = fixture(t);
   const file = "local.test.mjs";
@@ -204,6 +269,10 @@ test("parent checks only named repositories and follows linked Web guidance", t 
   assert.deepEqual(fromParent.parent, expected);
   assert.deepEqual(fromParent.basis.changed, ["src/label.vue"]);
   const site = join(cwd, "site");
+  const scoped = run(0, "plan", "--file", "site/apps/web/tests/local.test.mjs");
+  assert.deepEqual(scoped.parent, expected);
+  assert.equal(scoped.scope.mode, "test-files");
+  assert.deepEqual(scoped.checks.map(check => check.files), [["local.test.mjs"]]);
   const fromRepo = runAt(site, 0, "plan", "--file", "apps/web/src/label.vue");
   assert.deepEqual(fromRepo.parent, expected);
   assert.deepEqual(fromRepo.basis, fromParent.basis);

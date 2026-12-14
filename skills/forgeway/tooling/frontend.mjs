@@ -12,19 +12,41 @@ const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
 const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
 const key = c => c.app + "/" + c.id;
 
+// Only explicit test paths constrain native execution. A changed test in a Git
+// diff is still a change to the product's regression coverage.
+function nativeTargets(workspace, options, paths, apps) {
+  const files = [...paths.keys()];
+  const targeted = options.file && !options.changed && !options.base &&
+    files.every(f => /\.test\.(?:[mc]?js|ts)$/.test(f));
+  requireInput(!options.related || targeted, "--related requires explicit native test files");
+  if (!targeted) return;
+  const names = new Map(files.map(f => [relative(workspace.dir, resolve(workspace.root, f)), f]));
+  const registered = new Set(workspace.apps.filter(a => !apps.length || apps.includes(a.app))
+    .flatMap(a => a.checks.flatMap(c => c.files)));
+  for (const [name, path] of names) {
+    requireInput(registered.has(name), "No registered native test for " + path);
+  }
+  return names;
+}
+
 function select(workspace, options, paths) {
   const groups = list(options.group);
   const ids = list(options.id);
   const apps = list(options.app);
   const explicit = options.all || groups.length || ids.length;
   const cases = [], checks = [], selection = [];
+  const targets = nativeTargets(workspace, options, paths, apps);
+  const excludedRelatedFiles = new Set();
   // A profile can change shared checks and callers even alongside an app-only diff.
   const productPaths = [...paths].filter(([file]) => !/(^|\/)AGENTS(?:\.override)?\.md$/.test(file));
   const inputs = productPaths.length ? productPaths : [...paths];
   for (const app of workspace.apps) {
     if (apps.length && !apps.includes(app.app)) continue;
-    const relevant = inputs.filter(([p]) => app.paths.some(dir => p.startsWith(dir)) ||
-      !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
+    const mapped = targets ? app.checks.filter(c => c.files.some(f => targets.has(f))) : app.checks;
+    const relevant = targets
+      ? mapped.flatMap(c => c.files.filter(f => targets.has(f)).map(f => [targets.get(f), ""]))
+      : inputs.filter(([p]) => app.paths.some(dir => p.startsWith(dir)) ||
+        !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
     if (!explicit && !relevant.length) continue;
     const impact = !explicit && productPaths.length && affected(relevant, app.always);
     const picked = app.rows.filter(c => explicit
@@ -35,15 +57,33 @@ function select(workspace, options, paths) {
     selection.push({ app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
       groups: [...selected], count: picked.length });
     cases.push(...picked);
-    for (const check of app.checks) {
+    const seen = { node: new Set(), browser: new Set() };
+    for (const check of mapped) {
       const match = check.groups.filter(g => selected.has(g));
-      if (match.length) checks.push({ app: app.app, files: check.files, groups: match, browser: !!check.browser });
+      const browser = !!check.browser;
+      if (!targets) {
+        if (match.length) checks.push({ app: app.app, files: check.files, groups: match, browser });
+        continue;
+      }
+      const included = browser ? seen.browser : seen.node;
+      const files = check.files.filter(file => {
+        if (!options.related && !targets.has(file)) {
+          excludedRelatedFiles.add(file);
+          return false;
+        }
+        if (included.has(file)) return false;
+        included.add(file);
+        return true;
+      });
+      if (files.length) checks.push({ app: app.app, files, groups: match, browser });
     }
   }
   for (const app of apps) requireInput(workspace.apps.some(a => a.app === app), "Unknown app: " + app);
   for (const id of ids) requireInput(cases.some(c => c.id === id), "Unavailable case: " + id);
   for (const g of groups) requireInput(cases.some(c => group(c.id) === g), "Unavailable group: " + g);
-  return { cases, checks, selection };
+  const scope = targets && (options.related ? { mode: "related" }
+    : { mode: "test-files", excludedRelatedFiles: [...excludedRelatedFiles], forRelatedRegression: "--related" });
+  return { cases, checks, selection, scope };
 }
 
 function execute(workspace, check) {
@@ -126,7 +166,7 @@ export function frontendCommand(action, args) {
   const { values: options } = parseArgs({ args, options: {
     ...action === "report" ? { input: value } : {
       changed: flag, all: flag, group: value, id: value, app: value, base: value,
-      profile: value, file: { ...value, multiple: true }, browser: flag
+      profile: value, file: { ...value, multiple: true }, related: flag, browser: flag
     }, compact: flag, summary: flag
   } });
   if (action === "report") {
@@ -136,7 +176,7 @@ export function frontendCommand(action, args) {
     if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
     else if (!summary.templates || summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
       summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
-    return { schema_version: schema, parent: input.parent, basis: input.basis, summary };
+    return { schema_version: schema, scope: input.scope, parent: input.parent, basis: input.basis, summary };
   }
   const filters = [options.all, options.group !== undefined, options.id !== undefined].filter(Boolean);
   requireInput(filters.length <= 1 && !(filters.length && (options.changed || options.base || options.file)),
@@ -144,9 +184,9 @@ export function frontendCommand(action, args) {
   for (const k of ["group", "id", "base", "profile", "app"]) {
     if (options[k] !== undefined) requireInput(options[k].trim(), "Empty --" + k);
   }
-  const { workspace, options: scope, parent } = prepareFrontend(process.cwd(), options);
-  const { paths, revisions } = changes(workspace, scope);
-  const { cases, checks, selection } = select(workspace, options, paths);
+  const { workspace, options: inputs, parent } = prepareFrontend(process.cwd(), options);
+  const { paths, revisions } = changes(workspace, inputs);
+  const { cases, checks, selection, scope } = select(workspace, options, paths);
   const registration = workspace.file ? projectCheck(workspace) : undefined;
   const gaps = [...(registration?.issues ?? [])];
   if (parent) gaps.push(...parent.issues.map(issue => "Parent check: " + issue));
@@ -170,7 +210,7 @@ export function frontendCommand(action, args) {
     if (unmapped.length) gaps.push(entry.app + ": no native mapping for " + unmapped.join(","));
   }
   const results = cases.map(({ app, id }) => ({ app, id, variant: "default", status: "NOT RUN" }));
-  const report = { schema_version: schema, action, parent, basis, registration, selection, gaps, checks, cases, results };
+  const report = { schema_version: schema, action, scope, parent, basis, registration, selection, gaps, checks, cases, results };
   report.summary = summarize(report);
   if (report.summary.native.FAIL) process.exitCode = 1;
   else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;
