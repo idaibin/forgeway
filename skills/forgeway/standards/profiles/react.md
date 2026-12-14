@@ -15,7 +15,7 @@ contracts; do not assume Next.js, a router or a replacement component library.
 
 Acceptance: native lint/type/unit/build checks, meaningful component behavior,
 effect cleanup/cancellation and relevant HTML/URL negative tests; actual browser
-states, keyboard/focus and overflow. Server rendering is checked only if applicable.
+states, press feedback and overflow. Server rendering is checked only if applicable.
 Missing evidence is `Not verified`; selection is not application implementation.
 
 Sources: [React rules](https://react.dev/reference/rules),

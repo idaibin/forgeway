@@ -30,7 +30,7 @@
 - Rendered wrapper responsibility or approved retention reason
 - Translucent surface owner; whole-subtree opacity states if applicable
 ## Components and content
-## Interaction and keyboard behavior
+## Interaction behavior
 ## States
 
 - Loading

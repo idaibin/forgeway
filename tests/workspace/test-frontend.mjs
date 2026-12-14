@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmSync, renameSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmSync, renameSync, realpathSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,7 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], 146);
+  assert.equal(all.summary.counts["NOT RUN"], 147);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
@@ -46,14 +46,146 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {
-  const { put, run } = fixture(t);
+  const { put, git, run, cwd } = fixture(t);
   const clip = run(0, "plan", "--id", "COMP-16").cases;
   assert.equal(clip.length, 1);
   assert.match(clip[0].title + clip[0].steps + clip[0].expect, /裁切/);
   assert.equal(clip[0].evidence, "源图机");
   assert.ok(run(0, "plan", "--group", "COMP").cases.some(c => c.id === "COMP-16"));
-  put("src/like-icon.css", ".like-icon { transform: translateY(-4rpx); overflow: hidden }");
-  assert.ok(run(0, "plan", "--changed").cases.some(c => c.id === "COMP-16"));
+  // Supported style and single-file component formats reach COMP on their own, without the FORM keyword.
+  const styles = [["src/card.wxss", "top: -4rpx"], ["src/card.less", "margin-top: -4rpx"],
+    ["src/views/Favorite.uvue", "overflow: hidden"], ["src/like-icon.wxss", "top: -4rpx"]];
+  for (const [file] of styles) put(file, ".row-icon { display: block }");
+  git("add", ".");
+  git("commit", "-qm", "styles");
+  for (const [file, rule] of styles) {
+    put(file, `.row-icon { ${rule} }`);
+    const plan = run(0, "plan", "--changed");
+    assert.equal(plan.selection[0].mode, "changed", file);
+    assert.ok(plan.selection[0].groups.includes("COMP"), file);
+    assert.ok(!plan.selection[0].groups.includes("FORM"), file);
+    assert.ok(plan.cases.some(c => c.id === "COMP-16"), file);
+    git("checkout", "--", file);
+  }
+  // A name that only starts with a supported extension must keep the full-scope fallback.
+  for (const file of ["src/like-icon.lesson", "src/like-icon.wxssx", "src/like-icon.uvuex"]) {
+    put(file, ".row-icon { top: -4rpx }");
+    const plan = run(0, "plan", "--changed");
+    assert.equal(plan.selection[0].mode, "conservative", file);
+    assert.ok(plan.cases.some(c => c.id === "COMP-16"), file);
+    rmSync(join(cwd, file), { force: true });
+  }
+  // An unrecognised path still expands to the full scope instead of silently narrowing it.
+  put("src/unknown.xyz", "unclassified");
+  const fallback = run(0, "plan", "--changed");
+  assert.equal(fallback.selection[0].mode, "conservative");
+  assert.ok(fallback.cases.some(c => c.id === "COMP-16"));
+});
+
+test("DOM layer equivalence is a shared case selected by group, id and style changes", t => {
+  const { put, git, run } = fixture(t);
+  const layer = run(0, "plan", "--id", "COMP-17").cases;
+  assert.equal(layer.length, 1);
+  assert.equal(layer[0].evidence, "源图态机");
+  assert.match(layer[0].title, /DOM 层级/);
+  assert.match(layer[0].steps, /不设固定深度/);
+  // Layer count may drop: it is recorded with the reason for each removal or retention, never held equal.
+  assert.match(layer[0].expect, /层数变化/);
+  assert.match(layer[0].expect, /允许减少/);
+  assert.match(layer[0].expect, /等价/);
+  assert.doesNotMatch(layer[0].expect, /层数[^；]*一致/);
+  assert.ok(run(0, "plan", "--group", "COMP").cases.some(c => c.id === "COMP-17"));
+  const styles = [["src/card.wxss", "top: -4rpx"], ["src/card.less", "margin-top: -4rpx"],
+    ["src/views/Favorite.uvue", "overflow: hidden"]];
+  for (const [file] of styles) put(file, ".row-icon { display: block }");
+  git("add", ".");
+  git("commit", "-qm", "styles");
+  for (const [file, rule] of styles) {
+    put(file, `.row-icon { ${rule} }`);
+    const plan = run(0, "plan", "--changed");
+    assert.equal(plan.selection[0].mode, "changed", file);
+    assert.ok(plan.selection[0].groups.includes("COMP"), file);
+    assert.ok(plan.cases.some(c => c.id === "COMP-17"), file);
+    git("checkout", "--", file);
+  }
+});
+
+test("pseudo extensions keep real keywords, untracked style content is read and transform alone skips FORM and STATE", t => {
+  const { put, git, run, cwd } = fixture(t);
+  // A name that only starts with a supported extension is not narrowed by the extension; real keywords still apply.
+  for (const file of ["src/card.less.bak", "card.wxss-old", "card.uvue.mock", "card.vuex"]) {
+    put(file, ".row-icon { top: -4rpx }");
+    const plan = run(0, "plan", "--changed");
+    assert.equal(plan.selection[0].mode, "changed", file);
+    assert.ok(plan.selection[0].groups.includes("SPACE"), file);
+    assert.ok(!plan.selection[0].groups.includes("COMP"), file);
+    assert.ok(!plan.cases.some(c => c.id === "COMP-17"), file);
+    rmSync(join(cwd, file), { force: true });
+  }
+  // A new untracked style file contributes its content, exactly like a tracked one.
+  for (const file of ["src/new.less", "src/new.wxss"]) {
+    put(file, "input");
+    const plan = run(0, "plan", "--changed");
+    assert.equal(plan.selection[0].mode, "changed", file);
+    assert.ok(plan.selection[0].groups.includes("COMP"), file);
+    assert.ok(plan.selection[0].groups.includes("FORM"), file);
+    rmSync(join(cwd, file), { force: true });
+  }
+  const words = ["form", "FormField", "loginForm", "input"];
+  put("src/motion.css", "placeholder");
+  put("src/motion.txt", "placeholder");
+  for (const [index] of words.entries()) put(`src/word-${index}.txt`, "placeholder");
+  git("add", ".");
+  git("commit", "-qm", "keywords");
+  // A style file whose only content is transform reaches COMP on its own, without FORM or STATE.
+  put("src/motion.css", "transform: translateY(-4px)");
+  const motion = run(0, "plan", "--changed");
+  assert.equal(motion.selection[0].mode, "changed");
+  assert.ok(motion.selection[0].groups.includes("COMP"));
+  assert.ok(!motion.selection[0].groups.includes("FORM"));
+  assert.ok(!motion.selection[0].groups.includes("STATE"));
+  assert.ok(motion.cases.some(c => c.id === "COMP-17"));
+  git("checkout", "--", "src/motion.css");
+  // The same content in a file of unknown impact keeps the full-scope fallback.
+  put("src/motion.txt", "transform: translateY(-4px)");
+  const unknown = run(0, "plan", "--changed");
+  assert.equal(unknown.selection[0].mode, "conservative");
+  git("checkout", "--", "src/motion.txt");
+  // Each real form word still reaches FORM on its own.
+  for (const [index, word] of words.entries()) {
+    const file = `src/word-${index}.txt`;
+    put(file, word);
+    const plan = run(0, "plan", "--changed");
+    assert.ok(plan.selection[0].groups.includes("FORM"), word);
+    git("checkout", "--", file);
+  }
+});
+
+test("keyboard-specific work is opt-in for mobile and ordinary web", t => {
+  const { run } = fixture(t);
+  const ids = ["FORM-13", "SPACE-07", "CAR-10", "STATE-04", "STATE-06", "STATE-10", "STATE-17", "QUALITY-02"];
+  const cases = run(0, "plan", "--id", ids.join(",")).cases;
+  assert.deepEqual(cases.map(c => c.id).sort(), [...ids].sort());
+  // The general rule lives in the preamble; these rows keep only their own non-keyboard operations.
+  for (const row of cases.filter(c => c.id !== "QUALITY-02")) {
+    assert.doesNotMatch(row.steps + row.expect, /Tab|Esc|回车|键盘|方向键|确认/, row.id);
+    assert.doesNotMatch(row.steps + row.expect, /默认去掉点击或触摸|不判缺陷/, row.id);
+  }
+  // QUALITY-02 carries the executable click/touch release check, and screen readers are not bundled with keys.
+  const quality = cases.find(c => c.id === "QUALITY-02");
+  assert.match(quality.steps, /点击或触摸/);
+  assert.match(quality.steps, /松开/);
+  assert.match(quality.steps, /读屏/);
+  assert.doesNotMatch(quality.steps, /Tab|Esc|回车|键盘|方向键|确认/);
+  assert.match(quality.expect, /不残留键盘焦点框/);
+  assert.match(quality.expect, /按压反馈/);
+  const standards = fileURLToPath(new URL("../../skills/forgeway/standards/", import.meta.url));
+  for (const file of ["ui.md", "ui-components-and-tokens.md", "frontend-cases.md"]) {
+    const text = readFileSync(join(standards, file), "utf8");
+    assert.match(text, /默认去掉点击或触摸后残留的键盘焦点框/, file);
+    assert.match(text, /缺少自定义键盘支持不判缺陷/, file);
+    assert.match(text, /不得用全局禁用焦点或强制失焦/, file);
+  }
 });
 
 test("committed, staged, unstaged, removed and new files including spaces contribute to impact", t => {

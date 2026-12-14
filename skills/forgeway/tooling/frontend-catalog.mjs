@@ -110,23 +110,25 @@ export function catalog(cwd, explicit) {
 }
 
 const topics = {
-  COMP: /component|controls?|widgets?|design|theme|tokens?|ui[-/]|\.s?css|\.vue|\.tsx|组件/i,
-  FORM: /form|input|field|label|select|dialog|modal|textarea|radio|switch|picker|表单|标签/i,
-  SPACE: /card|layout|grid|button|header|spacing|margin|padding|gap\b|flex|\.s?css|间距/i,
+  COMP: /component|controls?|widgets?|design|theme|tokens?|ui[-/]|组件/i,
+  FORM: /(?<!trans)form|input|field|label|select|dialog|modal|textarea|radio|switch|picker|表单|标签/i,
+  SPACE: /card|layout|grid|button|header|spacing|margin|padding|gap\b|flex|间距/i,
   CAR: /carousel|swiper|banner|poster|autoplay|touchmove|pointerdown|轮播|海报/i,
   AUTH: /auth|session|login|logout|token|401|request|axios|http|\/api\/|^api\/|permission|认证|退出/i,
   NAV: /route|history|navigation|redirect|session|login|logout|401|pages\.json|version|tabs?|路由|页签/i,
   KA: /keep.?alive|cache|activat|scroll|pageshow|visibility|route|popstate|缓存|保活/i,
   IOS: /ios|iphone|safari|webkit|webview|pageshow|popstate|白屏/i,
-  STATE: /state|store|loading|fetch|async|promise|submit|upload|query|dialog|modal|form|异步/i,
+  STATE: /state|store|loading|fetch|async|promise|submit|upload|query|dialog|modal|异步/i,
   BIZ: /views?\/|pages?\/|business|dashboard|report|home|catalog|detail|service|\/api\/|业务/i
 };
+// Extensions are matched at the end of the file path only, so a name that merely starts with one keeps the full-scope fallback.
+const extensions = { COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i, SPACE: /\.s?css$/i };
 export function affected(paths, always) {
   const groups = new Set(["BASE", "FG", "CLOSE", "QUALITY", ...always]);
   const matches = new Set();
   for (const [file, lines] of paths) {
     const text = file + "\n" + lines;
-    const hits = Object.keys(topics).filter(k => topics[k].test(text));
+    const hits = Object.keys(topics).filter(k => topics[k].test(text) || extensions[k]?.test(file));
     if (!hits.length || /(?:^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|vite\.config\.\w+|forgeway\.frontend\.json)$/.test(file))
       return null; // Unknown effects expand scope. Never silently discard a changed file.
     for (const k of hits) matches.add(k);
@@ -192,7 +194,7 @@ export function changes(workspace, options) {
     for (const f of added) {
       const file = resolve(top, f);
       const name = relative(workspace.root, file);
-      const readable = /\.(?:[cm]?[jt]sx?|[su]?vue|uts|css|scss|html|svelte)$/i.test(f) &&
+      const readable = /\.(?:[cm]?[jt]sx?|[su]?vue|uts|css|scss|less|wxss|html|svelte)$/i.test(f) &&
         realpathSync(file) === file && statSync(file).isFile() && statSync(file).size < 512 * 1024;
       paths.set(name, readable ? readFileSync(file, "utf8") : "");
     }

@@ -12,7 +12,7 @@
   边界、feature UI spec、适用状态、responsive、accessibility 与未决 UI 决策。
   Product readiness 不得替代或提升 UI readiness。
 - 核对本次受影响的入口、布局、组件、交互及适用状态；不得为了填全状态而新增产品行为。
-- MUST 记录 responsive、键盘、焦点、语义标签、对比度和错误恢复验收。
+- MUST 记录 responsive、语义标签、对比度和错误恢复验收。移动端与普通 Web 默认去掉点击或触摸后残留的键盘焦点框、高亮和自定义按键效果，不额外适配或专项验证键盘，缺少自定义键盘支持不判缺陷；保留输入框正常聚焦输入、原生键盘焦点、必要语义、按压反馈和业务选中态，不得用全局禁用焦点或强制失焦。
 - 页面隐藏操作不能证明后端授权；权限必须同时由服务端强制。
 - 生成截图、DOM 断言、console/network 记录或桌面窗口证据时，MUST 绑定固定 basis、viewport/运行环境和身份类别。
 - 没有选定视觉源时，UI 状态保持 `Not verified`；模板不得自行发明品牌 token 或布局。

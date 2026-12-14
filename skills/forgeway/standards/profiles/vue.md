@@ -15,7 +15,7 @@ and SSR ownership as evidenced, not from a preferred scaffold.
   [frontend CSS rules](../frontend-css.md) without replacing native UI authority.
 
 Acceptance: native lint/type/unit/build checks as present; component behavior and
-applicable empty/error/loading states; real browser keyboard/focus/overflow and
+applicable empty/error/loading states; real browser states, press feedback, overflow and
 dangerous HTML/URL negative cases. SSR checks apply only with SSR. Missing checks
 remain `Not verified`; a profile selection creates no Vue source or runtime proof.
 
