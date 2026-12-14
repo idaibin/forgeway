@@ -27,7 +27,7 @@ node skills/forgeway/scripts/install-skill.mjs --target "$HOME/.agents/skills/fo
 forgeway version
 ```
 
-进入目标项目后，`forgeway frontend check` 只读校验接入，`forgeway frontend plan --summary` 预览选例。开发后或测试时执行 `forgeway frontend test`，审查时执行 `forgeway frontend review`。默认按改动筛选，已提交的范围加 `--base <ref>`。详见[执行与证据](skills/forgeway/tooling/frontend.md)。
+进入目标项目，运行 `forgeway frontend plan --summary` 预览选例。开发后和测试用 `forgeway frontend test`，审查用 `forgeway frontend review`。三者自动检查项目和已接入的父目录。默认按改动筛选，已提交的范围加 `--base <ref>`。详见[执行与证据](skills/forgeway/tooling/frontend.md)。
 
 ## 更新项目规范
 

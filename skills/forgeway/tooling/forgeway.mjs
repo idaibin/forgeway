@@ -74,7 +74,7 @@ function help() {
     schema_version: CLI_VERSION,
     usage: [
       "forgeway version",
-      "forgeway frontend check [--compact]",
+      "forgeway frontend check [--summary] [--compact]",
       "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path>] [--profile <path>] [--browser] [--summary]",
       "forgeway frontend report [--input <run.json>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",

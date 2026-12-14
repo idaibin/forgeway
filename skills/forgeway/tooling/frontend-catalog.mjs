@@ -142,6 +142,18 @@ export function affected(paths, always) {
   return groups;
 }
 
+// Explicit targets may be planned additions or deleted files. Resolve their
+// prefixes structurally, without requiring a checkout of either version.
+function sourcePath({ root, top }, input) {
+  requireInput(input.trim() && !input.includes("\0"), "Expected a source file");
+  // A repository prefix (e.g. apps/) must resolve into this source tree.
+  const prefix = relative(top, root).split(sep)[0];
+  const first = input.split(sep).find(part => part && part !== ".");
+  const file = resolve(first === prefix ? top : root, input);
+  requireInput(inside(root, file) && file !== root, "File outside the frontend source root: " + input);
+  return relative(root, file);
+}
+
 export function changes(workspace, options) {
   const paths = new Map();
   const revisions = [];
@@ -186,9 +198,7 @@ export function changes(workspace, options) {
     }
   }
   for (const f of options.file ?? []) {
-    const abs = resolve(workspace.root, f);
-    requireInput(inside(workspace.root, abs) && f.trim(), "Expected source-relative --file");
-    const key = relative(workspace.root, abs);
+    const key = sourcePath(workspace, f);
     if (!paths.has(key)) paths.set(key, "");
   }
   return { paths, revisions };

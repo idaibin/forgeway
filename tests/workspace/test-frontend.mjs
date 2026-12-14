@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmSync, renameSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmSync, renameSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url));
 function fixture(t) {
-  const cwd = mkdtempSync(join(tmpdir(), "frontend-"));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "frontend-")));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
     "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd });
@@ -22,14 +22,14 @@ function fixture(t) {
   put("src/banner.js", "const autoplay = true");
   git("add", ".");
   git("commit", "-qm", "basis");
-  function run(code, ...args) {
+  function runAt(dir, code, ...args) {
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT; // Exercise the standalone CLI, not a recursive test worker.
-    const result = spawnSync(process.execPath, [cli, "frontend", ...args], { cwd, env, encoding: "utf8", timeout: 30000 });
+    const result = spawnSync(process.execPath, [cli, "frontend", ...args], { cwd: dir, env, encoding: "utf8", timeout: 30000 });
     assert.equal(result.status, code, result.stderr + result.stdout.slice(0, 600));
     return JSON.parse(result.stdout || result.stderr);
   }
-  return { cwd, git, put, profile, run };
+  return { cwd, git, put, profile, runAt, run: (...args) => runAt(cwd, ...args) };
 }
 
 test("generic catalog and clean scope, exact selection, invalid flags and read-only output", t => {
@@ -177,7 +177,7 @@ test("upgrades preserve project links, check all entry points, and never start s
 });
 
 test("parent checks only named repositories and follows linked Web guidance", t => {
-  const { cwd, put, run } = fixture(t);
+  const { cwd, put, run, runAt } = fixture(t);
   // A local container with one explicitly linked repository and an unrelated sibling.
   rmSync(join(cwd, ".git"), { recursive: true });
   const parent = "Run `forgeway frontend check`. [web](site/AGENTS.md)\n";
@@ -189,7 +189,7 @@ test("parent checks only named repositories and follows linked Web guidance", t 
   put("site/apps/web/tests/forgeway.frontend.json", JSON.stringify({
     sourceRoot: "..", apps: { web: { checks: [{ groups: ["FORM"], files: ["local.test.mjs"] }] } }
   }));
-  put("site/apps/web/tests/local.test.mjs", 'throw Error("never load in a check")');
+  put("site/apps/web/tests/local.test.mjs", 'import { writeFileSync } from "node:fs"; writeFileSync("ran", "yes");');
   execFileSync("git", ["init", "-q", "site"], { cwd });
   const guidance = (...args) => JSON.parse(execFileSync(process.execPath,
     [cli, "workspace", "guidance", "site", ...args], { cwd, encoding: "utf8" }));
@@ -197,11 +197,67 @@ test("parent checks only named repositories and follows linked Web guidance", t 
   const checked = run(0, "check");
   assert.deepEqual(checked.projects.map(p => p.project), ["site"]);
   assert.deepEqual(checked.projects[0].entries, ["apps/web/AGENTS.md"]);
+  assert.deepEqual(run(0, "check", "--summary", "--compact").projects,
+    [{ project: "site", valid: true, issues: [] }]);
+  const expected = { valid: true, project: "site", checked: ["site"], issues: [] };
+  const fromParent = run(0, "plan", "--file", "site/apps/web/src/label.vue", "--summary");
+  assert.deepEqual(fromParent.parent, expected);
+  assert.deepEqual(fromParent.basis.changed, ["src/label.vue"]);
+  const site = join(cwd, "site");
+  const fromRepo = runAt(site, 0, "plan", "--file", "apps/web/src/label.vue");
+  assert.deepEqual(fromRepo.parent, expected);
+  assert.deepEqual(fromRepo.basis, fromParent.basis);
+  run(2, "test");
+  run(2, "review", "--file", "site/apps/web/src/label.vue", "--file", "other/label.vue");
+  assert.ok(!existsSync(join(site, "apps/web/tests/ran")));
+  for (const action of ["test", "review"]) {
+    const result = runAt(join(site, "apps/web"), 0, action, "--file", "src/label.vue", "--summary");
+    assert.deepEqual(result.parent, expected);
+    assert.deepEqual(result.basis, fromRepo.basis);
+    assert.equal(result.summary.native.PASS, 1);
+  }
   put("AGENTS.md", parent + "[missing](missing/AGENTS.md)");
   assert.match(run(3, "check").issues.join(), /missing/);
+  const stale = runAt(site, 0, "plan", "--group", "FORM");
+  assert.equal(stale.parent.valid, false);
+  assert.match(stale.gaps.join(), /Parent check: .*missing/);
   put("AGENTS.md", parent);
   put("site/AGENTS.md", result.managed_rules);
-  assert.match(run(3, "check").projects[0].issues.join(), /No AGENTS.md link/);
+  assert.match(run(3, "check", "--summary").projects[0].issues.join(), /No AGENTS.md link/);
+  assert.match(runAt(site, 0, "plan").parent.issues.join(), /site: No AGENTS.md link/);
+});
+
+test("nested file aliases select one application and merge with Git changes", t => {
+  const { cwd, put, git, run, runAt } = fixture(t);
+  put("apps/web/tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", apps: {
+    ui: { paths: ["ui/"], checks: [{ groups: ["FORM"], files: ["ui.test.mjs"] }] },
+    admin: { paths: ["admin/"] }
+  } }));
+  git("add", ".");
+  git("commit", "-qm", "project");
+  const name = "ui/label.vue", path = "apps/web/" + name;
+  const planned = run(0, "plan", "--file", path);
+  assert.equal(planned.parent, undefined);
+  assert.deepEqual(planned.basis.changed, [name]);
+  assert.deepEqual(planned.selection.map(s => s.app), ["ui"]);
+  assert.deepEqual(planned.checks.map(c => c.files), [["ui.test.mjs"]]);
+  const multi = runAt(join(cwd, "apps/web"), 0, "plan", "--file", name,
+    "--file", "./" + path, "--file", join(cwd, path));
+  assert.deepEqual(multi, planned);
+  for (const invalid of ["../outside", "apps/server/main.js", "apps/web/../../outside", join(cwd, "src/card.vue")])
+    run(2, "plan", "--file", invalid);
+  put(path, "const dialog = true");
+  const check = () => {
+    const plain = run(0, "plan");
+    assert.deepEqual(plain.basis.changed, [name]);
+    assert.deepEqual(run(0, "plan", "--changed", "--file", path, "--file", name), plain);
+  };
+  check();
+  git("add", path);
+  check();
+  git("commit", "-qm", "add");
+  git("rm", "-q", path);
+  check();
 });
 
 test("nested project notices inherited instructions without selecting sibling code", t => {

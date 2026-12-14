@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { catalog, changes, affected, group, requireInput } from "./frontend-catalog.mjs";
-import { frontendCheck, missingTest, projectCheck } from "./frontend-check.mjs";
+import { changes, affected, group, requireInput } from "./frontend-catalog.mjs";
+import { frontendCheck, missingTest, prepareFrontend, projectCheck } from "./frontend-check.mjs";
 
 const schema = "forgeway-frontend/1";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -112,14 +112,17 @@ function summarize(report) {
 }
 
 export function frontendCommand(action, args) {
+  const flag = { type: "boolean" }, value = { type: "string" };
   if (action === "check") {
-    parseArgs({ args, options: { compact: { type: "boolean" } } });
+    const { values } = parseArgs({ args, options: { compact: flag, summary: flag } });
     const check = frontendCheck(process.cwd());
     if (!check.valid) process.exitCode = 3;
+    if (values.summary && check.projects) {
+      check.projects = check.projects.map(({ project, valid, issues }) => ({ project, valid, issues }));
+    }
     return { schema_version: schema, action, ...check };
   }
   requireInput(["plan", "test", "review", "report"].includes(action), "Expected frontend check|plan|test|review|report");
-  const flag = { type: "boolean" }, value = { type: "string" };
   const { values: options } = parseArgs({ args, options: {
     ...action === "report" ? { input: value } : {
       changed: flag, all: flag, group: value, id: value, app: value, base: value,
@@ -133,7 +136,7 @@ export function frontendCommand(action, args) {
     if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
     else if (!summary.templates || summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
       summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
-    return { schema_version: schema, basis: input.basis, summary };
+    return { schema_version: schema, parent: input.parent, basis: input.basis, summary };
   }
   const filters = [options.all, options.group !== undefined, options.id !== undefined].filter(Boolean);
   requireInput(filters.length <= 1 && !(filters.length && (options.changed || options.base || options.file)),
@@ -141,11 +144,12 @@ export function frontendCommand(action, args) {
   for (const k of ["group", "id", "base", "profile", "app"]) {
     if (options[k] !== undefined) requireInput(options[k].trim(), "Empty --" + k);
   }
-  const workspace = catalog(process.cwd(), options.profile);
-  const { paths, revisions } = changes(workspace, options);
+  const { workspace, options: scope, parent } = prepareFrontend(process.cwd(), options);
+  const { paths, revisions } = changes(workspace, scope);
   const { cases, checks, selection } = select(workspace, options, paths);
   const registration = workspace.file ? projectCheck(workspace) : undefined;
   const gaps = [...(registration?.issues ?? [])];
+  if (parent) gaps.push(...parent.issues.map(issue => "Parent check: " + issue));
   if (!workspace.file) gaps.push("Generic catalog only. Verify project-specific tests and expectations.");
   if (!cases.length) gaps.push("No matching changes. Check the review base, --file, --group or --all.");
   const basis = {
@@ -166,7 +170,7 @@ export function frontendCommand(action, args) {
     if (unmapped.length) gaps.push(entry.app + ": no native mapping for " + unmapped.join(","));
   }
   const results = cases.map(({ app, id }) => ({ app, id, variant: "default", status: "NOT RUN" }));
-  const report = { schema_version: schema, action, basis, registration, selection, gaps, checks, cases, results };
+  const report = { schema_version: schema, action, parent, basis, registration, selection, gaps, checks, cases, results };
   report.summary = summarize(report);
   if (report.summary.native.FAIL) process.exitCode = 1;
   else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;
