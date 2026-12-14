@@ -1,0 +1,49 @@
+# 前端按改动回归
+
+前端开发、审查和测试自动执行。以实际加载的 Skill 根目录下的 `node tooling/forgeway.mjs` 为入口，工作目录为目标项目。以下用 `forgeway` 简写。
+
+1. 开始时运行 `frontend plan`，默认按改动选例。核对目标版本、调用方、触发分组和可执行文件。未动代码用 `--file` 预选，已提交的范围用 `--base <ref>` 指定任务基线。补上同角色副本、运行端与间接依赖。工作区干净时按任务改用 `--file`、`--group` 或全量 `--all`。零匹配须复核，不能算通过。
+2. 收尾按相同范围自动运行 `frontend test`，审查用 `frontend review`。两者重新选例并执行本项目已核准的 Node 测试，审查只报告问题。先核实项目文件和脚本可信、作用范围与本次授权，禁止执行不可信检出中的代码。仅限静态审查时只用 plan。若有浏览器映射，按项目说明核对隔离环境、已有服务及测试前提，具备条件就自动加 `--browser`，否则单列缺口。勿自动启动服务、使用真实账号或写入业务数据。
+3. 结合[原生测试与回读](../standards/evidence.md#native-test-execution)执行未映射的项目检查，补充交互、真实页面、最低支持端、低资源、弱网及[所需证据](../standards/frontend-cases.md)。核对标题、操作和断言，不凭文件名、执行次数或一个套件的成功判业务通过。发现重复问题优先补相应项目的失败样本。结果写入项目原有测试工作区，按项目、版本、入口、角色和变体拆分，无跨端代证。
+
+## 选例与执行
+
+```sh
+forgeway frontend plan --changed --summary
+forgeway frontend test --changed
+forgeway frontend review --base main
+forgeway frontend test --group FORM,SPACE
+forgeway frontend plan --id CAR-16
+forgeway frontend review --all
+forgeway frontend report --input run.json
+```
+
+默认读取工作区、暂存区、未跟踪文件及分开的测试仓。指定基线时另加源码仓共同祖先到 HEAD 的提交差异。独立测试仓的已提交变更须按其版本另查。按文件名和变更行判断，删除和重命名保留旧路径。未识别的改动扩大到应用全量。路径和关键词只提供候选范围。单独 `--file <相对源码根的路径>` 指定范围，可重复，与 `--changed` 同用时追加影响。用 `--app` 限定应用。指定 ID、分组或全量时单独使用，逗号分隔。跨应用共用的文件须覆盖全部调用方。
+
+## 项目配置
+
+自动查找测试工作区的 `forgeway.frontend.json`，也可指定仓内 `--profile <路径>`。默认查找当前目录至 Git 根之间的 tests、tests/frontend、docs/tests/frontend、docs/testing、apps/web/tests 和直接子项目的独立文档测试目录。缺少配置时只列通用库，按项目原生入口补验并说明覆盖缺口。示例位于 tests 目录，使用合成编号。
+
+```json
+{
+  "sourceRoot": "..",
+  "apps": {
+    "web": {
+      "paths": [],
+      "include": ["CAR-16"],
+      "notes": {"CAR-16": "被动圆点不截获图面激活。"},
+      "cases": [
+        {"id":"LOCAL-01","title":"入口","steps":"首次进入再返回","expect":"入口可达且返回一次","evidence":"录态"}
+      ],
+      "checks": [
+        {"groups":["CAR","LOCAL"],"files":["unit/carousel.test.mjs"]}
+      ]
+    }
+  }
+}
+```
+
+- `sourceRoot` 是测试目录的祖先。应用 `paths` 为相对该根的专属目录前缀，其他路径共享。通用项默认加入，能力项由 `include` 引用，`notes` 补项目合同，`cases` 只放专属编号。将需要随本应用每次改动检查的专属组列入 `always`，例如 `["LOCAL"]`。共用编号只能补充，不能覆盖通用断言。
+- `checks` 只登记测试目录内的 Node 原生测试文件。按组触发，保持项目 Node 版本和原依赖。默认工作目录是配置所在目录，`runFromRoot: true` 改为源码根。`sourceRootEnv` 可指定以 `_SOURCE_ROOT` 结尾的源码绑定变量名。浏览器套件标 `browser: true`，可通过 `browserSetup` 指向本测试目录的 `scripts/*.mjs` 初始化文件。新入口先在可信项目中审查。未经验证的远端脚本和命令字符串不属于配置。
+- CLI 只向标准输出返回 JSON。`--summary` 仅供浏览。完整结果中的 `checks` 按套件记录退出码与 TAP 统计，`results` 初始均为 `NOT RUN`。逐例替换默认行，保留 `app`、`id`，将 `variant` 改为可区分端、入口和样本的值，多个变体分别列行。PASS、FAIL 需 `actual` 及非空 `evidence` 引用数组，BLOCKED、N/A 需 `reason`。report 读完整 JSON 文件或标准输入，校验编号、分母和必填字段，证据真实性仍需回读。没有额外常驻进程或结果账本。
+- 退出码 0 表示命令完成，1 表示有失败，2 表示参数、配置或输入错误，3 表示执行受阻或没有可运行的映射。`report` 对空计划、未执行的实例或套件也返回 3。未运行的产品实例不能计为通过。

@@ -1,5 +1,7 @@
 # Tooling
 
+前端开发、审查与测试使用 [frontend](frontend.md) 按改动选择用例、执行项目原生测试并核对证据。
+
 ## Project build and artifact enforcement
 
 Opt in only with trusted project commands on POSIX (Python 3 with `fcntl`).

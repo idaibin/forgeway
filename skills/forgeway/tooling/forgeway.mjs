@@ -74,6 +74,8 @@ function help() {
     schema_version: CLI_VERSION,
     usage: [
       "forgeway version",
+      "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path>] [--profile <path>] [--browser] [--summary]",
+      "forgeway frontend report [--input <run.json>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",
       "forgeway maintenance doctor --source-root <checkout> [--installed-root <installation>]",
       "forgeway maintenance doctor --config <private-config.json> --source-id <registered-id>",
@@ -565,6 +567,12 @@ function standardsCommand(action, flags, positionals) {
 }
 
 async function main() {
+  if (process.argv[2] === "frontend" && process.argv.slice(3).some(arg => arg === "--output" || arg.startsWith("--output=")))
+    fail("frontend emits stdout only", "FRONTEND_INPUT_INVALID");
+  if (process.argv[2] === "frontend" && !process.argv.includes("--help")) {
+    const { frontendCommand } = await import("./frontend.mjs");
+    return emit(frontendCommand(process.argv[3], process.argv.slice(4)), { compact: process.argv.includes("--compact") });
+  }
   const { positionals, flags } = parse(process.argv.slice(2));
   const [area, action] = positionals;
   if ((flags["read-only"] !== undefined || Object.keys(flags).some(key => key.startsWith("read-only="))) && (area !== "delivery" || action !== "package")) {

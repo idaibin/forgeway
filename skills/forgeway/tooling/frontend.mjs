@@ -1,0 +1,172 @@
+import { parseArgs } from "node:util";
+import { spawnSync } from "node:child_process";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { resolve, relative } from "node:path";
+import { createHash } from "node:crypto";
+import { catalog, changes, affected, inside, group, requireInput } from "./frontend-catalog.mjs";
+
+const schema = "forgeway-frontend/1";
+const digest = data => createHash("sha256").update(data).digest("hex");
+const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
+const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
+const key = c => c.app + "/" + c.id;
+
+function select(workspace, options, paths) {
+  const groups = list(options.group);
+  const ids = list(options.id);
+  const apps = list(options.app);
+  const explicit = options.all || groups.length || ids.length;
+  const cases = [], checks = [], selection = [];
+  // A profile can change shared checks and callers even alongside an app-only diff.
+  const productPaths = [...paths].filter(([file]) => !/(^|\/)AGENTS\.md$/.test(file));
+  const inputs = productPaths.length ? productPaths : [...paths];
+  for (const app of workspace.apps) {
+    if (apps.length && !apps.includes(app.app)) continue;
+    const relevant = inputs.filter(([p]) => app.paths.some(dir => p.startsWith(dir)) ||
+      !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
+    if (!explicit && !relevant.length) continue;
+    const impact = !explicit && affected(relevant, app.always);
+    const picked = app.rows.filter(c => explicit
+      ? options.all || groups.includes(group(c.id)) || ids.includes(c.id)
+      : !impact || impact.has(group(c.id)));
+    const selected = new Set(picked.map(c => group(c.id)));
+    if (!picked.length) continue;
+    selection.push({ app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
+      groups: [...selected], count: picked.length });
+    cases.push(...picked);
+    for (const check of app.checks) {
+      const match = check.groups.filter(g => selected.has(g));
+      if (match.length) checks.push({ app: app.app, files: check.files, groups: match, browser: !!check.browser });
+    }
+  }
+  for (const app of apps) requireInput(workspace.apps.some(a => a.app === app), "Unknown app: " + app);
+  for (const id of ids) requireInput(cases.some(c => c.id === id), "Unavailable case: " + id);
+  for (const g of groups) requireInput(cases.some(c => group(c.id) === g), "Unavailable group: " + g);
+  return { cases, checks, selection };
+}
+
+function execute(workspace, check) {
+  const cwd = workspace.runFromRoot ? workspace.root : workspace.dir;
+  const paths = check.files.map(f => resolve(workspace.dir, f));
+  const setup = check.browser && workspace.browserSetup && resolve(workspace.dir, workspace.browserSetup);
+  for (const file of setup ? [setup, ...paths] : paths) {
+    if (!inside(workspace.dir, file) || !statSync(file, { throwIfNoEntry: false })?.isFile() || realpathSync(file) !== file)
+      return { status: "BLOCKED", reason: "Missing or non-local test: " + relative(workspace.dir, file) };
+  }
+  const env = { ...process.env };
+  if (workspace.sourceRootEnv) env[workspace.sourceRootEnv] = workspace.root;
+  const args = ["--test", "--test-concurrency=1", "--test-reporter=tap"];
+  if (setup) args.push("--import", "./" + relative(cwd, setup));
+  args.push(...paths.map(f => "./" + relative(cwd, f)));
+  const run = spawnSync("node", args, { cwd, env, encoding: "utf8", timeout: check.browser ? 600000 : 120000,
+    killSignal: "SIGKILL", maxBuffer: 8 * 1024 * 1024 });
+  const output = run.stdout ?? "";
+  const metrics = Object.fromEntries([...output.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$/gm)]
+    .map(m => [m[1], Number(m[2])]));
+  const result = { exit: run.status, metrics, output_sha256: digest(output + (run.stderr ?? "")) };
+  if (run.status) {
+    // Emit only mapped test locations. Assertions and application logs may contain private values.
+    result.locations = paths.flatMap(file => {
+      const match = output.split(file + ":").slice(1).map(s => s.match(/^\d+:\d+/)?.[0]).filter(Boolean);
+      return [...new Set(match)].map(pos => relative(cwd, file) + ":" + pos);
+    }).slice(0, 20);
+  }
+  if (run.error || run.signal) return { ...result, status: "BLOCKED", reason: run.error?.code ?? run.signal };
+  const missing = [...output.matchAll(/^\s+code: '(?:ERR_)?MODULE_NOT_FOUND'$/gm)].length;
+  if (missing && missing === metrics.fail)
+    return { ...result, status: "BLOCKED", reason: "Missing runtime module, verify native dependencies" };
+  if (run.status || metrics.fail) return { ...result, status: "FAIL", reason: "Native suite failed, inspect the named test files" };
+  if (!metrics.pass || metrics.cancelled || metrics.skipped || metrics.todo)
+    return { ...result, status: "BLOCKED", reason: "Incomplete native assertions" };
+  return { ...result, status: "PASS" };
+}
+
+function summarize(report) {
+  requireInput(report.schema_version === schema && Array.isArray(report.cases) && Array.isArray(report.results) &&
+    Array.isArray(report.checks), "Expected a frontend plan or execution JSON");
+  requireInput(report.basis?.cases_sha256 === digest(JSON.stringify(report.cases)), "Plan changed since selection");
+  const ids = new Set(report.cases.map(key));
+  requireInput(ids.size === report.cases.length, "Duplicate planned case");
+  const seen = new Set(), covered = new Set();
+  const counts = Object.fromEntries(statuses.map(s => [s, 0]));
+  for (const row of report.results) {
+    const instance = JSON.stringify([row.app, row.id, row.variant]);
+    requireInput(ids.has(key(row)) && statuses.includes(row.status) && typeof row.variant === "string" &&
+      row.variant.trim() && !seen.has(instance), "Unknown or duplicate instance: " + key(row));
+    if (["PASS", "FAIL"].includes(row.status)) {
+      requireInput(typeof row.actual === "string" && row.actual.trim() && Array.isArray(row.evidence) &&
+        row.evidence.length && row.evidence.every(e => typeof e === "string" && e.trim()), "Missing observation/evidence: " + key(row));
+    }
+    if (["BLOCKED", "N/A"].includes(row.status))
+      requireInput(typeof row.reason === "string" && row.reason.trim(), "Missing reason: " + key(row));
+    covered.add(key(row));
+    seen.add(instance);
+    counts[row.status]++;
+  }
+  requireInput(ids.size === covered.size, "Missing planned case");
+  const native = {};
+  for (const check of report.checks) {
+    requireInput(statuses.includes(check.status), "Invalid check status");
+    native[check.status] = (native[check.status] || 0) + 1;
+  }
+  return { templates: ids.size, instances: seen.size, counts, native };
+}
+
+export function frontendCommand(action, args) {
+  requireInput(["plan", "test", "review", "report"].includes(action), "Expected frontend plan|test|review|report");
+  const flag = { type: "boolean" }, value = { type: "string" };
+  const { values: options } = parseArgs({ args, options: {
+    ...action === "report" ? { input: value } : {
+      changed: flag, all: flag, group: value, id: value, app: value, base: value,
+      profile: value, file: { ...value, multiple: true }, browser: flag
+    }, compact: flag, summary: flag
+  } });
+  if (action === "report") {
+    requireInput(options.input || !process.stdin.isTTY, "Provide --input or pipe a complete frontend JSON report");
+    const input = JSON.parse(readFileSync(options.input ?? 0, "utf8"));
+    const summary = summarize(input);
+    if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
+    else if (!summary.templates || summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
+      summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
+    return { schema_version: schema, basis: input.basis, summary };
+  }
+  const filters = [options.all, options.group !== undefined, options.id !== undefined].filter(Boolean);
+  requireInput(filters.length <= 1 && !(filters.length && (options.changed || options.base || options.file)),
+    "Choose one of --all, --group, --id or change detection");
+  for (const k of ["group", "id", "base", "profile", "app"]) {
+    if (options[k] !== undefined) requireInput(options[k].trim(), "Empty --" + k);
+  }
+  const workspace = catalog(process.cwd(), options.profile);
+  const { paths, revisions } = changes(workspace, options);
+  const { cases, checks, selection } = select(workspace, options, paths);
+  const gaps = [];
+  if (!workspace.file) gaps.push("Generic catalog only. Verify project-specific tests and expectations.");
+  if (!cases.length) gaps.push("No matching changes. Check the review base, --file, --group or --all.");
+  const basis = {
+    revisions, profile: workspace.file ? relative(workspace.root, workspace.file) : null,
+    profile_sha256: workspace.file ? digest(readFileSync(workspace.file)) : null,
+    cases_sha256: digest(JSON.stringify(cases)), changed: [...paths.keys()].sort(),
+    changes_sha256: digest(JSON.stringify([...paths].sort(([a], [b]) => a.localeCompare(b))))
+  };
+  for (const check of checks) {
+    if (action === "plan") check.status = "NOT RUN";
+    else if (check.browser && !options.browser)
+      Object.assign(check, { status: "BLOCKED", reason: "Confirm isolated service and browser prerequisites, then use --browser" });
+    else Object.assign(check, execute(workspace, check));
+  }
+  for (const entry of selection) {
+    const unmapped = entry.groups.filter(g => !["BASE", "CLOSE", "FG"].includes(g) &&
+      !checks.some(c => c.app === entry.app && c.groups.includes(g)));
+    if (unmapped.length) gaps.push(entry.app + ": no native mapping for " + unmapped.join(","));
+  }
+  const results = cases.map(({ app, id }) => ({ app, id, variant: "default", status: "NOT RUN" }));
+  const report = { schema_version: schema, action, basis, selection, gaps, checks, cases, results };
+  report.summary = summarize(report);
+  if (report.summary.native.FAIL) process.exitCode = 1;
+  else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;
+  if (options.summary) {
+    delete report.results;
+    delete report.cases;
+  }
+  return report;
+}
