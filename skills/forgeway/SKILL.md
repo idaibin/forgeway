@@ -15,7 +15,7 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 ## 按需规则
 
-前端开发、审查、测试自动按[前端回归](tooling/frontend.md)先 `frontend plan`，补齐调用方。开发完成及测试执行 `frontend test`，审查执行 `frontend review`。默认按改动，已提交用 `--base`，无差异按任务用 `--file`、`--group` 或 `--all`，逐端补验并报告缺口。仅限静态时只做计划。
+前端开发、审查、测试按[前端回归](tooling/frontend.md)进入目标仓，自动执行 `frontend plan`，核对接入与调用方。开发后和测试用 `frontend test`，审查用 `frontend review`，仅静态时只做计划。默认按改动，已提交用 `--base`，零匹配按任务补范围，逐端报告缺口。
 
 按本次改动查[研发规范索引](standards/README.md#按任务选读)：前端、后端、接口、PRD、UI、测试、浏览器。不复读无关条款。规范源在本包；项目 `AGENTS.md` 只用短规则和项目自己的约定。明确要求独立审查、准确尺寸或正式设计验收时，按相应证据门槛，不把静态检查当运行验证。
 

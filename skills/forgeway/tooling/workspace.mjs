@@ -247,6 +247,8 @@ export function syncWorkspaceGuidance({ target, apply = false, expect }) {
       }
     }
   }
+  if (apply && !readFileSync(safePath(filename)).equals(Buffer.from(updated)))
+    fail("AGENTS.md differs from the planned update", "WORKSPACE_GUIDANCE_READBACK_FAILED");
   return {
     path: "AGENTS.md", target_root: root, current_sha256: basis,
     current_rules_sha256: currentRulesSha, desired_rules_sha256: desiredRulesSha,

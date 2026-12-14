@@ -18,6 +18,18 @@ forgeway frontend review --all
 forgeway frontend report --input run.json
 ```
 
+## 自动校验
+
+`forgeway frontend check` 只读核对受管规则版本、仓库入口到项目用例的链接、三个命令、各应用用例数及测试文件，不运行项目脚本。接入不完整时返回 3。已配置项目的 `plan`、`test`、`review` 自动附带 `registration`，问题列入 `gaps`，结合实际选例和执行结果核实。
+
+将项目用例的相对链接与上述三个完整命令放在同一份 `AGENTS.md` 的受管段外。子目录维护时，从仓库入口链接过去。对含项目配置的目录执行 `workspace guidance --apply --expect <sha256>` 会回读写入内容并返回 `frontend` 校验结果。校验失败时规则可能已写入，先检查 `applied` 和 `frontend.issues`。
+
+非 Git 父目录可在 `AGENTS.md` 中写入 `forgeway frontend check`，用 Markdown 相对链接指向各直接子仓的 `AGENTS.md`。父目录检查只读取列出的仓库。选例和执行须进入任务涉及的子仓。
+
+## 选例范围
+
+子应用同时检查源码根到仓库根之间的 `AGENTS.md` 和 `AGENTS.override.md`，排除同级应用的代码。仅改规则时选取本应用全量，混合改动按实际文件选例。
+
 默认读取工作区、暂存区、未跟踪文件及分开的测试仓。指定基线时另加源码仓共同祖先到 HEAD 的提交差异。独立测试仓的已提交变更须按其版本另查。按文件名和变更行判断，删除和重命名保留旧路径。未识别的改动扩大到应用全量。路径和关键词只提供候选范围。单独 `--file <相对源码根的路径>` 指定范围，可重复，与 `--changed` 同用时追加影响。用 `--app` 限定应用。指定 ID、分组或全量时单独使用，逗号分隔。跨应用共用的文件须覆盖全部调用方。
 
 ## 项目配置

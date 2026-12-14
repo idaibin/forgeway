@@ -38,6 +38,11 @@ function validateCases(rows) {
   return ids;
 }
 
+export function localProfiles(dir) {
+  return [".", "tests", "tests/frontend", "docs/tests/frontend", "docs/testing", "apps/web/tests"]
+    .map(sub => resolve(dir, sub, profileName)).filter(file => existsSync(file));
+}
+
 function findProfile(cwd, explicit) {
   const top = repository(cwd);
   if (explicit) {
@@ -46,8 +51,7 @@ function findProfile(cwd, explicit) {
     return file;
   }
   for (let dir = cwd; inside(top, dir); dir = dirname(dir)) {
-    const candidates = [".", "tests", "tests/frontend", "docs/tests/frontend", "docs/testing", "apps/web/tests"]
-      .map(sub => resolve(dir, sub, profileName)).filter(file => existsSync(file));
+    const candidates = localProfiles(dir);
     requireInput(candidates.length <= 1, "Multiple frontend profiles, choose --profile");
     if (candidates.length) return candidates[0];
     if (dir === top) break;
@@ -67,8 +71,9 @@ export function catalog(cwd, explicit) {
   if (file) requireInput(realpathSync(file) === file, "Profile must be a local regular file");
   const data = file ? JSON.parse(readFileSync(file, "utf8")) : { apps: { generic: {} } };
   const root = resolve(dir, data.sourceRoot ?? ".");
-  requireInput(inside(root, dir) && inside(repository(root), cwd) &&
-    inside(repository(root), dir) && Object.keys(data.apps).length, "Invalid frontend source root or apps");
+  const top = repository(root);
+  requireInput(inside(root, dir) && inside(top, cwd) &&
+    inside(top, dir) && Object.keys(data.apps).length, "Invalid frontend source root or apps");
   if (data.sourceRootEnv) requireInput(/^[A-Z][A-Z0-9_]*_SOURCE_ROOT$/.test(data.sourceRootEnv), "Invalid source binding");
   const common = commonCases();
   const optional = new Set(common.filter(c => c.optional).map(c => c.id));
@@ -97,10 +102,10 @@ export function catalog(cwd, explicit) {
   });
   const testRepo = repository(dir);
   const roots = [root];
-  if (testRepo !== repository(root)) roots.push(testRepo);
+  if (testRepo !== top) roots.push(testRepo);
   if (data.browserSetup !== undefined)
     requireInput(/^scripts\/[\w-]+\.mjs$/.test(data.browserSetup), "Expected local browser setup");
-  return { file, root, dir, roots, apps, runFromRoot: data.runFromRoot === true,
+  return { file, root, top, dir, roots, apps, runFromRoot: data.runFromRoot === true,
     sourceRootEnv: data.sourceRootEnv, browserSetup: data.browserSetup };
 }
 
@@ -151,20 +156,29 @@ export function changes(workspace, options) {
       : undefined;
     revisions.push({ path: relative(workspace.root, dir) || ".", head, base });
     if (options.all || options.group || options.id || (options.file && !options.changed && !base)) continue;
+    // Nested clients also inherit instructions above their source root. Keep
+    // sibling applications out of the diff, including server-only changes.
+    const top = dir === workspace.root ? workspace.top : dir;
+    const scope = dir === top ? ["."] : [":(literal)" + relative(top, dir)];
+    for (let path = dir; path !== top && inside(top, path);) {
+      path = dirname(path);
+      for (const name of ["AGENTS.md", "AGENTS.override.md"])
+        scope.push(":(literal)" + relative(top, resolve(path, name)));
+    }
     const ranges = [[], ["--cached"], ...(base ? [[base, head]] : [])];
     for (const range of ranges) {
       const args = ["diff", "--relative", "--no-ext-diff", "--no-textconv", "--no-renames", ...range];
-      const files = git(dir, ...args, "--name-only", "-z", "--", ".").split("\0").filter(Boolean);
+      const files = git(top, ...args, "--name-only", "-z", "--", ...scope).split("\0").filter(Boolean);
       for (const f of files) {
-        const name = relative(workspace.root, resolve(dir, f));
-        const patch = git(dir, ...args, "-U0", "--", ":(literal)" + f);
+        const name = relative(workspace.root, resolve(top, f));
+        const patch = git(top, ...args, "-U0", "--", ":(literal)" + f);
         const changed = patch.split("\n").filter(l => /^[+-][^+-]/.test(l)).join("\n");
         paths.set(name, (paths.get(name) ?? "") + "\n" + changed);
       }
     }
-    const added = git(dir, "ls-files", "--others", "--exclude-standard", "-z", "--", ".").split("\0").filter(Boolean);
+    const added = git(top, "ls-files", "--others", "--exclude-standard", "-z", "--", ...scope).split("\0").filter(Boolean);
     for (const f of added) {
-      const file = resolve(dir, f);
+      const file = resolve(top, f);
       const name = relative(workspace.root, file);
       const readable = /\.(?:[cm]?[jt]sx?|[su]?vue|uts|css|scss|html|svelte)$/i.test(f) &&
         realpathSync(file) === file && statSync(file).isFile() && statSync(file).size < 512 * 1024;

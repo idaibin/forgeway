@@ -1,9 +1,10 @@
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { catalog, changes, affected, inside, group, requireInput } from "./frontend-catalog.mjs";
+import { catalog, changes, affected, group, requireInput } from "./frontend-catalog.mjs";
+import { frontendCheck, missingTest, projectCheck } from "./frontend-check.mjs";
 
 const schema = "forgeway-frontend/1";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -18,14 +19,14 @@ function select(workspace, options, paths) {
   const explicit = options.all || groups.length || ids.length;
   const cases = [], checks = [], selection = [];
   // A profile can change shared checks and callers even alongside an app-only diff.
-  const productPaths = [...paths].filter(([file]) => !/(^|\/)AGENTS\.md$/.test(file));
+  const productPaths = [...paths].filter(([file]) => !/(^|\/)AGENTS(?:\.override)?\.md$/.test(file));
   const inputs = productPaths.length ? productPaths : [...paths];
   for (const app of workspace.apps) {
     if (apps.length && !apps.includes(app.app)) continue;
     const relevant = inputs.filter(([p]) => app.paths.some(dir => p.startsWith(dir)) ||
       !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
     if (!explicit && !relevant.length) continue;
-    const impact = !explicit && affected(relevant, app.always);
+    const impact = !explicit && productPaths.length && affected(relevant, app.always);
     const picked = app.rows.filter(c => explicit
       ? options.all || groups.includes(group(c.id)) || ids.includes(c.id)
       : !impact || impact.has(group(c.id)));
@@ -49,10 +50,8 @@ function execute(workspace, check) {
   const cwd = workspace.runFromRoot ? workspace.root : workspace.dir;
   const paths = check.files.map(f => resolve(workspace.dir, f));
   const setup = check.browser && workspace.browserSetup && resolve(workspace.dir, workspace.browserSetup);
-  for (const file of setup ? [setup, ...paths] : paths) {
-    if (!inside(workspace.dir, file) || !statSync(file, { throwIfNoEntry: false })?.isFile() || realpathSync(file) !== file)
-      return { status: "BLOCKED", reason: "Missing or non-local test: " + relative(workspace.dir, file) };
-  }
+  const absent = missingTest(workspace, check);
+  if (absent) return { status: "BLOCKED", reason: "Missing or non-local test: " + absent };
   const env = { ...process.env };
   if (workspace.sourceRootEnv) env[workspace.sourceRootEnv] = workspace.root;
   const args = ["--test", "--test-concurrency=1", "--test-reporter=tap"];
@@ -113,7 +112,13 @@ function summarize(report) {
 }
 
 export function frontendCommand(action, args) {
-  requireInput(["plan", "test", "review", "report"].includes(action), "Expected frontend plan|test|review|report");
+  if (action === "check") {
+    parseArgs({ args, options: { compact: { type: "boolean" } } });
+    const check = frontendCheck(process.cwd());
+    if (!check.valid) process.exitCode = 3;
+    return { schema_version: schema, action, ...check };
+  }
+  requireInput(["plan", "test", "review", "report"].includes(action), "Expected frontend check|plan|test|review|report");
   const flag = { type: "boolean" }, value = { type: "string" };
   const { values: options } = parseArgs({ args, options: {
     ...action === "report" ? { input: value } : {
@@ -139,7 +144,8 @@ export function frontendCommand(action, args) {
   const workspace = catalog(process.cwd(), options.profile);
   const { paths, revisions } = changes(workspace, options);
   const { cases, checks, selection } = select(workspace, options, paths);
-  const gaps = [];
+  const registration = workspace.file ? projectCheck(workspace) : undefined;
+  const gaps = [...(registration?.issues ?? [])];
   if (!workspace.file) gaps.push("Generic catalog only. Verify project-specific tests and expectations.");
   if (!cases.length) gaps.push("No matching changes. Check the review base, --file, --group or --all.");
   const basis = {
@@ -160,7 +166,7 @@ export function frontendCommand(action, args) {
     if (unmapped.length) gaps.push(entry.app + ": no native mapping for " + unmapped.join(","));
   }
   const results = cases.map(({ app, id }) => ({ app, id, variant: "default", status: "NOT RUN" }));
-  const report = { schema_version: schema, action, basis, selection, gaps, checks, cases, results };
+  const report = { schema_version: schema, action, basis, registration, selection, gaps, checks, cases, results };
   report.summary = summarize(report);
   if (report.summary.native.FAIL) process.exitCode = 1;
   else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;

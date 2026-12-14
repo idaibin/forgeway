@@ -74,6 +74,7 @@ function help() {
     schema_version: CLI_VERSION,
     usage: [
       "forgeway version",
+      "forgeway frontend check [--compact]",
       "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path>] [--profile <path>] [--browser] [--summary]",
       "forgeway frontend report [--input <run.json>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",
@@ -590,7 +591,15 @@ async function main() {
   if (area === "artifact" && flags.output !== undefined) fail("artifact commands emit stdout only", "ARTIFACT_INPUT_INVALID");
   if (!area || area === "help" || one(flags, "help")) return emit(help(), flags);
   if (area === "version") return emit({ schema_version: CLI_VERSION, graph_version: GRAPH_VERSION }, flags);
-  if (area === "init" || area === "workspace") return emit(workspaceCommand(positionals, flags), flags);
+  if (area === "init" || area === "workspace") {
+    const result = workspaceCommand(positionals, flags);
+    if (area === "workspace" && action === "guidance" && flags.apply) {
+      const { afterGuidance } = await import("./frontend-check.mjs");
+      result.frontend = afterGuidance(result.target_root);
+      if (result.frontend?.valid === false) process.exitCode = 3;
+    }
+    return emit(result, flags);
+  }
   if (area === "profile") {
     const result = profileCommand(positionals, flags);
     emit(result, flags);

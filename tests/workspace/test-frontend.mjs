@@ -139,6 +139,93 @@ test("trusted native tests run only for matching groups, browser is gated and sk
   run(3, "test", "--group", "FORM");
 });
 
+test("upgrades preserve project links, check all entry points, and never start suites", t => {
+  const { cwd, profile, put, run } = fixture(t);
+  const entry = "[cases](tests/forgeway.frontend.json) `forgeway frontend plan` " +
+    "`forgeway frontend test` `forgeway frontend review`\n";
+  put("AGENTS.md", entry);
+  profile({ web: { checks: [{ groups: ["FORM"], files: ["fields.test.mjs"] }] } });
+  put("tests/fields.test.mjs", 'import fs from "node:fs"; fs.writeFileSync("ran","yes")');
+  assert.equal(run(3, "check").valid, false);
+  const guidance = (code, ...args) => {
+    const out = spawnSync(process.execPath, [cli, "workspace", "guidance", ".", ...args], { cwd, encoding: "utf8" });
+    assert.equal(out.status, code, out.stderr);
+    return JSON.parse(out.stdout);
+  };
+  const applied = guidance(0, "--apply", "--expect", guidance(0).current_sha256);
+  assert.equal(applied.frontend.valid, true);
+  assert.equal(guidance(0).changed, false);
+  const check = run(0, "check");
+  assert.deepEqual(check.entries, ["AGENTS.md"]);
+  assert.equal(check.rules[0].status, "current");
+  assert.equal(check.selection[0].checks, 1);
+  assert.equal(run(0, "plan", "--file", "src/form.ts").registration.valid, true);
+  assert.ok(!existsSync(join(cwd, "tests/ran")));
+  const rules = applied.managed_rules;
+  put("AGENTS.md", entry.replace("frontend review", "review") + "\n" + rules);
+  assert.match(run(3, "check").issues.join(), /missing frontend review/);
+  put("AGENTS.md", entry.replace("tests/", "other/") + "\n" + rules);
+  assert.match(run(3, "check").issues.join(), /No AGENTS.md link/);
+  assert.equal(guidance(3, "--apply", "--expect", guidance(0).current_sha256).frontend.valid, false);
+  put("AGENTS.md", entry + "\n" + rules);
+  put("AGENTS.override.md", "override");
+  assert.match(run(3, "check").issues.join(), /override/);
+  rmSync(join(cwd, "AGENTS.override.md"));
+  rmSync(join(cwd, "tests/fields.test.mjs"));
+  assert.match(run(3, "check").issues.join(), /fields.test.mjs/);
+  assert.ok(!existsSync(join(cwd, "tests/ran")));
+});
+
+test("parent checks only named repositories and follows linked Web guidance", t => {
+  const { cwd, put, run } = fixture(t);
+  // A local container with one explicitly linked repository and an unrelated sibling.
+  rmSync(join(cwd, ".git"), { recursive: true });
+  const parent = "Run `forgeway frontend check`. [web](site/AGENTS.md)\n";
+  put("AGENTS.md", parent);
+  put("other/AGENTS.md", "unrelated");
+  put("site/AGENTS.md", "[checks](apps/web/AGENTS.md)\n");
+  put("site/apps/web/AGENTS.md", "[cases](tests/forgeway.frontend.json) " +
+    "`forgeway frontend plan` `forgeway frontend test` `forgeway frontend review`\n");
+  put("site/apps/web/tests/forgeway.frontend.json", JSON.stringify({
+    sourceRoot: "..", apps: { web: { checks: [{ groups: ["FORM"], files: ["local.test.mjs"] }] } }
+  }));
+  put("site/apps/web/tests/local.test.mjs", 'throw Error("never load in a check")');
+  execFileSync("git", ["init", "-q", "site"], { cwd });
+  const guidance = (...args) => JSON.parse(execFileSync(process.execPath,
+    [cli, "workspace", "guidance", "site", ...args], { cwd, encoding: "utf8" }));
+  const result = guidance("--apply", "--expect", guidance().current_sha256);
+  const checked = run(0, "check");
+  assert.deepEqual(checked.projects.map(p => p.project), ["site"]);
+  assert.deepEqual(checked.projects[0].entries, ["apps/web/AGENTS.md"]);
+  put("AGENTS.md", parent + "[missing](missing/AGENTS.md)");
+  assert.match(run(3, "check").issues.join(), /missing/);
+  put("AGENTS.md", parent);
+  put("site/AGENTS.md", result.managed_rules);
+  assert.match(run(3, "check").projects[0].issues.join(), /No AGENTS.md link/);
+});
+
+test("nested project notices inherited instructions without selecting sibling code", t => {
+  const { git, put, run } = fixture(t);
+  put("apps/web/tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", apps: { web: {} } }));
+  put("AGENTS.md", "baseline");
+  git("add", ".");
+  git("commit", "-qm", "app");
+  put("apps/server/session.js", "login");
+  assert.equal(run(0, "plan").summary.templates, 0);
+  put("AGENTS.md", "check form changes");
+  const plan = run(0, "plan");
+  assert.deepEqual(plan.basis.changed, ["../../AGENTS.md"]);
+  assert.deepEqual(plan.cases, run(0, "plan", "--all").cases);
+  git("add", "AGENTS.md");
+  assert.deepEqual(run(0, "plan").cases, plan.cases);
+  git("commit", "-qm", "rules");
+  assert.deepEqual(run(0, "plan", "--base", "HEAD^").cases, plan.cases);
+  put("apps/AGENTS.override.md", "override");
+  assert.deepEqual(run(0, "plan").basis.changed, ["../AGENTS.override.md"]);
+  put("apps/web/button.vue", "<button/>");
+  assert.deepEqual(run(0, "plan").basis.changed, ["../AGENTS.override.md", "button.vue"]);
+});
+
 test("reports preserve the selected denominator, split variants and require evidence", t => {
   const { put, run } = fixture(t);
   const input = run(0, "plan", "--id", "CAR-16");
