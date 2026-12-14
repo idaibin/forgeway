@@ -36,13 +36,24 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], 145);
+  assert.equal(all.summary.counts["NOT RUN"], 146);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
     ["--app", "missing"], ["--help", "--output", "leak"], ["--file", "../other"]]) run(2, "plan", ...args);
   assert.ok(!existsSync(join(cwd, "leak")));
   run(3, "test", "--all");
+});
+
+test("icon and text clipping is a shared case selected by group, id and style changes", t => {
+  const { put, run } = fixture(t);
+  const clip = run(0, "plan", "--id", "COMP-16").cases;
+  assert.equal(clip.length, 1);
+  assert.match(clip[0].title + clip[0].steps + clip[0].expect, /裁切/);
+  assert.equal(clip[0].evidence, "源图机");
+  assert.ok(run(0, "plan", "--group", "COMP").cases.some(c => c.id === "COMP-16"));
+  put("src/like-icon.css", ".like-icon { transform: translateY(-4rpx); overflow: hidden }");
+  assert.ok(run(0, "plan", "--changed").cases.some(c => c.id === "COMP-16"));
 });
 
 test("committed, staged, unstaged, removed and new files including spaces contribute to impact", t => {
