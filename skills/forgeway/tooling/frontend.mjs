@@ -12,6 +12,13 @@ const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
 const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
 const key = c => c.app + "/" + c.id;
 
+// Restated acceptance for the few cases whose outcome is easy to read past. Only ids a plan actually
+// selected are stated, so an unrelated selection stays silent.
+const acceptanceOf = new Map([
+  ["COMP-17", "只合并可证等价的重复自有层，保留组件库生成节点与承担布局、语义、定位、事件的节点；内容、图标、尺寸、配置、点击、长按、排序与焦点须与改造前逐项对照等价。"],
+  ["QUALITY-02", "点击或触摸松开后不残留键盘焦点框、高亮或自定义按键效果；普通 Web 与移动端不额外测键盘，缺少自定义键盘支持不判缺陷；保留输入框正常聚焦输入、原生键盘焦点、按压反馈与业务选中态。"]
+]);
+
 // Only explicit test paths constrain native execution. A changed test in a Git
 // diff is still a change to the product's regression coverage.
 function nativeTargets(workspace, options, paths, apps) {
@@ -148,7 +155,11 @@ function summarize(report) {
     requireInput(statuses.includes(check.status), "Invalid check status");
     native[check.status] = (native[check.status] || 0) + 1;
   }
-  return { templates: ids.size, instances: seen.size, counts, native };
+  const acceptance = [...new Set(report.cases.map(c => c.id))]
+    .filter(id => acceptanceOf.has(id))
+    .map(id => ({ id, requirement: acceptanceOf.get(id) }));
+  return { templates: ids.size, instances: seen.size, counts, native,
+    ...(acceptance.length ? { key_acceptance: acceptance } : {}) };
 }
 
 export function frontendCommand(action, args) {

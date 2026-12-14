@@ -188,6 +188,50 @@ test("keyboard-specific work is opt-in for mobile and ordinary web", t => {
   }
 });
 
+test("summary states key acceptance only for selected cases, once across applications", t => {
+  const { git, profile, put, run } = fixture(t);
+  // Nothing selected that carries a restated requirement: the summary stays silent.
+  assert.equal(run(0, "plan").summary.key_acceptance, undefined);
+  assert.equal(run(0, "plan", "--id", "CAR-16").summary.key_acceptance, undefined);
+  const picked = run(0, "plan", "--id", "COMP-17,QUALITY-02");
+  const compact = run(0, "plan", "--id", "COMP-17,QUALITY-02", "--summary", "--compact");
+  assert.deepEqual(compact.summary, picked.summary);
+  assert.equal(compact.cases, undefined);
+  assert.equal(compact.results, undefined);
+  assert.deepEqual(picked.summary.key_acceptance.map(r => r.id).sort(), ["COMP-17", "QUALITY-02"]);
+  const requirement = id => picked.summary.key_acceptance.find(r => r.id === id).requirement;
+  assert.match(requirement("COMP-17"), /重复自有层/);
+  assert.match(requirement("COMP-17"), /配置/);
+  assert.match(requirement("COMP-17"), /点击/);
+  assert.match(requirement("COMP-17"), /对照/);
+  assert.match(requirement("QUALITY-02"), /点击或触摸/);
+  assert.match(requirement("QUALITY-02"), /不残留键盘焦点框/);
+  assert.match(requirement("QUALITY-02"), /自定义按键效果/);
+  assert.match(requirement("QUALITY-02"), /不额外测键盘/);
+  assert.match(requirement("QUALITY-02"), /输入框正常聚焦输入/);
+  assert.match(requirement("QUALITY-02"), /按压反馈/);
+  assert.match(requirement("QUALITY-02"), /业务选中态/);
+  // Selection and statuses stay untouched.
+  assert.deepEqual(picked.cases.map(c => c.id).sort(), ["COMP-17", "QUALITY-02"]);
+  assert.deepEqual(picked.summary.counts, { PASS: 0, FAIL: 0, BLOCKED: 0, "NOT RUN": 2, "N/A": 0 });
+  // The same case selected by two applications is stated once.
+  profile({ one: { paths: ["one/"] }, two: { paths: ["two/"] } });
+  const both = run(0, "plan", "--id", "COMP-17");
+  assert.deepEqual(both.selection.map(s => s.app), ["one", "two"]);
+  assert.equal(both.cases.length, 2);
+  assert.deepEqual(both.summary.key_acceptance.map(r => r.id), ["COMP-17"]);
+  // Execution and review carry the same requirement.
+  profile({ web: { paths: ["src/"], checks: [{ groups: ["COMP"], files: ["ui.test.mjs"] }] } });
+  put("tests/ui.test.mjs", 'import test from "node:test"; test("layer", () => {})');
+  git("add", "tests");
+  git("commit", "-qm", "register");
+  for (const action of ["test", "review"]) {
+    const executed = run(0, action, "--id", "COMP-17", "--summary", "--compact");
+    assert.deepEqual(executed.summary.key_acceptance.map(r => r.id), ["COMP-17"], action);
+    assert.equal(executed.summary.native.PASS, 1, action);
+  }
+});
+
 test("committed, staged, unstaged, removed and new files including spaces contribute to impact", t => {
   const { git, put, run, cwd } = fixture(t);
   put("src/session.js", "export const logout = 1");
