@@ -1,40 +1,14 @@
 # {{FEATURE_NAME}}
 
-## Goal and implementation slice
-## Users and scenarios
-## Confirmed decisions and rationale
-## Scope and non-goals
-## Main and failure flows
-## Business rules and permissions
-## Applicable business scenarios
+## Goal and scope
+Who needs what outcome? What is excluded? Link the accepted decision and any formal Requirement.
 
-Consult `standards/business-scenarios.md` in the resolved Forgeway source package for
-affected scenarios only. In the project artifact, reference its current accepted decisions
-and authority locations; do not copy a template-relative package link into the project.
+## Business logic
+Describe the changed rules, including relevant state, permission, data and failure or recovery effects.
+Reference accepted scenario decisions. For exceptions, state why and what happens instead.
 
-| Scenario | Applicable / Not applicable / Open | Behavior or exception and rationale | Owner / decision reference | Acceptance reference |
-| --- | --- | --- | --- | --- |
+## Observable acceptance
+What should users observe for each changed outcome, including applicable exceptions and denials?
 
-Record list/query/detail behavior and state/action/role rules when applicable.
-Keep API fields, public import paths and reuse implementation choices with technical owners.
-
-## UI states and evidence
-## User-visible data effects
-## Affected product surfaces and dependencies
-## Acceptance criteria
-## Assumptions, open questions, rejected and deferred decisions
-## Product readiness
-
-- Status: `Ready | Not Ready`
-- Product/Requirement owner and blocking decisions:
-
-## UI applicability
-
-- Status: `applicable | not-applicable`
-- UI authority reference, or owner decision reference and reason:
-
-## Implementation entry for {{IMPLEMENTATION_SLICE}}
-
-- Product readiness reference and status:
-- UI readiness reference and status when applicable:
-- Result: `Ready | Not Ready`
+## Open decisions (omit if none)
+Which business question remains, and who can resolve it?
