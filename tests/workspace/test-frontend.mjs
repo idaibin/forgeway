@@ -36,13 +36,28 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], 147);
+  assert.equal(all.summary.counts["NOT RUN"], all.cases.length);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
     ["--app", "missing"], ["--help", "--output", "leak"], ["--file", "../other"]]) run(2, "plan", ...args);
   assert.ok(!existsSync(join(cwd, "leak")));
   run(3, "test", "--all");
+});
+
+test("initialization failure, same-address history and HTTP cache select independent evidence", t => {
+  const { put, run } = fixture(t);
+  const plan = run(0, "plan", "--id", "STATE-19,NAV-12,QUALITY-15");
+  const cases = new Map(plan.cases.map(row => [row.id, row]));
+  assert.equal(cases.size, 3);
+  assert.match(cases.get("STATE-19").expect, /永久忙态/);
+  assert.match(cases.get("NAV-12").steps, /URL 相同但身份不同/);
+  assert.match(cases.get("QUALITY-15").expect, /不能用应用内缓存/);
+  put("src/history.js", "export const historyState = {};");
+  put("src/loading.js", "export const loading = false;");
+  const changed = run(0, "plan");
+  assert.ok(changed.cases.some(c => c.id === "STATE-19"));
+  assert.ok(changed.cases.some(c => c.id === "NAV-12"));
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {

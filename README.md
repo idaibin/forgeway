@@ -12,7 +12,7 @@ npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --global -
 
 用户级入口是 `~/.agents/skills/forgeway`。已有受管安装就沿原方式更新同一路径，不再到各项目重复安装。只有团队明确要随项目分发时，才在项目根目录执行不带 `--global` 的安装命令，入口为 `.agents/skills/forgeway`。不要同时保留可被同一工作目录发现的两份同名 Skill。
 
-Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请对同一份安装使用 Node.js 24.22.3 和 npm 12.0.1。下面以用户级安装为例：
+Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请使用符合包中 `engines.node` 的受支持 Node.js 与能读取锁文件的兼容 npm。依赖按锁文件安装，不要求固定补丁版本。下面以用户级安装为例：
 
 ```sh
 FORGEWAY_DIR="$HOME/.agents/skills/forgeway"

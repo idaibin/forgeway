@@ -71,8 +71,8 @@ additional modified files.
 For dependency preparation or retained-runtime verification, use the
 [project-managed development toolchain](#development-toolchain-and-checks).
 The installer preserves `package.json` and resolves `npm` through `PATH`; the
-declared npm's `ci` and `ls` enforce that package's `devEngines`. The `engines.node`
-consumer floor does not by itself validate this separate npm process. `--check`
+installation uses that npm's `ci` and `ls` with the checked-in lockfile.
+The Node engine floor does not by itself validate this separate npm process. `--check`
 does not invoke npm, so preview success does not verify this prerequisite or minimum-runtime CLI behavior.
 
 ### Repeat a managed Forgeway update
@@ -227,11 +227,10 @@ outputs and are not committed. Tests are not shipped in the installed Skill pack
 
 ## Development toolchain and checks
 
-The Skill's `package.json` owns the development Node pin through `devEngines.runtime`
-and the npm pin through `packageManager`; `package-lock.json` owns dependencies.
-Check `node --version`, `npm --version` and the CLI `--help` from this repository.
-The declared runtime engine floor is distinct from the fixed development version;
-a pass on the development version does not prove every supported lower version.
+Use a supported Node release within the package's `engines.node` range and a
+compatible npm that can install the checked-in `package-lock.json`; do not pin
+a toolchain patch version for ordinary maintenance. Record the actual versions
+and exit codes. A pass on one pair is not proof of the entire range.
 Prepare the locked dependencies and run checks from the maintenance repository root:
 
 ```sh
