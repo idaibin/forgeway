@@ -36,13 +36,25 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], 147);
+  assert.equal(all.summary.counts["NOT RUN"], all.cases.length);
+  assert.equal(new Set(all.cases.map(c => c.id)).size, all.cases.length);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
     ["--app", "missing"], ["--help", "--output", "leak"], ["--file", "../other"]]) run(2, "plan", ...args);
   assert.ok(!existsSync(join(cwd, "leak")));
   run(3, "test", "--all");
+});
+
+test("new frontend cases are discoverable and opt in per application", t => {
+  const { run, profile } = fixture(t);
+  const all = run(0, "plan", "--all");
+  const optional = ["AUTH-20", "NAV-13", "QUALITY-15"];
+  assert.ok(optional.every(id => all.cases.some(c => c.id === id)));
+  profile({ generic: {} });
+  assert.ok(!run(0, "plan", "--all").cases.some(c => optional.includes(c.id)));
+  profile({ generic: { include: optional } });
+  assert.deepEqual(run(0, "plan", "--id", optional.join(",")).cases.map(c => c.id).sort(), optional);
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {

@@ -12,7 +12,7 @@ npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --global -
 
 用户级入口是 `~/.agents/skills/forgeway`。已有受管安装就沿原方式更新同一路径，不再到各项目重复安装。只有团队明确要随项目分发时，才在项目根目录执行不带 `--global` 的安装命令，入口为 `.agents/skills/forgeway`。不要同时保留可被同一工作目录发现的两份同名 Skill。
 
-Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请对同一份安装使用 Node.js 24.22.3 和 npm 12.0.1。下面以用户级安装为例：
+Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，使用满足该包 `engines` 的最新兼容稳定 Node.js，以及能够按包锁安装的配套 npm。下面以用户级安装为例：
 
 ```sh
 FORGEWAY_DIR="$HOME/.agents/skills/forgeway"
@@ -20,7 +20,7 @@ npm --prefix "$FORGEWAY_DIR" ci --omit=dev --ignore-scripts
 node "$FORGEWAY_DIR/tooling/forgeway.mjs" version
 ```
 
-本地已有本仓源码时，也可从仓库根目录一次安装或更新 Skill、依赖和命令。使用上述 Node 和 npm 版本，并将 `~/.local/bin` 加入 PATH。
+本地已有本仓源码时，也可从仓库根目录一次安装或更新 Skill、依赖和命令。使用上述兼容工具链，并将 `~/.local/bin` 加入 PATH。
 
 ```sh
 node skills/forgeway/scripts/install-skill.mjs --target "$HOME/.agents/skills/forgeway" --bin-dir "$HOME/.local/bin"
@@ -41,7 +41,7 @@ forgeway version
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
+在仓库根目录使用维护项目声明范围内的最新兼容工具链安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
 
 ```sh
 npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
