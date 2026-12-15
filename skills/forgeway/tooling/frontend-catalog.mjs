@@ -119,13 +119,14 @@ const topics = {
   KA: /keep.?alive|cache|activat|scroll|pageshow|visibility|route|popstate|缓存|保活/i,
   IOS: /ios|iphone|safari|webkit|webview|pageshow|popstate|白屏/i,
   STATE: /state|store|loading|fetch|async|promise|submit|upload|query|dialog|modal|异步/i,
+  START: /\bbootstrap\b|initApp|initializeApp|应用初始化/i,
   BIZ: /views?\/|pages?\/|business|dashboard|report|home|catalog|detail|service|\/api\/|业务/i
 };
 // Extensions are matched at the end of the file path only, so a name that merely starts with one keeps the full-scope fallback.
 const extensions = {
   COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i,
   SPACE: /\.s?css$/i,
-  STATE: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
+  START: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
 };
 export function affected(paths, always) {
   const groups = new Set(["BASE", "FG", "CLOSE", "QUALITY", ...always]);

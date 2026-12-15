@@ -50,17 +50,17 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
 
 test("initialization failure, same-address history and HTTP cache select independent evidence", t => {
   const { put, run, cwd, profile } = fixture(t);
-  const plan = run(0, "plan", "--id", "STATE-19,NAV-12,QUALITY-15");
+  const plan = run(0, "plan", "--id", "START-01,NAV-12,QUALITY-15");
   const cases = new Map(plan.cases.map(row => [row.id, row]));
   assert.equal(cases.size, 3);
-  assert.match(cases.get("STATE-19").expect, /永久忙态/);
+  assert.match(cases.get("START-01").expect, /永久忙态/);
   assert.match(cases.get("NAV-12").steps, /URL 相同但身份不同/);
   assert.match(cases.get("QUALITY-15").expect, /应用内缓存和历史恢复不算 HTTP 缓存命中/);
   for (const file of ["src/App.vue", "src/bootstrap.ts"]) {
     put(file, "initApp();");
     const startup = run(0, "plan");
     assert.equal(startup.selection[0].mode, "changed", file);
-    assert.ok(startup.cases.some(c => c.id === "STATE-19"), file);
+    assert.ok(startup.cases.some(c => c.id === "START-01"), file);
     assert.ok(!startup.cases.some(c => c.id === "NAV-12"), file);
     rmSync(join(cwd, file));
   }
@@ -68,13 +68,19 @@ test("initialization failure, same-address history and HTTP cache select indepen
   const history = run(0, "plan");
   assert.equal(history.selection[0].mode, "changed");
   assert.ok(history.cases.some(c => c.id === "NAV-12"));
-  assert.ok(!history.cases.some(c => c.id === "STATE-19"));
+  assert.ok(!history.cases.some(c => c.id === "START-01"));
   profile({ web: {} });
   const absent = run(0, "plan", "--all");
   assert.ok(!absent.cases.some(c => c.id === "QUALITY-15"));
-  profile({ web: { include: ["QUALITY-15"] } });
+  profile({ web: {
+    include: ["QUALITY-15"],
+    cases: [{ id: "STATE-19", title: "Project upload", steps: "Choose several files",
+      expect: "The model retains file identities", evidence: "态" }]
+  } });
   const optedIn = run(0, "plan", "--all");
   assert.ok(optedIn.cases.some(c => c.id === "QUALITY-15"));
+  assert.equal(optedIn.cases.find(c => c.id === "STATE-19")?.title, "Project upload");
+  assert.ok(optedIn.cases.some(c => c.id === "START-01"));
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {
