@@ -40,7 +40,8 @@ const sharedRule = scenario => (scenario === "normal" ? ".row-icon { transform: 
 const consumerOverride = scenario => (scenario === "partial" ? ".list-row .row-icon { transform: none; }" : "");
 // Counterexample mutations deliberately break one guard each.
 const mutationCss = mutation => mutation === "downward-shift" ? ".row-icon { transform: translateY(4px); }"
-  : mutation === "layout-changed" ? ".row-icon { width: 24px; }" : "";
+  : mutation === "layout-changed" ? ".row-icon { width: 24px; }"
+  : mutation === "text-clipped" ? ".list-row .row-text { line-height: 12px; }" : "";
 
 const html = (scenario, fontSize, theme, copy, mutation = "none") => `<!doctype html>
 <html lang="zh-CN" data-theme="${theme}">
@@ -48,7 +49,8 @@ const html = (scenario, fontSize, theme, copy, mutation = "none") => `<!doctype 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { --row-height: 24px; --icon-size: 20px; --gap: 8px; }
+/* Keep text sizing and the fixed icon clipping boundary independent. */
+:root { --row-height: max(24px, 1.4rem); --icon-size: 20px; --gap: 8px; }
 html { font-size: ${fontSize}px; }
 body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; }
 [data-theme="light"] { --surface: #ffffff; --ink: #1f2329; --accent: #d93025; }
@@ -68,9 +70,9 @@ ${mutationCss(mutation)}
 </style>
 </head>
 <body>
-<div class="consumer list-row" data-consumer="list-row"><div class="row"><span class="row-icon" data-icon></span><span class="row-text" title="${copy}">${copy}</span></div></div>
+<div class="consumer list-row" data-consumer="list-row"><div class="row"><span class="icon-slot"><span class="row-icon" data-icon></span></span><span class="row-text" title="${copy}">${copy}</span></div></div>
 <div class="consumer card-head" data-consumer="card-head"><div class="row"><span class="icon-slot"><span class="row-icon" data-icon></span></span><span class="row-text" title="${copy}">${copy}</span></div></div>
-${mutation === "missing-consumer" ? "" : `<div class="consumer action-bar" data-consumer="action-bar"><div class="row"><span class="row-icon" data-icon></span><span class="row-text" title="${copy}">${copy}</span></div></div>`}
+${mutation === "missing-consumer" ? "" : `<div class="consumer action-bar" data-consumer="action-bar"><div class="row"><span class="icon-slot"><span class="row-icon" data-icon></span></span><span class="row-text" title="${copy}">${copy}</span></div></div>`}
 </body>
 </html>
 `;
@@ -227,12 +229,15 @@ try {
   if (values.scenario === "all") {
     await page.setViewportSize({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
     const normalOnce = await measureOnce("normal", "none", VIEWPORTS[0], 16, "light", "short");
-    for (const [mutation, guard] of [["missing-consumer", "expected-consumers"], ["downward-shift", "fault-signature"], ["layout-changed", "layout-invariance"]]) {
-      const faultyOnce = await measureOnce("faulty", mutation, VIEWPORTS[0], 16, "light", "short");
-      const verdict = evaluate([normalOnce, faultyOnce]);
+    for (const [mutation, guard] of [["missing-consumer", "expected-consumers"], ["downward-shift", "fault-signature"],
+      ["layout-changed", "layout-invariance"], ["text-clipped", "text-line-cut"]]) {
+      const variant = await measureOnce(mutation === "text-clipped" ? "normal" : "faulty", mutation, VIEWPORTS[0], 16, "light", "short");
+      const verdict = evaluate([normalOnce, variant]);
       const rejected = guard === "expected-consumers" ? verdict.missing.length > 0
         : guard === "fault-signature" ? verdict.behaviour.faulty === false
-        : verdict.layoutInvariant === false;
+        : guard === "layout-invariance" ? verdict.layoutInvariant === false
+        : variant.consumers.find(row => row.consumer === "list-row").violations.some(v => v.kind === "text-line-cut")
+          && verdict.behaviour.normal === false;
       counterexamples.push({ mutation, guard, rejected, missing_consumers: verdict.missing,
         behaviour: verdict.behaviour, layout_invariant: verdict.layoutInvariant });
       assert.equal(rejected, true, `guard ${guard} must reject ${mutation}`);
