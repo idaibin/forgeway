@@ -122,7 +122,11 @@ const topics = {
   BIZ: /views?\/|pages?\/|business|dashboard|report|home|catalog|detail|service|\/api\/|业务/i
 };
 // Extensions are matched at the end of the file path only, so a name that merely starts with one keeps the full-scope fallback.
-const extensions = { COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i, SPACE: /\.s?css$/i };
+const extensions = {
+  COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i,
+  SPACE: /\.s?css$/i,
+  STATE: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
+};
 export function affected(paths, always) {
   const groups = new Set(["BASE", "FG", "CLOSE", "QUALITY", ...always]);
   const matches = new Set();

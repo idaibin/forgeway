@@ -36,7 +36,10 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], all.cases.length);
+  const catalog = readFileSync(new URL("../../skills/forgeway/standards/frontend-cases.md", import.meta.url), "utf8");
+  const catalogIds = [...catalog.matchAll(/^\| ([A-Z]+-\d{2}) \|/gm)].map(([, id]) => id);
+  assert.deepEqual(all.cases.map(row => row.id).sort(), catalogIds.sort());
+  assert.equal(all.summary.counts["NOT RUN"], catalogIds.length);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
@@ -46,18 +49,32 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
 });
 
 test("initialization failure, same-address history and HTTP cache select independent evidence", t => {
-  const { put, run } = fixture(t);
+  const { put, run, cwd, profile } = fixture(t);
   const plan = run(0, "plan", "--id", "STATE-19,NAV-12,QUALITY-15");
   const cases = new Map(plan.cases.map(row => [row.id, row]));
   assert.equal(cases.size, 3);
   assert.match(cases.get("STATE-19").expect, /永久忙态/);
   assert.match(cases.get("NAV-12").steps, /URL 相同但身份不同/);
-  assert.match(cases.get("QUALITY-15").expect, /不能用应用内缓存/);
-  put("src/history.js", "export const historyState = {};");
-  put("src/loading.js", "export const loading = false;");
-  const changed = run(0, "plan");
-  assert.ok(changed.cases.some(c => c.id === "STATE-19"));
-  assert.ok(changed.cases.some(c => c.id === "NAV-12"));
+  assert.match(cases.get("QUALITY-15").expect, /应用内缓存和历史恢复不算 HTTP 缓存命中/);
+  for (const file of ["src/App.vue", "src/bootstrap.ts"]) {
+    put(file, "initApp();");
+    const startup = run(0, "plan");
+    assert.equal(startup.selection[0].mode, "changed", file);
+    assert.ok(startup.cases.some(c => c.id === "STATE-19"), file);
+    assert.ok(!startup.cases.some(c => c.id === "NAV-12"), file);
+    rmSync(join(cwd, file));
+  }
+  put("src/router.ts", "export const route = '/list';");
+  const history = run(0, "plan");
+  assert.equal(history.selection[0].mode, "changed");
+  assert.ok(history.cases.some(c => c.id === "NAV-12"));
+  assert.ok(!history.cases.some(c => c.id === "STATE-19"));
+  profile({ web: {} });
+  const absent = run(0, "plan", "--all");
+  assert.ok(!absent.cases.some(c => c.id === "QUALITY-15"));
+  profile({ web: { include: ["QUALITY-15"] } });
+  const optedIn = run(0, "plan", "--all");
+  assert.ok(optedIn.cases.some(c => c.id === "QUALITY-15"));
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {
