@@ -736,3 +736,57 @@ test("reports preserve the selected denominator, split variants and require evid
   input.cases.length = 0;
   report(2, []);
 });
+
+test("reports preserve native checks independently of manual product results", t => {
+  const { git, put, run, profile } = fixture(t);
+  profile({ web: { checks: ["field", "control"].map(file => ({ groups: ["FORM"], files: [file + ".test.mjs"] })) } });
+  const good = 'import test from "node:test"; test("ok", () => {})';
+  put("tests/field.test.mjs", 'import test from "node:test"; test("bad", () => { throw Error("fixture") })');
+  put("tests/control.test.mjs", good);
+  const report = (code, input, checks = input.checks, native = input.summary.native) => {
+    const results = input.results.map(row => ({ ...row, status: "PASS", actual: "manual", evidence: ["fixture"] }));
+    put("run.json", JSON.stringify({ ...input, results, checks, summary: { ...input.summary, native } }));
+    return run(code, "report", "--input", "run.json");
+  };
+  const args = ["--id", "FORM-01"];
+  git("add", "tests");
+  git("commit", "-qm", "failure control");
+  const plan = run(0, "plan", ...args);
+  const failed = run(1, "test", ...args);
+  assert.deepEqual(plan.basis, failed.basis);
+  const [bad, ok] = failed.checks;
+  report(3, plan);
+  report(1, failed);
+  report(2, failed, [ok]);
+  report(2, failed, [ok, ok], { PASS: 2 });
+  report(2, failed, [{ ...bad, files: ["other.test.mjs"] }, ok]);
+  report(2, failed, [{ ...bad, status: "PASS" }, ok], { PASS: 2 });
+  report(2, failed, [{ ...bad, status: "N/A", reason: "skip" }, ok], { "N/A": 1, PASS: 1 });
+  put("tests/field.test.mjs", good);
+  git("add", "tests");
+  git("commit", "-qm", "success control");
+  const passed = run(0, "test", ...args);
+  assert.notEqual(passed.basis.revisions[0].head, failed.basis.revisions[0].head);
+  assert.equal(passed.basis.checks_sha256, failed.basis.checks_sha256);
+  report(2, failed, passed.checks, passed.summary.native);
+  report(2, { ...failed, basis: passed.basis, native_result_sha256: passed.native_result_sha256 });
+  report(2, { ...passed, native_result_sha256: undefined });
+  report(0, passed);
+  const [first, second] = passed.checks;
+  report(2, passed, [{ ...first, metrics: { ...first.metrics, skipped: 1 } }, second]);
+  report(2, passed, [{ ...first, exit: 1 }, second]);
+  report(2, passed, [{ ...first, output_sha256: "" }, second]);
+  // Earlier v1 reports have native counts, not a fingerprint of the planned suites.
+  delete passed.basis.checks_sha256;
+  delete failed.basis.checks_sha256;
+  report(2, passed);
+  delete passed.native_result_sha256;
+  delete failed.native_result_sha256;
+  assert.equal(report(3, passed).summary.native_plan, "legacy-unbound");
+  report(1, failed);
+  report(2, failed, [ok]);
+  report(3, failed, [ok], { PASS: 1 });
+  report(2, passed, [first, first]);
+  for (const action of ["test", "review"])
+    report(3, run(3, action, "--id", "NAV-04"));
+});

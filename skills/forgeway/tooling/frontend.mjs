@@ -11,6 +11,9 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
 const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
 const key = c => c.app + "/" + c.id;
+const checksDigest = checks => digest(JSON.stringify(checks.map(({ app, browser, files, groups }) =>
+  [app, browser, files, groups])));
+const resultDigest = ({ action, basis, checks }) => digest(JSON.stringify([action, basis, checks]));
 
 // Restated acceptance for the few cases whose outcome is easy to read past. Only ids a plan actually
 // selected are stated, so an unrelated selection stays silent.
@@ -96,6 +99,12 @@ function select(workspace, options, paths) {
   return { cases, checks, selection, scope };
 }
 
+function passedNative({ exit, metrics, output_sha256 }) {
+  return exit === 0 && typeof output_sha256 === "string" && /^[a-f0-9]{64}$/.test(output_sha256) &&
+    Number.isSafeInteger(metrics?.tests) && metrics.tests > 0 && metrics.pass === metrics.tests &&
+    [metrics.fail, metrics.cancelled, metrics.skipped, metrics.todo].every(n => n === 0);
+}
+
 function execute(workspace, check) {
   const cwd = workspace.runFromRoot ? workspace.root : workspace.dir;
   const paths = check.files.map(f => resolve(workspace.dir, f));
@@ -125,9 +134,39 @@ function execute(workspace, check) {
   if (missing && missing === metrics.fail)
     return { ...result, status: "BLOCKED", reason: "Missing runtime module, verify native dependencies" };
   if (run.status || metrics.fail) return { ...result, status: "FAIL", reason: "Native suite failed, inspect the named test files" };
-  if (!metrics.pass || metrics.cancelled || metrics.skipped || metrics.todo)
+  if (!passedNative(result))
     return { ...result, status: "BLOCKED", reason: "Incomplete native assertions" };
   return { ...result, status: "PASS" };
+}
+
+// Only manual product rows are editable. A v1 run predating the checks digest
+// still has the original native counters, not a recoverable suite fingerprint.
+function validateNativeReport(report, native) {
+  const { action, checks, basis, summary, native_result_sha256 } = report;
+  requireInput(["plan", "test", "review"].includes(action), "Expected a frontend plan or execution");
+  const recorded = summary?.native;
+  requireInput(recorded && typeof recorded === "object" && !Array.isArray(recorded) &&
+    Object.keys(recorded).length === Object.keys(native).length &&
+    Object.entries(native).every(([status, count]) => recorded[status] === count), "Native counts changed");
+  if (basis.checks_sha256 !== undefined || native_result_sha256 !== undefined) {
+    requireInput(basis.checks_sha256 === checksDigest(checks), "Native selection changed");
+    requireInput(native_result_sha256 === resultDigest(report), "Native result does not match this run");
+  }
+  const seen = new Set();
+  const names = values => Array.isArray(values) && values.every(v => typeof v === "string" && v.trim());
+  for (const check of checks) {
+    const { app, browser, files, groups, status } = check;
+    requireInput(typeof app === "string" && app.trim() && typeof browser === "boolean" &&
+      names(files) && files.length && names(groups), "Invalid native suite");
+    const suite = JSON.stringify([app, browser, files.toSorted(), groups.toSorted()]);
+    requireInput(!seen.has(suite), "Duplicate native suite");
+    seen.add(suite);
+    if (action === "plan") requireInput(status === "NOT RUN", "Plan cannot claim native execution");
+    else if (status === "PASS") requireInput(passedNative(check), "Inconsistent native pass");
+    else if (status === "FAIL") requireInput(check.exit > 0 || check.metrics?.fail > 0, "Inconsistent native failure");
+    else requireInput(status === "BLOCKED" && typeof check.reason === "string" && check.reason.trim(),
+      "Missing native result or blocker");
+  }
 }
 
 function summarize(report) {
@@ -155,7 +194,7 @@ function summarize(report) {
   requireInput(ids.size === covered.size, "Missing planned case");
   const native = {};
   for (const check of report.checks) {
-    requireInput(statuses.includes(check.status), "Invalid check status");
+    requireInput(statuses.includes(check?.status), "Invalid check status");
     native[check.status] = (native[check.status] || 0) + 1;
   }
   const acceptance = [...new Set(report.cases.map(c => c.id))]
@@ -187,8 +226,11 @@ export function frontendCommand(action, args) {
     requireInput(options.input || !process.stdin.isTTY, "Provide --input or pipe a complete frontend JSON report");
     const input = JSON.parse(readFileSync(options.input ?? 0, "utf8"));
     const summary = summarize(input);
+    validateNativeReport(input, summary.native);
+    if (input.basis.checks_sha256 === undefined) summary.native_plan = "legacy-unbound";
     if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
-    else if (!summary.templates || summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
+    else if (!summary.templates || (input.action !== "plan" && (!input.checks.length || summary.native_plan)) ||
+      summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
       summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
     return { schema_version: schema, scope: input.scope, parent: input.parent, basis: input.basis, summary };
   }
@@ -209,7 +251,8 @@ export function frontendCommand(action, args) {
   const basis = {
     revisions, profile: workspace.file ? relative(workspace.root, workspace.file) : null,
     profile_sha256: workspace.file ? digest(readFileSync(workspace.file)) : null,
-    cases_sha256: digest(JSON.stringify(cases)), changed: [...paths.keys()].sort(),
+    cases_sha256: digest(JSON.stringify(cases)), checks_sha256: checksDigest(checks),
+    changed: [...paths.keys()].sort(),
     changes_sha256: digest(JSON.stringify([...paths].sort(([a], [b]) => a.localeCompare(b))))
   };
   for (const check of checks) {
@@ -225,6 +268,7 @@ export function frontendCommand(action, args) {
   }
   const results = cases.map(({ app, id }) => ({ app, id, variant: "default", status: "NOT RUN" }));
   const report = { schema_version: schema, action, scope, parent, basis, registration, selection, gaps, checks, cases, results };
+  report.native_result_sha256 = resultDigest(report);
   report.summary = summarize(report);
   if (report.summary.native.FAIL) process.exitCode = 1;
   else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;
