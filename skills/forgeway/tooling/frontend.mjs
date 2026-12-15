@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, constants, openSync, readFileSync, readSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { changes, affected, filesOnly, group, requireInput } from "./frontend-catalog.mjs";
-import { frontendCheck, missingTest, nativeInputs, prepareFrontend, projectCheck } from "./frontend-check.mjs";
+import { frontendCheck, inspectNativeFile, missingTest, nativeInputs, prepareFrontend, projectCheck } from "./frontend-check.mjs";
 
 const schema = "forgeway-frontend/1";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -99,18 +99,38 @@ function select(workspace, options, paths) {
   return { cases, checks, selection, scope };
 }
 
+// Explicit selectors can skip Git diff entirely. Fingerprint the selected
+// native files (including shared setup) once each, without importing them.
+function nativeBasis(workspace, checks) {
+  const files = [...new Set(checks.flatMap(check => nativeInputs(workspace, check)))].sort();
+  if (!files.length) return {};
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  function hashFile(file) {
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const hash = createHash("sha256");
+      for (let n; (n = readSync(fd, buffer, 0, buffer.length, null));) hash.update(buffer.subarray(0, n));
+      return hash.digest("hex");
+    } finally { closeSync(fd); }
+  }
+  const inputs = files.map(name => [name, inspectNativeFile(workspace, name, hashFile) ?? null]);
+  const unavailable = inputs.filter(([, hash]) => hash === null).map(([name]) => name);
+  return { native_inputs_sha256: digest(JSON.stringify(inputs)),
+    ...(unavailable.length ? { unavailable_native_inputs: unavailable } : {}) };
+}
+
 function passedNative({ exit, metrics, output_sha256 }) {
   return exit === 0 && typeof output_sha256 === "string" && /^[a-f0-9]{64}$/.test(output_sha256) &&
     Number.isSafeInteger(metrics?.tests) && metrics.tests > 0 && metrics.pass === metrics.tests &&
     [metrics.fail, metrics.cancelled, metrics.skipped, metrics.todo].every(n => n === 0);
 }
 
-function execute(workspace, check) {
+function execute(workspace, check, unavailable) {
   const cwd = workspace.runFromRoot ? workspace.root : workspace.dir;
   const paths = check.files.map(f => resolve(workspace.dir, f));
   const setup = check.browser && workspace.browserSetup && resolve(workspace.dir, workspace.browserSetup);
-  const absent = missingTest(workspace, check);
-  if (absent) return { status: "BLOCKED", reason: "Missing or non-local test: " + absent };
+  const absent = missingTest(workspace, check) ?? nativeInputs(workspace, check).find(name => unavailable?.includes(name));
+  if (absent) return { status: "BLOCKED", reason: "Missing, unreadable or non-local test: " + absent };
   const env = { ...process.env };
   if (workspace.sourceRootEnv) env[workspace.sourceRootEnv] = workspace.root;
   const args = ["--test", "--test-concurrency=1", "--test-reporter=tap"];
@@ -252,14 +272,14 @@ export function frontendCommand(action, args) {
     revisions, profile: workspace.file ? relative(workspace.root, workspace.file) : null,
     profile_sha256: workspace.file ? digest(readFileSync(workspace.file)) : null,
     cases_sha256: digest(JSON.stringify(cases)), checks_sha256: checksDigest(checks),
-    changed: [...paths.keys()].sort(),
+    ...nativeBasis(workspace, checks), changed: [...paths.keys()].sort(),
     changes_sha256: digest(JSON.stringify([...paths].sort(([a], [b]) => a.localeCompare(b))))
   };
   for (const check of checks) {
     if (action === "plan") check.status = "NOT RUN";
     else if (check.browser && !options.browser)
       Object.assign(check, { status: "BLOCKED", reason: "Confirm isolated service and browser prerequisites, then use --browser" });
-    else Object.assign(check, execute(workspace, check));
+    else Object.assign(check, execute(workspace, check, basis.unavailable_native_inputs));
   }
   for (const entry of selection) {
     const unmapped = entry.groups.filter(g => !["BASE", "CLOSE", "FG"].includes(g) &&

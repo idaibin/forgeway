@@ -66,5 +66,6 @@ forgeway frontend report --input run.json
 - `sourceRoot` 是测试目录的祖先。应用 `paths` 为相对该根的专属目录前缀，其他路径共享。通用项默认加入，能力项由 `include` 引用，`notes` 补项目合同，`cases` 只放专属编号。将需要随本应用每次改动检查的专属组列入 `always`，例如 `["LOCAL"]`。共用编号只能补充，不能覆盖通用断言。
 - `checks` 只登记测试目录内的 Node 原生测试文件。按组触发，保持项目 Node 版本和原依赖。默认工作目录是配置所在目录，`runFromRoot: true` 改为源码根。`sourceRootEnv` 可指定以 `_SOURCE_ROOT` 结尾的源码绑定变量名。浏览器套件标 `browser: true`，可通过 `browserSetup` 指向本测试目录的 `scripts/*.mjs` 初始化文件。新入口先在可信项目中审查。未经验证的远端脚本和命令字符串不属于配置。
 - CLI 只向标准输出返回 JSON。`--summary` 仅供浏览。完整结果中的 `checks` 按套件记录退出码与 TAP 统计，`results` 初始均为 `NOT RUN`。逐例替换默认行，保留 `app`、`id`，将 `variant` 改为可区分端、入口和样本的值，多个变体分别列行。PASS、FAIL 需 `actual` 及非空 `evidence` 引用数组，BLOCKED、N/A 需 `reason`。report 读完整 JSON 文件或标准输入，校验编号、分母和必填字段，证据真实性仍需回读。没有额外常驻进程或结果账本。
+- `basis.native_inputs_sha256` 只绑定本次选中的原生测试和浏览器前置脚本在计划或执行前的文件内容。同一提交下修改这些文件也要重新核对；未选文件、间接依赖和业务代码另查。缺失、不可读或非本地文件列入 `unavailable_native_inputs`，不等同于空文件。
 - 只编辑产品实例 `results`。原生检查不得手填 N/A 或替换成其他轮次的结果。`report` 核对应用、运行方式、文件及登记组的清单摘要，并将原生命令、基线和实际回执一并校验。摘要用于检出误改和错配，不是签名。缺其中一项返回 2；两项均无的旧版仍检查计数和执行信息，标记 `native_plan: legacy-unbound`，保留失败，不能确认原生通过。
 - 退出码 0 表示命令完成，1 表示有失败，2 表示参数、配置或输入错误，3 表示执行受阻或没有可运行的映射。`report` 对空计划、未执行的实例或套件也返回 3。无原生映射的 `plan` 可单独汇总手工验收；`test` 和 `review` 无原生执行时补手工通过仍返回 3。

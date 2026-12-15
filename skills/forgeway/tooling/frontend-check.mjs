@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { catalog, inside, localProfiles, requireInput } from "./frontend-catalog.mjs";
 import { syncWorkspaceGuidance } from "./workspace.mjs";
 
 function regular(file) {
-  return statSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file;
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file;
 }
 
 // Selection and validation must use the same inputs without importing project code.
@@ -12,11 +12,17 @@ export function nativeInputs(workspace, check) {
   return check.browser && workspace.browserSetup ? [workspace.browserSetup, ...check.files] : check.files;
 }
 
+export function inspectNativeFile(workspace, name, inspect) {
+  const file = resolve(workspace.dir, name);
+  try {
+    if (inside(workspace.dir, file) && regular(file)) return inspect(file);
+  } catch (error) {
+    if (!["EACCES", "EPERM", "ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) throw error;
+  }
+}
+
 export function missingTest(workspace, check) {
-  return nativeInputs(workspace, check).find(name => {
-    const file = resolve(workspace.dir, name);
-    return !inside(workspace.dir, file) || !regular(file);
-  });
+  return nativeInputs(workspace, check).find(name => !inspectNativeFile(workspace, name, () => true));
 }
 
 function visible(text) {

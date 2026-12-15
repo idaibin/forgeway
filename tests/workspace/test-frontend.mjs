@@ -790,3 +790,50 @@ test("reports preserve native checks independently of manual product results", t
   for (const action of ["test", "review"])
     report(3, run(3, action, "--id", "NAV-04"));
 });
+
+test("explicit selectors bind selected test and setup bytes without scanning other suites", t => {
+  const { cwd, git, put, run } = fixture(t);
+  const file = "tests/field.test.mjs", setup = "tests/scripts/local.mjs";
+  const testBody = 'import test from "node:test"; test("input", () => { if (0) throw Error("bad") })';
+  const prelude = "/*" + " ".repeat(70000) + "*/";
+  put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: "scripts/local.mjs",
+    apps: { web: { checks: [
+      { groups: ["FORM"], files: ["field.test.mjs"], browser: true },
+      { groups: ["NAV"], files: ["nav.test.mjs"] }
+    ] } }
+  }));
+  put(file, testBody);
+  put(setup, prelude + "if (0) throw Error('setup')");
+  put("tests/nav.test.mjs", testBody);
+  git("add", "tests");
+  git("commit", "-qm", "native inputs");
+  const byId = ["--id", "FORM-01"];
+  const plan = run(0, "plan", ...byId);
+  const first = run(0, "review", "--browser", ...byId);
+  assert.deepEqual(first.basis, plan.basis);
+  const full = run(0, "plan", "--all").basis;
+  put("tests/nav.test.mjs", testBody.replace("(0)", "(1)"));
+  assert.deepEqual(run(0, "plan", ...byId).basis, plan.basis);
+  assert.notDeepEqual(run(0, "plan", "--all").basis, full);
+  put(file, testBody.replace("(0)", "(1)"));
+  const failed = run(1, "review", "--browser", ...byId);
+  assert.deepEqual(first.basis.revisions, failed.basis.revisions);
+  assert.notDeepEqual(first.basis, failed.basis);
+  put("run.json", JSON.stringify({ ...failed, checks: first.checks, summary: first.summary,
+    native_result_sha256: first.native_result_sha256 }));
+  run(2, "report", "--input", "run.json");
+  put(file, testBody);
+  const group = run(0, "plan", "--group", "FORM").basis;
+  const exact = run(0, "plan", "--file", file).basis;
+  put(setup, prelude + "if (1) throw Error('setup')");
+  assert.notDeepEqual(run(0, "plan", "--group", "FORM").basis, group);
+  assert.notDeepEqual(run(1, "test", "--browser", "--file", file).basis, exact);
+  put(setup, "");
+  const empty = run(0, "plan", ...byId).basis;
+  rmSync(join(cwd, setup));
+  const missing = run(3, "test", "--browser", ...byId).basis;
+  assert.notDeepEqual(missing, empty);
+  assert.deepEqual(missing.unavailable_native_inputs, ["scripts/local.mjs"]);
+  symlinkSync(join(cwd, "src/banner.js"), join(cwd, setup));
+  assert.deepEqual(run(3, "test", "--browser", ...byId).basis, missing);
+});
