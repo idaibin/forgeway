@@ -227,10 +227,10 @@ outputs and are not committed. Tests are not shipped in the installed Skill pack
 
 ## Development toolchain and checks
 
-Use a supported Node release within the package's `engines.node` range and a
-compatible npm that can install the checked-in `package-lock.json`; do not pin
-a toolchain patch version for ordinary maintenance. Record the actual versions
-and exit codes. A pass on one pair is not proof of the entire range.
+For the installed Skill, use a supported Node release within the Skill package's
+`engines.node` range. For root maintenance tests, use the maintenance repository's
+root `package.json` range. Use compatible npm with the checked-in lockfile and
+record actual versions and exit codes; a pass on one pair is not proof of either range.
 Prepare the locked dependencies and run checks from the maintenance repository root:
 
 ```sh
