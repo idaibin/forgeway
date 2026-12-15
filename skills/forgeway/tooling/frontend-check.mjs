@@ -7,11 +7,13 @@ function regular(file) {
   return statSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file;
 }
 
-// Shared by the read-only check and the native runner. Never import project code here.
+// Selection and validation must use the same inputs without importing project code.
+export function nativeInputs(workspace, check) {
+  return check.browser && workspace.browserSetup ? [workspace.browserSetup, ...check.files] : check.files;
+}
+
 export function missingTest(workspace, check) {
-  const files = check.browser && workspace.browserSetup
-    ? [workspace.browserSetup, ...check.files] : check.files;
-  return files.find(name => {
+  return nativeInputs(workspace, check).find(name => {
     const file = resolve(workspace.dir, name);
     return !inside(workspace.dir, file) || !regular(file);
   });

@@ -161,6 +161,10 @@ function sourcePath({ root, top }, input) {
   return relative(root, file);
 }
 
+// The source baseline changes the scope of the entire request. Only the
+// source repository resolves it; separate test repositories keep local diffs.
+export const filesOnly = options => options.file && !options.changed && !options.base;
+
 export function changes(workspace, options) {
   const paths = new Map();
   const revisions = [];
@@ -169,12 +173,12 @@ export function changes(workspace, options) {
     const revision = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: dir, encoding: "utf8" });
     requireInput([0, 1].includes(revision.status), "Cannot determine source revision");
     const head = revision.stdout.trim() || null;
-    requireInput(head || !options.base, "A baseline requires a committed source");
+    requireInput(dir !== workspace.root || head || !options.base, "A baseline requires a committed source");
     const base = dir === workspace.root && options.base
       ? run("merge-base", head, run("rev-parse", "--verify", "--end-of-options", options.base + "^{commit}"))
       : undefined;
     revisions.push({ path: relative(workspace.root, dir) || ".", head, base });
-    if (options.all || options.group || options.id || (options.file && !options.changed && !base)) continue;
+    if (options.all || options.group || options.id || filesOnly(options)) continue;
     // Nested clients also inherit instructions above their source root. Keep
     // sibling applications out of the diff, including server-only changes.
     const top = dir === workspace.root ? workspace.top : dir;

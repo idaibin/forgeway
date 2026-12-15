@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { changes, affected, group, requireInput } from "./frontend-catalog.mjs";
-import { frontendCheck, missingTest, prepareFrontend, projectCheck } from "./frontend-check.mjs";
+import { changes, affected, filesOnly, group, requireInput } from "./frontend-catalog.mjs";
+import { frontendCheck, missingTest, nativeInputs, prepareFrontend, projectCheck } from "./frontend-check.mjs";
 
 const schema = "forgeway-frontend/1";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -23,7 +23,7 @@ const acceptanceOf = new Map([
 // diff is still a change to the product's regression coverage.
 function nativeTargets(workspace, options, paths, apps) {
   const files = [...paths.keys()];
-  const targeted = options.file && !options.changed && !options.base &&
+  const targeted = filesOnly(options) &&
     files.every(f => /\.test\.(?:[mc]?js|ts)$/.test(f));
   requireInput(!options.related || targeted, "--related requires explicit native test files");
   if (!targeted) return;
@@ -54,8 +54,13 @@ function select(workspace, options, paths) {
       ? mapped.flatMap(c => c.files.filter(f => targets.has(f)).map(f => [targets.get(f), ""]))
       : inputs.filter(([p]) => app.paths.some(dir => p.startsWith(dir)) ||
         !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
-    if (!explicit && !relevant.length) continue;
-    const impact = !explicit && productPaths.length && affected(relevant, app.always);
+    // Registration is direct evidence of impact even if a test name, its diff
+    // or the source directory prefix suggests a different group or application.
+    const registered = mapped.filter(check => nativeInputs(workspace, check).some(file =>
+      paths.has(relative(workspace.root, resolve(workspace.dir, file)))));
+    if (!explicit && !relevant.length && !registered.length) continue;
+    const impact = !explicit && productPaths.length &&
+      affected(relevant, [...app.always, ...registered.flatMap(check => check.groups)]);
     const picked = app.rows.filter(c => explicit
       ? options.all || groups.includes(group(c.id)) || ids.includes(c.id)
       : !impact || impact.has(group(c.id)));
