@@ -121,6 +121,8 @@ deleting an existing suite or skipping its checks.
 
 In Forgeway projects the current agent owns execution and result collection. Resolve a compatible verifier or reviewer using the host's available capabilities. Reuse the project's cases, fixtures and runner. Fix the basis to the requested revision or, by default, the current checkout including relevant uncommitted changes. An explicit request for a plan, cases only or review only limits the work accordingly.
 
+Review is incremental by default. Review the identifiable current task diff; if asked to review all local changes, or if no narrower task diff is identified, review the fixed staged, unstaged and non-ignored untracked changes in the current worktree. Follow directly affected callers, contracts and regressions outside the diff; they do not make untouched code a full-repository review. An explicit revision or range takes precedence. Expand beyond the affected scope only on request, for a required project gate, or when evidence shows the broader scope is affected; state the reason. If there is no identifiable change, report it instead of silently doing a full audit.
+
 | User intent (examples) | Scope and result |
 | --- | --- |
 | Test current work (测试、测一下、验收一下) | Execute the current task's cases, directly affected paths and necessary failure branches. For user-visible behavior, exercise the relevant user journey. |

@@ -24,7 +24,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 
 ## Procedure
 
-1. Reconfirm the fixed basis, exclusions, effective project guidance and available evidence. Check package or Task identity only if one was supplied or already governs the work; do not create it to review a patch or snippet.
+1. Reconfirm the fixed basis, [default incremental scope](../standards/evidence.md#test-and-review-intent), exclusions, effective project guidance and available evidence. Check package or Task identity only if one was supplied or already governs the work; do not create it to review a patch or snippet.
 2. Compare the change against Product behavior and acceptance without using implementation facts to rewrite intent.
    For recurring defects or a requested history review, fix the relevant refs per project and trace the
    same behavior through earlier fixes, renamed paths and current callers. Check the diffs. Count a
@@ -62,6 +62,12 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    A similarly named file or export alone is not proof.
 7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements. In the review summary, rank up to five evidenced findings by impact and state where each occurs, why it matters, and how to fix it. Keep additional blocking findings in the review result so the summary limit cannot clear a gate. Use the summary for findings and gaps.
 8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
+
+## Independent challenge (red/blue)
+
+- Off for ordinary review. If a hard problem remains unresolved after one meaningful attempt with no credible next hypothesis, or after two meaningful attempts, stop repeating the same route. Distinguish product, fixture and environment failures, seek a different observable or authorized method, and use independent red/blue verification on the smallest decision that remains disputed. A high-impact change or a green check contradicted by real behavior can justify using it earlier. Without an agreed expected result or an eligible independent reviewer, report the gap instead of inventing an oracle or claiming independence.
+- Fix the acceptance criterion, affected case and candidate basis; identify the failing baseline separately. Red works read-only, without the prior verdict, and supplies a reproducible counterexample. Blue supplies evidence that the old basis fails, the candidate meets the expectation and a nearby known-good behavior still works. Only the authorized implementation owner writes. An independent referee checks the raw evidence and reruns the decisive case; votes and unchanged green checks are not proof.
+- Limit the escalation to one challenge and one targeted adjudication within the agreed budget. No new evidence, exhaustion of the budget or a disputed requirement ends the round; missing required evidence keeps the gate closed. If a more severe regression appears, reject the candidate and retain the last verified basis; do not stack fixes or change the expectation to make the test pass. Carry a confirmed counterexample into the existing native regression suite when authorized, then reuse it rather than repeating the debate.
 
 ## Exit contract
 
