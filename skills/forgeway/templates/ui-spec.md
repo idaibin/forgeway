@@ -1,63 +1,17 @@
 # {{FEATURE_NAME}} UI Specification
 
-## Requirement and product references
-## Project/source path
+## Scope and references
+- Link the product rule, accepted design or reference page, and adopted public components. Do not restate shared appearance or behavior.
 
-- Existing or new project
-- Accepted, supplied, candidate, or missing source
+## Project-specific presentation
+List only affected content and states; record the trigger, what appears or is omitted, available actions, and relevant viewport differences.
 
-## Selected visual source and DESIGN.md
+| Content or state | Presentation and action | Observable acceptance |
+| --- | --- | --- |
+| *Example: no subtitle; long title* | *No reserved subtitle space; show an approved way to read the full title* | *At the narrow target width, no blank gap; the complete title is reachable* |
 
-- Stable source/output identity and revision/hash
-- Approval/selection and human owner
-- Rights, allowed use, ignored scope and redistribution
-- Viewport, state, locale, theme, zoom and capture limitations
-- `source-extracted`, `browser-computed`, `visually-inferred`, `proposed` and `Not verified` evidence
-- Shared `DESIGN.md` disposition and exact-hash approval status
+## Delivery
+Name target surfaces, required viewports and states, and the visible and interactive checks. Include applicable overflow, accessibility and recovery checks. Link real runtime evidence tied to the source revision and basis; a build or screenshot alone does not prove interaction.
 
-## Candidate preview handoff when applicable
-
-- Ignored candidate spec path/hash
-- Complete generation prompt path/hash
-- Generation capability owner and output format
-- Explicit user-selection stop condition
-## Entry points and information architecture
-## Layout at target viewports
-
-- Shell, content/page, panel/component, control, inner-scroll and overlay owners
-- One page-edge inset and internal-gap owner per axis
-- Flex for one-dimensional relationships; Grid for two-dimensional relationships
-- Rendered wrapper responsibility or approved retention reason
-- Translucent surface owner; whole-subtree opacity states if applicable
-## Components and content
-## Interaction behavior
-## States
-
-- Loading
-- Empty
-- Populated
-- Validation error
-- Request failure and retry
-- Unauthorized / forbidden
-- Disabled / unavailable
-- Submitting / progress / cancellation
-
-## Responsive and overflow rules
-## Accessibility acceptance
-## Browser or desktop test cases
-## Evidence required
-## Selected-source delta and qualifying comparison
-
-- Stable acceptance ID and single implementation owner for every material difference
-- Later correction revision preserving original raw evidence
-- Result of one qualifying same-viewport/state comparison with full required coverage
-- Affected-state recheck after an actual fix, new requirement, or invalidated evidence
-- Explicit project-required additional rounds, if any
-## Open decisions and Not verified boundaries
-
-## UI readiness
-
-- Status: `Ready | Partial | Not Ready`
-- Applicable Requirement references:
-- Remaining UI decisions and `Not verified` boundaries:
-- Product readiness reference (informational; does not determine this status):
+## Decisions and readiness (when applicable)
+Link the approved source, rights boundary and comparison checklist from existing records. Record unresolved decisions and verification gaps. Follow any adopted approval, comparison and readiness gates; this template does not replace their evidence.
