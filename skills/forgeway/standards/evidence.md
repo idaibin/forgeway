@@ -129,7 +129,7 @@ In Forgeway projects the current agent owns execution and result collection. Res
 | Boundary (边界测试、异常测试) | Exercise limits and transitions with explicit expected outcomes, e.g. empty/one/full page, just before/at a threshold, duplicate actions, disconnect/reconnect. |
 | Failure and race-condition testing (异常与竞态测试) | Combine business actions, timing and recoverable failures to challenge invariants such as single submission, retained input or correct navigation. A separate request concerning access control or security requires its own scope. |
 | Failure-focused test additions (补测试、只加测试) | Apply [failure-focused test design](#failure-focused-test-design) and keep product fixes in a separately authorized implementation. |
-| Expert review (专家审查、代码评审) | Fix the review basis and original requirements. Use an independent reviewer when available and authorized, otherwise identify the result as self-review. Run targeted checks to substantiate findings. Return findings and remaining uncertainty. |
+| Expert review (专家审查、代码评审) | Default to this task's diff and directly affected consumers and contracts. When explicitly reviewing all local changes, or when there is no reliable narrower task boundary, include staged, unstaged and new non-ignored paths, not the repository at large. Respect an explicit revision or range. Expand only on request, an applicable gate, or a traceable dependency. Use an available, authorized independent reviewer or label the result self-review. |
 
 Preserve combinations: “移动端全量回归并做边界测试” selects the complete mobile plan plus relevant boundary cases; “专家审查并全量回归” requests both outputs. A repetition count applies to each specified scenario.
 

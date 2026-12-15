@@ -63,6 +63,27 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
 7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements. In the review summary, rank up to five evidenced findings by impact and state where each occurs, why it matters, and how to fix it. Keep additional blocking findings in the review result so the summary limit cannot clear a gate. Use the summary for findings and gaps.
 8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
 
+## Independent challenge (red/blue)
+
+This is an opt-in review method, not a default stage, automatic dispatch or extra
+approval layer. For a material issue, after one meaningful attempt with no credible
+next hypothesis, or at most two unsuccessful attempts, stop repeating the same
+check and seek new evidence. A contradiction between a green check and observed
+behavior, a high-impact change or an explicit request can justify challenging earlier.
+If independent reviewers are available and authorized, switch to a bounded challenge;
+otherwise use a different evidence source and report the missing independence.
+
+- Fix the version, affected slice and expected behavior from the accepted authority.
+  Red provides an independently checkable counterexample and negative control.
+- Blue explains the cause or rebuts the claim with evidence. For a fix, show the same
+  old failure, new pass and unaffected neighboring behavior. Only the authorized
+  writer changes source; review remains read-only.
+- A neutral reviewer checks the raw results against the agreed expectation. Start
+  with one challenge and one scoped adjudication. Stop if the next pass cannot add
+  evidence, exceeds budget, or would require deciding an unresolved requirement.
+  A missing required check blocks release; a more serious regression rejects the
+  candidate rather than replacing the last verified result.
+
 ## Exit contract
 
 A completed result MUST satisfy:
