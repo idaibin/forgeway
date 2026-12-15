@@ -53,6 +53,8 @@ npm test
 
 隔离 Chrome 前端矩阵随 `npm test` 串行运行 COMP-16 裁剪几何与 COMP-17 DOM 层级等价两套全矩阵，浏览器由 playwright-core 的 channel 解析发现，不新增依赖。未安装对应浏览器时，`npm test` 打印 SKIP 原因后继续；需要强制执行时用 `npm run test:frontend:browser`，缺浏览器或 `--chrome` 指向无效路径都以非零退出，检查失败一律向上传递。两套矩阵只用合成页面与本地 data URL，不访问网络、业务页面或现有浏览器会话。
 
+按需运行 QUALITY-15：`node tests/workspace/test-frontend-http-cache.mjs --chrome /path/to/chrome`，或选 `--channel chrome`。仅用 `127.0.0.1` 临时端口和隔离浏览器；回环监听受阻或浏览器缺失返回 3。对照条件请求、服务端状态和页面内容：[Fetch](https://fetch.spec.whatwg.org/#http-network-or-cache-fetch) 可以在服务端返回 304 时读到 200；开启 [Playwright 路由](https://playwright.dev/docs/api/class-page#page-route) 会禁用 HTTP 缓存，仅在最后作反例。这里强制再验证，不代替项目自然过期或线上代理验收。
+
 页面巡检和视觉回归可用 [HTML 验收报告样板](skills/forgeway/templates/verification-report.html)，填写方式见[模板说明](skills/forgeway/templates/README.md#html-verification-report)。修改样板交互或统计时，另用已有 Chromium 执行 `npm run test:report -- --chrome /path/to/chrome`；可加 `--output <证据目录>` 保留浏览器检查结果。该检查验证报告的展示与交互，不代表样例项目或 Android、iOS、Harmony 真机验收。
 
 依赖目录由 Git 忽略，锁文件和未忽略的新增源码仍计入只读源码包。
