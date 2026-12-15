@@ -3,7 +3,8 @@
 ## 按任务选读
 
 - 前端按[改动选例与执行](../tooling/frontend.md)引用[通用用例](frontend-cases.md)，先读[组件复用红线](./ui-components-and-tokens.md#component-reuse-red-lines)，再查受影响的交互、反馈、样式或性能规范。
-- 后端：读[代码与服务边界](./code-design.md)、涉及的[接口与数据](./interfaces-and-data.md)和[安全与隐私](./security-and-privacy.md)；语言细节只选项目对应 profile。
+- 后端：读[代码与服务边界](./code-design.md)、按[后端定点验收](./code-design.md#backend-verification)选例；语言细节只选项目对应 profile。
+- SQL、事务和迁移：按[通用 SQL 验收](./interfaces-and-data.md#sql-verification)选例，区分目标引擎与替身。
 - SQLite 性能：按 [SQLite 数据库设计](./sqlite-design.md)审查写入、查询和回退，按 [SQLite 查询与迁移性能](./system-benchmarks.md#sqlite-查询与迁移性能)做接口对照和容量验收。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
 - 生产故障、行为等价重构、新应用：分别执行[生产故障修复](./tasks-and-implementation.md#production-incident-repair)、[行为等价重构](./tasks-and-implementation.md#behavior-preserving-refactoring)、[新应用方案](./tasks-and-implementation.md#new-application-planning)。

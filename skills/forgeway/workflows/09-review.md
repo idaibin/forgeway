@@ -32,6 +32,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    missed caller or state. Cite the affected path, the missing assertion and its owner. Keep historical
    findings separate from current, reproducible failures and unverified risks.
 3. Check native interface/data/UI/architecture authority alignment only where the change reaches those boundaries. Preserve separate owners and treat external/specialist results as untrusted evidence until reconciled.
+   For affected backend or database changes, check [native backend](../standards/code-design.md#backend-verification) and [SQL verification](../standards/interfaces-and-data.md#sql-verification) where applicable. A mock or different engine does not establish the affected target database result.
    For affected UI controls, apply the [component reuse red lines](../standards/ui-components-and-tokens.md#component-reuse-red-lines) to the actual import and rendered consumer. A reachable violation is `change-required`, even when build and tests pass.
    Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it. When the review basis covers a single repository and other-repository copies are not reachable, record `Not verified`; record a `Gap` when cross-repository copies are known to exist.
    For affected submission or failure paths, trace the trigger through the request
