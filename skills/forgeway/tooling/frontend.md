@@ -32,7 +32,7 @@ forgeway frontend report --input run.json
 
 ## 选例范围
 
-仅指定原生测试文件时，CLI 按规范化路径精确匹配 `checks[].files`。默认 `scope.mode=test-files`，只执行点名文件。加 `--related` 时为 `related`，同组以外的套件不会因关键词重叠而加入。未登记文件、应用不匹配或非法组合会报错。两种模式都保留浏览器前提和业务模板的独立状态。传入源码、混合改动、`--changed` 或 `--base` 时仍按影响选例，不加 `--related`。
+仅指定原生测试文件时，CLI 按规范化路径精确匹配 `checks[].files`。默认 `scope.mode=test-files`，只执行点名文件。加 `--related` 时为 `related`，同组以外的套件不会因关键词重叠而加入。未登记文件、应用不匹配或非法组合会报错。两种模式都保留浏览器前提和业务模板的独立状态。仅当应用、运行方式（Node 或浏览器）和实际执行的文件集合都相同时，合并命中组并运行一次。部分重叠的关联套件保持完整。传入源码、混合改动、`--changed` 或 `--base` 时仍按影响选例，不加 `--related`。
 
 子应用同时检查源码根到仓库根之间的 `AGENTS.md` 和 `AGENTS.override.md`，排除同级应用的代码。仅改规则时选取本应用全量，混合改动按实际文件选例。
 

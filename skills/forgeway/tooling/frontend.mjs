@@ -69,26 +69,24 @@ function select(workspace, options, paths) {
     selection.push({ app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
       groups: [...selected], count: picked.length });
     cases.push(...picked);
-    const seen = { node: new Set(), browser: new Set() };
+    const suites = new Map();
     for (const check of mapped) {
       const match = check.groups.filter(g => selected.has(g));
+      if (!match.length) continue;
       const browser = !!check.browser;
-      if (!targets) {
-        if (match.length) checks.push({ app: app.app, files: check.files, groups: match, browser });
-        continue;
-      }
-      const included = browser ? seen.browser : seen.node;
-      const files = check.files.filter(file => {
-        if (!options.related && !targets.has(file)) {
-          excludedRelatedFiles.add(file);
-          return false;
-        }
-        if (included.has(file)) return false;
-        included.add(file);
-        return true;
+      const files = [...new Set(check.files)].filter(file => {
+        if (!targets || options.related || targets.has(file)) return true;
+        excludedRelatedFiles.add(file);
+        return false;
       });
-      if (files.length) checks.push({ app: app.app, files, groups: match, browser });
+      // Equivalent executions share their evidence. Partially overlapping
+      // suites stay intact: a file-level union would change their scope.
+      const identity = JSON.stringify([browser, files.toSorted()]);
+      const prior = suites.get(identity);
+      if (prior) prior.groups = [...new Set([...prior.groups, ...match])];
+      else suites.set(identity, { app: app.app, files, groups: match, browser });
     }
+    checks.push(...suites.values());
   }
   for (const app of apps) requireInput(workspace.apps.some(a => a.app === app), "Unknown app: " + app);
   for (const id of ids) requireInput(cases.some(c => c.id === id), "Unavailable case: " + id);

@@ -445,6 +445,34 @@ test("a source baseline plus a file keeps local changes in a separate test repos
   assert.deepEqual(run(0, "plan", ...args).basis.changed, ["src/card.vue"]);
 });
 
+test("identical suites run once per app and runtime without losing mapped groups", t => {
+  const { put, run, git, cwd, profile } = fixture(t);
+  const file = "component.test.mjs", path = "tests/" + file;
+  const check = (group, files = [file], browser = true) => ({ groups: [group], files, browser });
+  const registrations = [check("FORM"), check("AUTH"), check("NAV", [file], false)];
+  profile({ web: { checks: registrations }, admin: { checks: [check("FORM")] } });
+  put(path, 'import test from "node:test"; test("initial", () => {})');
+  put(".gitignore", "tests/count\n");
+  git("add", ".");
+  git("commit", "-qm", "multiple mappings");
+  put(path, 'import test from "node:test"; import fs from "node:fs"; test("run", () => fs.appendFileSync("count", "x"))');
+  const expected = [[true, ["FORM", "AUTH"]], [false, ["NAV"]]];
+  for (const args of [["--changed"], ["--file", path], ["--file", path, "--related"]]) {
+    const result = run(0, "test", "--app", "web", "--browser", ...args);
+    assert.equal(readFileSync(join(cwd, "tests/count"), "utf8"), "xx");
+    assert.deepEqual(result.checks.map(c => [c.browser, c.groups]), expected);
+    assert.ok(!result.gaps.some(g => /no native mapping for .*AUTH/.test(g)));
+    rmSync(join(cwd, "tests/count"));
+  }
+  assert.deepEqual(run(0, "plan", "--all").checks.map(c => c.app), ["web", "web", "admin"]);
+  profile({ web: { checks: [check("FORM", [file, "a.test.mjs"]), check("AUTH", ["a.test.mjs", file]),
+    check("NAV", [file, "b.test.mjs"])] } });
+  const related = run(0, "plan", "--file", path, "--related");
+  assert.deepEqual(related.checks.map(c => [c.files, c.groups]), [
+    [[file, "a.test.mjs"], ["FORM", "AUTH"]], [[file, "b.test.mjs"], ["NAV"]]
+  ]);
+});
+
 test("explicit native files run in full, related regression expands only their registered suites", t => {
   const { cwd, put, run, profile, git } = fixture(t);
   const name = "unit/component-index.test.mjs", file = "tests/" + name;
