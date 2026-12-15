@@ -57,7 +57,7 @@ test("initialization failure, same-address history and HTTP cache select indepen
   assert.match(cases.get("NAV-12").steps, /URL 相同但身份不同/);
   assert.match(cases.get("QUALITY-15").expect, /应用内缓存和历史恢复不算 HTTP 缓存命中/);
   for (const file of ["src/App.vue", "src/bootstrap.ts"]) {
-    put(file, "initApp();");
+    put(file, file.endsWith(".vue") ? "<template><main/></template>" : "export const ready = true;");
     const startup = run(0, "plan");
     assert.equal(startup.selection[0].mode, "changed", file);
     assert.ok(startup.cases.some(c => c.id === "START-01"), file);
