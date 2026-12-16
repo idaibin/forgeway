@@ -11,6 +11,12 @@
 - 前端 MAY 保留 UI view model 和薄 adapter，但 MUST 不手写与生成响应同形的 DTO。
 - 本体系 `contracts/` MUST 不保存项目 endpoint、DTO 或 OpenAPI 副本，只保存权威引用和验证 gate。
 
+### Interface documentation scope
+
+- **单接口只写方法与地址、入参、响应。** 非 HTTP 用原生协议的服务、操作或消息标识表达方法与地址。入参记实际传输位置、结构及认证等约束；响应记真实状态或消息类型、媒体类型、响应头和数据结构。没有输入或响应体就明确为空；只解释调用方正确发送或解析所需的字段语义。
+- **异常定义统一，接口按需引用。** 在原生权威中统一定义共享错误结构和错误码；单接口在响应中只引用实际适用的错误，并保留实际状态及调用方需要区分的触发条件。不得逐接口重写共享定义、复制全套错误或另写异常处理。
+- **保留一个契约来源。** 沿用项目原生权威，不另写一份人工镜像。业务资格、政策和流程归已确认的产品文档；实现、UI 反馈、验证和发布记录各归其来源，不写入单接口条目。必要的协议元数据和契约生命周期记录按其原有机制维护。
+
 ## Response Body Envelope
 
 [`default-http-api-profile.v1.json`](./default-http-api-profile.v1.json) 是可被 `forgeway standards resolve` 消费的默认约定，不是目标项目的 OpenAPI、DTO 或运行时合规证明。它具有明确 owner、producer、非 LLM consumer、validator、版本、drift 和 retirement 规则；解析输出固定默认文件 hash，且 `authorizes_execution=false`。项目可用同版本、白名单覆盖文件在本地改写允许的字段，但 MUST 在项目原生 OpenAPI/代码优先产物中记录最终 wire contract；安全与授权要求不因覆盖而失效。
@@ -71,7 +77,7 @@ Authorization: Bearer <accessToken>
 
 ## OpenAPI Wire Contract
 
-- 每条接口按[项目研发规则](../templates/project-agents-rules.md)只记实际请求方法和地址、入参与响应；认证是请求约束，错误码与状态码是响应事实。共享异常定义复用，不逐接口定义独立处理。业务规则仅写在 PRD，页面反馈、请求封装、重试 UI、部署结论和验证结果不写入 OpenAPI。
+- 按[纯接口文档范围](#interface-documentation-scope)保留方法与地址、入参与响应。共用错误结构或响应使用原生组件引用，不假设每个 operation 都返回同一组状态。
 - OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 扩展 MAY 补充部署或权限细节，但 MUST NOT 替代通用文档、SDK、验证和测试消费者所需的标准安全语义。
 - 每个有输入的 operation MUST 明确参数位于 path、query、header、cookie 或 JSON/multipart body；不得因为使用 POST 就推断为 `requestBody`。请求体和其中字段的必填性 MUST 分开表达。
 - 每个非空成功响应 MUST 定义实际 wire schema。只有后端明确返回空 body 时，成功响应才 MAY 只保留状态说明。上传等前序接口返回且被后续接口消费的值 MUST 明确建模。
