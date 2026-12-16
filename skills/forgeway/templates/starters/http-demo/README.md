@@ -31,8 +31,14 @@ loaded server-side for every request. There is deliberately no password enrollme
 password recovery, production rate limiting, TLS, distributed session store, refresh
 token flow or SSO. These exclusions prevent a production-readiness claim.
 
-From the matching Forgeway checkout, explicitly start the generated example with
-`node tooling/demo-run.mjs <workspace-root>`. This executes example application code,
-creates its ignored test database, prints only local URLs, and stops on Ctrl-C.
-The generator/checker alone never starts services. `fixtures/workspace/test-http-demo.mjs`
-exercises the generated files over real HTTP. Browser evidence is a separate check.
+From the matching package root (`skills/forgeway` in the maintenance checkout),
+start the generated example with `node tooling/demo-run.mjs <workspace-root>`.
+This runs example application code, creates its ignored test database, prints
+only local URLs, and stops on Ctrl-C. Generation and checks never start services.
+The runner requires matching template files. After template changes, generate
+a fresh example in a new directory instead of overwriting an existing one.
+
+From the maintenance repository root, `node tests/workspace/test-system-benchmark.mjs`
+checks real loopback HTTP, including list rows, totals, page number and page size.
+`node tests/workspace/test-index-benchmark.mjs` checks SQLite query plans and rows.
+These tests are not part of the generated demo. Browser evidence is separate.

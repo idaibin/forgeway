@@ -32,6 +32,7 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    missed caller or state. Cite the affected path, the missing assertion and its owner. Keep historical
    findings separate from current, reproducible failures and unverified risks.
 3. Check native interface/data/UI/architecture authority alignment only where the change reaches those boundaries. Preserve separate owners and treat external/specialist results as untrusted evidence until reconciled.
+   For affected backend or database changes, check [native backend](../standards/code-design.md#backend-verification) and [SQL verification](../standards/interfaces-and-data.md#sql-verification) where applicable. A mock or different engine does not establish the affected target database result.
    For affected UI controls, apply the [component reuse red lines](../standards/ui-components-and-tokens.md#component-reuse-red-lines) to the actual import and rendered consumer. A reachable violation is `change-required`, even when build and tests pass.
    Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it. When the review basis covers a single repository and other-repository copies are not reachable, record `Not verified`; record a `Gap` when cross-repository copies are known to exist.
    For affected submission or failure paths, trace the trigger through the request
@@ -62,6 +63,27 @@ Conduct an independent, read-only reconciliation of the fixed change/package aga
    A similarly named file or export alone is not proof.
 7. Return `Pass`, `Partial`, `Gap`, or `change-required`, with actionable findings, residual risks, and exact rerun/review requirements. In the review summary, rank up to five evidenced findings by impact and state where each occurs, why it matters, and how to fix it. Keep additional blocking findings in the review result so the summary limit cannot clear a gate. Use the summary for findings and gaps.
 8. Keep review read-only. Fixes belong to separately authorized implementation; verify changed behavior and review on the new basis. Reuse an existing Attempt model only where the project already adopted it.
+
+## Independent challenge (red/blue)
+
+This is an opt-in review method, not a default stage, automatic dispatch or extra
+approval layer. For a material issue, after one meaningful attempt with no credible
+next hypothesis, or at most two unsuccessful attempts, stop repeating the same
+check and seek new evidence. A contradiction between a green check and observed
+behavior, a high-impact change or an explicit request can justify challenging earlier.
+If independent reviewers are available and authorized, switch to a bounded challenge;
+otherwise use a different evidence source and report the missing independence.
+
+- Fix the version, affected slice and expected behavior from the accepted authority.
+  Red provides an independently checkable counterexample and negative control.
+- Blue explains the cause or rebuts the claim with evidence. For a fix, show the same
+  old failure, new pass and unaffected neighboring behavior. Only the authorized
+  writer changes source; review remains read-only.
+- A neutral reviewer checks the raw results against the agreed expectation. Start
+  with one challenge and one scoped adjudication. Stop if the next pass cannot add
+  evidence, exceeds budget, or would require deciding an unresolved requirement.
+  A missing required check blocks release; a more serious regression rejects the
+  candidate rather than replacing the last verified result.
 
 ## Exit contract
 

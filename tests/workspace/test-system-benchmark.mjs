@@ -35,11 +35,15 @@ async function login() {
   assert.ok(result.accessToken);
   return result.accessToken;
 }
-async function checkList(token, query = "", ids = [1, 2, 3], total = 3) {
+async function checkList(token, query = "", {
+  ids = [1, 2, 3], total = 3, page = 1, pageSize = demo.convention.pagination.default_page_size
+} = {}) {
   const result = await request("/items" + query, { token });
   const p = demo.convention.pagination;
   assert.deepEqual(result[p.items_field].map(item => item.id), ids);
   assert.equal(result[p.total_field], total);
+  assert.equal(result[p.page_field], page);
+  assert.equal(result[p.page_size_field], pageSize);
 }
 async function phase(token, round, concurrency) {
   const samples = [];
@@ -81,10 +85,10 @@ try {
   await request(auth.routes.me, { status: 401 });
   const [a, b] = await Promise.all([login(), login()]);
   assert.notEqual(a, b);
-  await checkList(a, `?${p.page_field}=1&${p.page_size_field}=2`, [1, 2]);
-  await checkList(a, `?${p.page_field}=2&${p.page_size_field}=2`, [3]);
-  await checkList(a, "?q=absent", [], 0);
-  await checkList(a, `?${p.page_size_field}=${p.max_page_size}`);
+  await checkList(a, `?${p.page_field}=1&${p.page_size_field}=2`, { ids: [1, 2], pageSize: 2 });
+  await checkList(a, `?${p.page_field}=2&${p.page_size_field}=2`, { ids: [3], page: 2, pageSize: 2 });
+  await checkList(a, "?q=absent", { ids: [], total: 0 });
+  await checkList(a, `?${p.page_size_field}=${p.max_page_size}`, { pageSize: p.max_page_size });
   await request(`/items?${p.page_size_field}=${p.max_page_size + 1}`, { token: a, status: 400 });
   await checkList(a);
   await Promise.all([request(auth.routes.logout, { method: "POST", token: a }), checkList(b)]);

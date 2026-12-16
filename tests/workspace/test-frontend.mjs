@@ -36,13 +36,51 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const { run, cwd } = fixture(t);
   assert.equal(run(0, "plan").summary.templates, 0);
   const all = run(0, "plan", "--all");
-  assert.equal(all.summary.counts["NOT RUN"], 147);
+  const catalog = readFileSync(new URL("../../skills/forgeway/standards/frontend-cases.md", import.meta.url), "utf8");
+  const catalogIds = [...catalog.matchAll(/^\| ([A-Z]+-\d{2}) \|/gm)].map(([, id]) => id);
+  assert.deepEqual(all.cases.map(row => row.id).sort(), catalogIds.sort());
+  assert.equal(all.summary.counts["NOT RUN"], catalogIds.length);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
     ["--app", "missing"], ["--help", "--output", "leak"], ["--file", "../other"]]) run(2, "plan", ...args);
   assert.ok(!existsSync(join(cwd, "leak")));
   run(3, "test", "--all");
+});
+
+test("initialization failure, same-address history and HTTP cache select independent evidence", t => {
+  const { put, run, cwd, profile } = fixture(t);
+  const plan = run(0, "plan", "--id", "START-01,NAV-12,QUALITY-15");
+  const cases = new Map(plan.cases.map(row => [row.id, row]));
+  assert.equal(cases.size, 3);
+  assert.match(cases.get("START-01").expect, /永久忙态/);
+  assert.match(cases.get("NAV-12").steps, /URL 相同但身份不同/);
+  assert.match(cases.get("QUALITY-15").expect, /应用内缓存和历史恢复不算 HTTP 缓存命中/);
+  for (const file of ["src/App.vue", "src/bootstrap.ts"]) {
+    put(file, file.endsWith(".vue") ? "<template><main/></template>" : "export const ready = true;");
+    const startup = run(0, "plan");
+    assert.equal(startup.selection[0].mode, "changed", file);
+    assert.ok(startup.cases.some(c => c.id === "START-01"), file);
+    assert.ok(!startup.cases.some(c => c.id === "NAV-12"), file);
+    rmSync(join(cwd, file));
+  }
+  put("src/router.ts", "export const route = '/list';");
+  const history = run(0, "plan");
+  assert.equal(history.selection[0].mode, "changed");
+  assert.ok(history.cases.some(c => c.id === "NAV-12"));
+  assert.ok(!history.cases.some(c => c.id === "START-01"));
+  profile({ web: {} });
+  const absent = run(0, "plan", "--all");
+  assert.ok(!absent.cases.some(c => c.id === "QUALITY-15"));
+  profile({ web: {
+    include: ["QUALITY-15"],
+    cases: [{ id: "STATE-19", title: "Project upload", steps: "Choose several files",
+      expect: "The model retains file identities", evidence: "态" }]
+  } });
+  const optedIn = run(0, "plan", "--all");
+  assert.ok(optedIn.cases.some(c => c.id === "QUALITY-15"));
+  assert.equal(optedIn.cases.find(c => c.id === "STATE-19")?.title, "Project upload");
+  assert.ok(optedIn.cases.some(c => c.id === "START-01"));
 });
 
 test("icon and text clipping is a shared case selected by group, id and style changes", t => {
@@ -307,6 +345,134 @@ test("development, review and testing select and run the same changed checks acr
   assert.deepEqual(run(0, "plan", "--base", "HEAD^").selection.map(s => s.app), ["web", "admin"]);
 });
 
+test("changed registered tests cannot be lost to filename or diff keywords", t => {
+  const { put, run, profile, git, cwd } = fixture(t);
+  const file = "unit/component.test.mjs";
+  const path = "tests/" + file;
+  const good = 'import test from "node:test"; test("check", () => {})';
+  profile({ web: { checks: [
+    { groups: ["FORM"], files: [file] },
+    { groups: ["COMP"], files: ["controls.test.mjs"] },
+    { groups: ["AUTH"], files: ["other.test.mjs"] }
+  ] } });
+  put(path, good);
+  put("tests/controls.test.mjs", good);
+  put("tests/other.test.mjs", good);
+  git("add", ".");
+  git("commit", "-qm", "registered suites");
+  // Neither the path nor the changed lines mention the registered FORM group.
+  put(path, 'import test from "node:test"; test("check", () => { throw Error("regression") })');
+  const plan = run(0, "plan", "--changed");
+  assert.deepEqual(plan.checks.map(c => c.files), [[file], ["controls.test.mjs"]]);
+  assert.ok(plan.cases.some(c => c.id === "FORM-01"));
+  const exact = run(0, "plan", "--file", path);
+  assert.deepEqual(exact.checks.map(c => c.groups), [["FORM"]]);
+  git("add", path);
+  assert.deepEqual(run(1, "test").summary.native, { FAIL: 1, PASS: 1 });
+  git("commit", "-qm", "test regression");
+  assert.deepEqual(run(1, "review", "--base", "HEAD^").summary.native, { FAIL: 1, PASS: 1 });
+  rmSync(join(cwd, path));
+  assert.deepEqual(run(3, "test").summary.native, { BLOCKED: 1, PASS: 1 });
+  put(path, good);
+  assert.deepEqual(run(0, "test").summary.native, { PASS: 2 });
+  assert.deepEqual(run(0, "test", "--all").summary.native, { PASS: 3 });
+});
+
+test("a changed browser setup reaches each consuming app without bypassing browser opt-in", t => {
+  const { put, run, git } = fixture(t);
+  const setup = "scripts/component.mjs";
+  const good = 'import test from "node:test"; test("check", () => {})';
+  put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: setup, apps: {
+    web: { paths: ["src/"], checks: [{ groups: ["FORM"], files: ["field.test.mjs"], browser: true }] },
+    admin: { paths: ["tests/"], checks: [
+      { groups: ["AUTH"], files: ["login.test.mjs"], browser: true },
+      { groups: ["COMP"], files: ["controls.test.mjs"] }
+    ] }
+  } }));
+  for (const file of ["field", "login", "controls"]) put("tests/" + file + ".test.mjs", good);
+  put("tests/" + setup, "export {}");
+  git("add", ".");
+  git("commit", "-qm", "shared setup");
+  put("tests/" + setup, 'throw Error("regression")');
+  assert.deepEqual(run(0, "plan").checks.map(c => c.files), [
+    ["field.test.mjs"], ["login.test.mjs"], ["controls.test.mjs"]
+  ]);
+  assert.deepEqual(run(3, "test").summary.native, { BLOCKED: 2, PASS: 1 });
+  assert.deepEqual(run(1, "review", "--browser", "--app", "web").summary.native, { FAIL: 1 });
+  assert.deepEqual(run(0, "test", "--file", "tests/controls.test.mjs").summary.native, { PASS: 1 });
+  put("tests/" + setup, "export {}");
+  put("tests/field.test.mjs", good + "; // component");
+  assert.deepEqual(run(0, "plan", "--app", "web").checks.map(c => c.groups), [["FORM"]]);
+});
+
+test("a source baseline plus a file keeps local changes in a separate test repository", t => {
+  const { put, run, git } = fixture(t);
+  put(".gitignore", "tests/\n");
+  git("add", ".gitignore");
+  git("commit", "-qm", "separate repositories");
+  git("tag", "source-only");
+  git("init", "-q", "tests");
+  const args = ["--base", "source-only", "--file", "src/card.vue", "--app", "web"];
+  const setup = "tests/scripts/component.mjs", field = "tests/field.test.mjs";
+  const good = 'import test from "node:test"; test("check", () => {})';
+  put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: "scripts/component.mjs", apps: {
+    web: { paths: ["src/"], checks: [
+      { groups: ["FORM"], files: ["field.test.mjs"], browser: true },
+      { groups: ["COMP"], files: ["controls.test.mjs"] }
+    ] },
+    admin: { paths: ["tests/"] }
+  } }));
+  put(setup, "export {}");
+  put(field, good);
+  put("tests/controls.test.mjs", good);
+  const fresh = run(0, "plan", ...args).basis;
+  assert.equal(fresh.revisions[1].head, null);
+  assert.ok(fresh.changed.includes(field));
+  git("-C", "tests", "add", ".");
+  git("-C", "tests", "commit", "-qm", "register tests");
+  put(setup, 'throw Error("regression")');
+  const plan = run(0, "plan", ...args);
+  assert.deepEqual(plan.basis.changed, ["src/card.vue", setup]);
+  assert.equal(plan.basis.revisions[1].base, undefined);
+  assert.deepEqual(run(3, "test", ...args).summary.native, { BLOCKED: 1, PASS: 1 });
+  assert.deepEqual(run(1, "review", ...args, "--browser").summary.native, { FAIL: 1, PASS: 1 });
+  assert.deepEqual(run(0, "test", "--file", "src/card.vue", "--app", "web").summary.native, { PASS: 1 });
+  put(setup, "export {}");
+  put(field, 'throw Error("regression")');
+  git("-C", "tests", "add", "field.test.mjs");
+  assert.deepEqual(run(1, "test", ...args, "--browser").summary.native, { FAIL: 1, PASS: 1 });
+  git("-C", "tests", "commit", "-qm", "separate history");
+  assert.deepEqual(run(0, "plan", ...args).basis.changed, ["src/card.vue"]);
+});
+
+test("identical suites run once per app and runtime without losing mapped groups", t => {
+  const { put, run, git, cwd, profile } = fixture(t);
+  const file = "component.test.mjs", path = "tests/" + file;
+  const check = (group, files = [file], browser = true) => ({ groups: [group], files, browser });
+  const registrations = [check("FORM"), check("AUTH"), check("NAV", [file], false)];
+  profile({ web: { checks: registrations }, admin: { checks: [check("FORM")] } });
+  put(path, 'import test from "node:test"; test("initial", () => {})');
+  put(".gitignore", "tests/count\n");
+  git("add", ".");
+  git("commit", "-qm", "multiple mappings");
+  put(path, 'import test from "node:test"; import fs from "node:fs"; test("run", () => fs.appendFileSync("count", "x"))');
+  const expected = [[true, ["FORM", "AUTH"]], [false, ["NAV"]]];
+  for (const args of [["--changed"], ["--file", path], ["--file", path, "--related"]]) {
+    const result = run(0, "test", "--app", "web", "--browser", ...args);
+    assert.equal(readFileSync(join(cwd, "tests/count"), "utf8"), "xx");
+    assert.deepEqual(result.checks.map(c => [c.browser, c.groups]), expected);
+    assert.ok(!result.gaps.some(g => /no native mapping for .*AUTH/.test(g)));
+    rmSync(join(cwd, "tests/count"));
+  }
+  assert.deepEqual(run(0, "plan", "--all").checks.map(c => c.app), ["web", "web", "admin"]);
+  profile({ web: { checks: [check("FORM", [file, "a.test.mjs"]), check("AUTH", ["a.test.mjs", file]),
+    check("NAV", [file, "b.test.mjs"])] } });
+  const related = run(0, "plan", "--file", path, "--related");
+  assert.deepEqual(related.checks.map(c => [c.files, c.groups]), [
+    [[file, "a.test.mjs"], ["FORM", "AUTH"]], [[file, "b.test.mjs"], ["NAV"]]
+  ]);
+});
+
 test("explicit native files run in full, related regression expands only their registered suites", t => {
   const { cwd, put, run, profile, git } = fixture(t);
   const name = "unit/component-index.test.mjs", file = "tests/" + name;
@@ -425,7 +591,10 @@ test("upgrades preserve project links, check all entry points, and never start s
   assert.ok(!existsSync(join(cwd, "tests/ran")));
   const rules = applied.managed_rules;
   put("AGENTS.md", entry.replace("frontend review", "review") + "\n" + rules);
-  assert.match(run(3, "check").issues.join(), /missing frontend review/);
+  assert.equal(run(0, "check").valid, true);
+  put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + rules);
+  assert.equal(run(0, "check").valid, true);
+  assert.ok(!existsSync(join(cwd, "tests/ran")));
   put("AGENTS.md", entry.replace("tests/", "other/") + "\n" + rules);
   assert.match(run(3, "check").issues.join(), /No AGENTS.md link/);
   assert.equal(guidance(3, "--apply", "--expect", guidance(0).current_sha256).frontend.valid, false);
@@ -569,4 +738,105 @@ test("reports preserve the selected denominator, split variants and require evid
   report(3, [{ ...row, status: "BLOCKED", reason: "device missing" }]);
   input.cases.length = 0;
   report(2, []);
+});
+
+test("reports preserve native checks independently of manual product results", t => {
+  const { git, put, run, profile } = fixture(t);
+  profile({ web: { checks: ["field", "control"].map(file => ({ groups: ["FORM"], files: [file + ".test.mjs"] })) } });
+  const good = 'import test from "node:test"; test("ok", () => {})';
+  put("tests/field.test.mjs", 'import test from "node:test"; test("bad", () => { throw Error("fixture") })');
+  put("tests/control.test.mjs", good);
+  const report = (code, input, checks = input.checks, native = input.summary.native) => {
+    const results = input.results.map(row => ({ ...row, status: "PASS", actual: "manual", evidence: ["fixture"] }));
+    put("run.json", JSON.stringify({ ...input, results, checks, summary: { ...input.summary, native } }));
+    return run(code, "report", "--input", "run.json");
+  };
+  const args = ["--id", "FORM-01"];
+  git("add", "tests");
+  git("commit", "-qm", "failure control");
+  const plan = run(0, "plan", ...args);
+  const failed = run(1, "test", ...args);
+  assert.deepEqual(plan.basis, failed.basis);
+  const [bad, ok] = failed.checks;
+  report(3, plan);
+  report(1, failed);
+  report(2, failed, [ok]);
+  report(2, failed, [ok, ok], { PASS: 2 });
+  report(2, failed, [{ ...bad, files: ["other.test.mjs"] }, ok]);
+  report(2, failed, [{ ...bad, status: "PASS" }, ok], { PASS: 2 });
+  report(2, failed, [{ ...bad, status: "N/A", reason: "skip" }, ok], { "N/A": 1, PASS: 1 });
+  put("tests/field.test.mjs", good);
+  git("add", "tests");
+  git("commit", "-qm", "success control");
+  const passed = run(0, "test", ...args);
+  assert.notEqual(passed.basis.revisions[0].head, failed.basis.revisions[0].head);
+  assert.equal(passed.basis.checks_sha256, failed.basis.checks_sha256);
+  report(2, failed, passed.checks, passed.summary.native);
+  report(2, { ...failed, basis: passed.basis, native_result_sha256: passed.native_result_sha256 });
+  report(2, { ...passed, native_result_sha256: undefined });
+  report(0, passed);
+  const [first, second] = passed.checks;
+  report(2, passed, [{ ...first, metrics: { ...first.metrics, skipped: 1 } }, second]);
+  report(2, passed, [{ ...first, exit: 1 }, second]);
+  report(2, passed, [{ ...first, output_sha256: "" }, second]);
+  // Earlier v1 reports have native counts, not a fingerprint of the planned suites.
+  delete passed.basis.checks_sha256;
+  delete failed.basis.checks_sha256;
+  report(2, passed);
+  delete passed.native_result_sha256;
+  delete failed.native_result_sha256;
+  assert.equal(report(3, passed).summary.native_plan, "legacy-unbound");
+  report(1, failed);
+  report(2, failed, [ok]);
+  report(3, failed, [ok], { PASS: 1 });
+  report(2, passed, [first, first]);
+  for (const action of ["test", "review"])
+    report(3, run(3, action, "--id", "NAV-04"));
+});
+
+test("explicit selectors bind selected test and setup bytes without scanning other suites", t => {
+  const { cwd, git, put, run } = fixture(t);
+  const file = "tests/field.test.mjs", setup = "tests/scripts/local.mjs";
+  const testBody = 'import test from "node:test"; test("input", () => { if (0) throw Error("bad") })';
+  const prelude = "/*" + " ".repeat(70000) + "*/";
+  put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: "scripts/local.mjs",
+    apps: { web: { checks: [
+      { groups: ["FORM"], files: ["field.test.mjs"], browser: true },
+      { groups: ["NAV"], files: ["nav.test.mjs"] }
+    ] } }
+  }));
+  put(file, testBody);
+  put(setup, prelude + "if (0) throw Error('setup')");
+  put("tests/nav.test.mjs", testBody);
+  git("add", "tests");
+  git("commit", "-qm", "native inputs");
+  const byId = ["--id", "FORM-01"];
+  const plan = run(0, "plan", ...byId);
+  const first = run(0, "review", "--browser", ...byId);
+  assert.deepEqual(first.basis, plan.basis);
+  const full = run(0, "plan", "--all").basis;
+  put("tests/nav.test.mjs", testBody.replace("(0)", "(1)"));
+  assert.deepEqual(run(0, "plan", ...byId).basis, plan.basis);
+  assert.notDeepEqual(run(0, "plan", "--all").basis, full);
+  put(file, testBody.replace("(0)", "(1)"));
+  const failed = run(1, "review", "--browser", ...byId);
+  assert.deepEqual(first.basis.revisions, failed.basis.revisions);
+  assert.notDeepEqual(first.basis, failed.basis);
+  put("run.json", JSON.stringify({ ...failed, checks: first.checks, summary: first.summary,
+    native_result_sha256: first.native_result_sha256 }));
+  run(2, "report", "--input", "run.json");
+  put(file, testBody);
+  const group = run(0, "plan", "--group", "FORM").basis;
+  const exact = run(0, "plan", "--file", file).basis;
+  put(setup, prelude + "if (1) throw Error('setup')");
+  assert.notDeepEqual(run(0, "plan", "--group", "FORM").basis, group);
+  assert.notDeepEqual(run(1, "test", "--browser", "--file", file).basis, exact);
+  put(setup, "");
+  const empty = run(0, "plan", ...byId).basis;
+  rmSync(join(cwd, setup));
+  const missing = run(3, "test", "--browser", ...byId).basis;
+  assert.notDeepEqual(missing, empty);
+  assert.deepEqual(missing.unavailable_native_inputs, ["scripts/local.mjs"]);
+  symlinkSync(join(cwd, "src/banner.js"), join(cwd, setup));
+  assert.deepEqual(run(3, "test", "--browser", ...byId).basis, missing);
 });

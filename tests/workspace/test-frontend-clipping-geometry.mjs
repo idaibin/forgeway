@@ -40,7 +40,28 @@ const sharedRule = scenario => (scenario === "normal" ? ".row-icon { transform: 
 const consumerOverride = scenario => (scenario === "partial" ? ".list-row .row-icon { transform: none; }" : "");
 // Counterexample mutations deliberately break one guard each.
 const mutationCss = mutation => mutation === "downward-shift" ? ".row-icon { transform: translateY(4px); }"
-  : mutation === "layout-changed" ? ".row-icon { width: 24px; }" : "";
+  : mutation === "layout-changed" ? ".row-icon { width: 24px; }"
+  : ["copy-covered", "copy-through", "copy-tail"].includes(mutation) ? `.list-row[open] { position: relative; }
+    .list-row[open]::after { content: ""; position: absolute; inset: var(--row-height) 0 0; background: var(--surface);
+      ${mutation !== "copy-covered" ? "pointer-events: none;" : ""}
+      ${mutation === "copy-tail" ? "top: auto; height: var(--row-height);" : ""} }`
+  : mutation === "copy-transparent" ? ".list-row .full-copy { color: transparent; }"
+  : mutation === "inline-hidden" ? ".card-head .row-text { opacity: 0; }"
+  : mutation === "copy-clipped" ? ".list-row .full-copy { max-height: 12px; overflow: hidden; }"
+  : mutation === "text-clipped" ? ".list-row .row-text { line-height: 12px; }" : "";
+
+const consumerHtml = (name, copy, mutation) => {
+  if (name === "action-bar" && mutation === "missing-consumer") return "";
+  const list = name === "list-row";
+  const label = `<span class="icon-slot"><span class="row-icon" data-icon></span></span><span class="row-text" title="${copy}">${copy}</span>`;
+  const attrs = `class="consumer ${name}" data-consumer="${name}"`;
+  if (name === "card-head" || copy === COPIES.short || (list && mutation === "title-only"))
+    return `<div ${attrs}><div class="row">${label}</div></div>`;
+  const full = list && mutation === "wrong-copy" ? COPIES.short : copy;
+  const blocked = list && mutation === "no-close" ? ' onclick="if (this.parentElement.open) event.preventDefault()"'
+    : list && mutation === "no-enter" ? ' onkeydown="event.preventDefault()"' : "";
+  return `<details ${attrs}><summary class="row"${blocked}>${label}</summary><div class="full-copy">${full}</div></details>`;
+};
 
 const html = (scenario, fontSize, theme, copy, mutation = "none") => `<!doctype html>
 <html lang="zh-CN" data-theme="${theme}">
@@ -48,14 +69,16 @@ const html = (scenario, fontSize, theme, copy, mutation = "none") => `<!doctype 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { --row-height: 24px; --icon-size: 20px; --gap: 8px; }
+/* Keep text sizing and the fixed icon clipping boundary independent. */
+:root { --row-height: max(24px, 1.4rem); --icon-size: 20px; --gap: 8px; }
 html { font-size: ${fontSize}px; }
 body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; }
 [data-theme="light"] { --surface: #ffffff; --ink: #1f2329; --accent: #d93025; }
 [data-theme="dark"] { --surface: #1b1f24; --ink: #f2f4f7; --accent: #ff6b5e; }
 .consumer { display: block; margin: 0 0 12px; padding: 0 12px; background: var(--surface); color: var(--ink);
   height: var(--row-height); overflow: hidden; box-sizing: border-box; }
-.card-head { height: auto; min-height: var(--row-height); }
+.full-copy { line-height: var(--row-height); }
+.consumer[open], .card-head { height: auto; min-height: var(--row-height); }
 .row { display: flex; align-items: center; gap: var(--gap); height: var(--row-height); }
 .card-head .row { height: auto; min-height: var(--row-height); }
 .icon-slot { flex: 0 0 auto; display: block; width: var(--icon-size); height: var(--icon-size); overflow: hidden; }
@@ -68,15 +91,13 @@ ${mutationCss(mutation)}
 </style>
 </head>
 <body>
-<div class="consumer list-row" data-consumer="list-row"><div class="row"><span class="row-icon" data-icon></span><span class="row-text" title="${copy}">${copy}</span></div></div>
-<div class="consumer card-head" data-consumer="card-head"><div class="row"><span class="icon-slot"><span class="row-icon" data-icon></span></span><span class="row-text" title="${copy}">${copy}</span></div></div>
-${mutation === "missing-consumer" ? "" : `<div class="consumer action-bar" data-consumer="action-bar"><div class="row"><span class="row-icon" data-icon></span><span class="row-text" title="${copy}">${copy}</span></div></div>`}
+${["list-row", "card-head", "action-bar"].map(name => consumerHtml(name, copy, mutation)).join("")}
 </body>
 </html>
 `;
 
 // Measures icon and text geometry against each element's nearest clipping ancestor inside the real browser.
-const measure = () => {
+const measure = expectedCopy => {
   const round = value => Math.round(value * 1000) / 1000;
   const box = rect => ({ top: round(rect.top), right: round(rect.right), bottom: round(rect.bottom), left: round(rect.left),
     width: round(rect.width), height: round(rect.height), center_x: round(rect.left + rect.width / 2), center_y: round(rect.top + rect.height / 2) });
@@ -114,9 +135,10 @@ const measure = () => {
       text_clipping_ancestor: textAncestor,
       icon: box(iconRect),
       icon_layout: { offset_width: icon.offsetWidth, offset_height: icon.offsetHeight },
-      text: { line_count: lines.length, lines, first_line_center_y: first.center_y,
+      // Chromium can report more than one range rectangle on a single ellipsized line.
+      text: { line_count: new Set(lines.map(line => line.top)).size, lines, first_line_center_y: first.center_y,
         glyph_block_center_y: round((first.top + last.bottom) / 2), line_box: box(textRect),
-        ellipsis: text.scrollWidth > text.clientWidth, full_copy_route: text.getAttribute("title") },
+        ellipsis: text.scrollWidth > text.clientWidth, matches_copy: text.textContent === expectedCopy },
       icon_distances: iconAncestor ? {
         top: round(iconRect.top - iconAncestor.clip.top), right: round(iconAncestor.clip.right - iconRect.right),
         bottom: round(iconAncestor.clip.bottom - iconRect.bottom), left: round(iconRect.left - iconAncestor.clip.left)
@@ -127,6 +149,71 @@ const measure = () => {
     };
   });
 };
+
+// Check the text actually displayed, not a title attribute or a hidden DOM copy.
+const readableCopy = (consumer, [selector, expectedCopy]) => {
+  const panel = consumer.querySelector(selector);
+  if (!panel || panel.innerText !== expectedCopy ||
+    !panel.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+  const limits = [panel.getBoundingClientRect(), consumer.getBoundingClientRect(),
+    { top: 0, left: 0, right: innerWidth, bottom: innerHeight }];
+  const range = document.createRange();
+  range.selectNodeContents(panel);
+  const lines = [...range.getClientRects()];
+  return lines.length > 0 && lines.every(line => line.width > 0 && line.height > 0 &&
+    panel.contains(document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2)) &&
+    limits.every(box => line.top >= box.top && line.bottom <= box.bottom && line.left >= box.left && line.right <= box.right));
+};
+
+// Hit tests alone miss transparent text and opaque overlays with pointer-events: none.
+// Compare only the opened panel; the control hides text ink, not its layout or background.
+async function measureInk(panel) {
+  const before = await panel.screenshot({ scale: "css" });
+  const blank = await panel.screenshot({ scale: "css",
+    style: ".full-copy { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }" });
+  if (!before.equals(await panel.screenshot({ scale: "css" }))) return [];
+  return panel.evaluate(async (node, shots) => {
+    const layers = await Promise.all(shots.map(async png => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + png;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0);
+      return ctx;
+    }));
+    const box = node.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].map(line => {
+      const rect = [Math.floor(line.left - box.left), Math.floor(line.top - box.top),
+        Math.ceil(line.width), Math.ceil(line.height)];
+      const [ink, empty] = layers.map(ctx => ctx.getImageData(...rect).data);
+      let changed = 0;
+      for (let i = 0; i < ink.length; i += 4) {
+        if (ink[i] !== empty[i] || ink[i + 1] !== empty[i + 1] || ink[i + 2] !== empty[i + 2]) changed++;
+      }
+      return changed;
+    });
+  }, [before, blank].map(shot => shot.toString("base64")));
+}
+
+async function checkDisclosure(consumer, expectedCopy, text) {
+  const trigger = consumer.locator(".row");
+  const isOpen = () => consumer.evaluate(node => node.open === true);
+  if (await isOpen()) return null;
+  for (const activate of [() => trigger.tap(), () => trigger.press("Enter")]) {
+    await activate();
+    if (!await isOpen()) return null;
+    const readable = await consumer.evaluate(readableCopy, [".full-copy", expectedCopy]);
+    if (readable && !text.ink_pixels_by_line) text.ink_pixels_by_line = await measureInk(consumer.locator(".full-copy"));
+    await activate();
+    if (!readable || await isOpen() || !text.ink_pixels_by_line?.length || text.ink_pixels_by_line.includes(0)) return null;
+  }
+  return "tap+enter";
+}
 
 const violationsOf = row => {
   const found = [];
@@ -144,7 +231,7 @@ const violationsOf = row => {
     line.top < row.text_clipping_ancestor.clip.top || line.bottom > row.text_clipping_ancestor.clip.bottom)) {
     found.push({ kind: "text-line-cut" });
   }
-  if (!row.text.full_copy_route) found.push({ kind: "full-copy-unreadable" });
+  if (!row.text.matches_copy || !row.text.full_copy_route) found.push({ kind: "full-copy-unreadable" });
   return found;
 };
 
@@ -191,7 +278,7 @@ const results = [];
 const counterexamples = [];
 let strictFailure = null;
 try {
-  const context = await browser.newContext({ viewport: VIEWPORTS[0], serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport: VIEWPORTS[0], hasTouch: true, serviceWorkers: "block" });
   await context.route(/^https?:\/\//u, route => { externalRequests.push(route.request().url()); return route.abort(); });
   const page = await context.newPage();
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -201,7 +288,14 @@ try {
     const file = path.join(work, `${scenario}-${mutation}-${viewport.name}-${fontSize}-${theme}-${copyName}.html`);
     await writeFile(file, html(scenario, fontSize, theme, COPIES[copyName], mutation));
     await page.goto(pathToFileURL(file).href);
-    const rows = (await page.evaluate(measure)).map(row => ({ ...row, violations: violationsOf(row) }));
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const rows = await page.evaluate(measure, COPIES[copyName]);
+    for (const row of rows) {
+      const consumer = page.locator(`[data-consumer="${row.consumer}"]`);
+      row.text.full_copy_route = row.text.ellipsis ? await checkDisclosure(consumer, COPIES[copyName], row.text)
+        : await consumer.evaluate(readableCopy, [".row-text", COPIES[copyName]]) ? "inline" : null;
+      row.violations = violationsOf(row);
+    }
     return { scenario, mutation, viewport: viewport.name, font_size: fontSize, theme, copy: copyName,
       dpr: await page.evaluate(() => devicePixelRatio), consumers: rows };
   };
@@ -227,15 +321,30 @@ try {
   if (values.scenario === "all") {
     await page.setViewportSize({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
     const normalOnce = await measureOnce("normal", "none", VIEWPORTS[0], 16, "light", "short");
-    for (const [mutation, guard] of [["missing-consumer", "expected-consumers"], ["downward-shift", "fault-signature"], ["layout-changed", "layout-invariance"]]) {
-      const faultyOnce = await measureOnce("faulty", mutation, VIEWPORTS[0], 16, "light", "short");
-      const verdict = evaluate([normalOnce, faultyOnce]);
+    for (const [mutation, guard] of [["missing-consumer", "expected-consumers"], ["downward-shift", "fault-signature"],
+      ["layout-changed", "layout-invariance"], ["text-clipped", "text-line-cut"]]) {
+      const variant = await measureOnce(mutation === "text-clipped" ? "normal" : "faulty", mutation, VIEWPORTS[0], 16, "light", "short");
+      const verdict = evaluate([normalOnce, variant]);
       const rejected = guard === "expected-consumers" ? verdict.missing.length > 0
         : guard === "fault-signature" ? verdict.behaviour.faulty === false
-        : verdict.layoutInvariant === false;
+        : guard === "layout-invariance" ? verdict.layoutInvariant === false
+        : variant.consumers.find(row => row.consumer === "list-row").violations.some(v => v.kind === "text-line-cut")
+          && verdict.behaviour.normal === false;
       counterexamples.push({ mutation, guard, rejected, missing_consumers: verdict.missing,
         behaviour: verdict.behaviour, layout_invariant: verdict.layoutInvariant });
       assert.equal(rejected, true, `guard ${guard} must reject ${mutation}`);
+    }
+    for (const mutation of ["title-only", "wrong-copy", "copy-clipped", "copy-covered", "copy-transparent",
+      "copy-through", "copy-tail", "no-close", "no-enter", "inline-hidden"]) {
+      const variant = await measureOnce("normal", mutation, VIEWPORTS[0], 20, "light", "long");
+      const inline = mutation === "inline-hidden";
+      const item = variant.consumers.find(row => row.consumer === (inline ? "card-head" : "list-row"));
+      const rejected = item.text.ellipsis !== inline && item.violations.some(v => v.kind === "full-copy-unreadable");
+      const ink = item.text.ink_pixels_by_line;
+      if (mutation === "copy-transparent" || mutation === "copy-through") assert.ok(ink?.length && ink.every(n => n === 0));
+      if (mutation === "copy-tail") assert.ok(ink?.[0] > 0 && ink.at(-1) === 0);
+      counterexamples.push({ mutation, guard: "full-copy-unreadable", rejected, ink_pixels_by_line: ink });
+      assert.equal(rejected, true, `must reject ${mutation} for the full-copy guard`);
     }
   }
   assert.deepEqual(pageErrors, []);
@@ -252,7 +361,9 @@ const receipt = {
   browser_version: browserVersion, playwright_core: require_("playwright-core/package.json").version,
   center_tolerance_px: CENTER_TOLERANCE_PX, combinations: results.length, consumers_per_combination: 3,
   expected_consumers: EXPECTED_CONSUMERS, combinations_missing_expected_consumers: verdict.missing,
-  evidence: { icon_corner: "hit test through elementFromPoint; this is not pixel evidence", pixel_evidence: "not collected" },
+  evidence: { icon_corner: "hit test through elementFromPoint", pixel_evidence:
+      "ink difference per expanded line on first tap only; not per-glyph completeness, inline or icon paint",
+    full_copy: "inline or expanded text, line bounds and midpoint hit test; emulated touch and Enter activation, not Tab traversal or real hardware" },
   scenario_behaviour_as_expected: verdict.behaviour, layout_size_invariant_across_scenarios: verdict.layoutInvariant,
   counterexamples, strict_failure: strictFailure, page_errors: pageErrors, external_requests: externalRequests, results
 };

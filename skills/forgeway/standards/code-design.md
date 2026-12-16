@@ -26,6 +26,17 @@ error/cleanup paths and applicable security checks. Record unavailable source,
 build, runtime/browser, integration and deployment evidence as `Not verified`
 separately. Passing bootstrap validation is not code quality or security acceptance.
 
+## Backend verification
+
+只选受影响的服务入口，用项目原生测试执行。单元测试可隔离外部依赖，但不能替代受影响的真实路由、中间件、驱动或运行环境证据。
+
+| 变更触及 | 定点验证与证据 |
+| --- | --- |
+| 路由、校验或异常映射 | 走实际入口，分别断言合法请求、拒绝路径的状态与响应结构，以及失败时没有意外副作用。接口结构按 [接口契约](interfaces-and-data.md#openapi-wire-contract) 独立校验。 |
+| 认证、权限或数据范围 | 对同一动作分别用允许、拒绝的身份和数据归属验证；拒绝不泄露或修改其他范围的数据。适用时按 [认证与授权](security-and-privacy.md) 补过期或撤销。 |
+| 写入、异步或外部依赖 | 按 [错误与资源](#errors-observability-and-performance) 选取超时、重复、部分失败或恢复。通过独立业务读回验证最终结果和副作用次数。接口声明幂等键时，分别重放同键同内容、同键不同内容，按合同断言没有重复写入；若同键异内容可返回原回执，应明确它对应原操作，不能表述为本次内容已写入。合同未定义时记录缺口。 |
+| 查询、事务或迁移 | 跟随 [SQL 与迁移验收](interfaces-and-data.md#sql-verification)，只用授权的隔离目标。 |
+
 ## Structural ownership before implementation
 
 When a scoped change adds, moves or splits modules, components, assets or configuration,

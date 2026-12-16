@@ -71,8 +71,8 @@ additional modified files.
 For dependency preparation or retained-runtime verification, use the
 [project-managed development toolchain](#development-toolchain-and-checks).
 The installer preserves `package.json` and resolves `npm` through `PATH`; the
-declared npm's `ci` and `ls` enforce that package's `devEngines`. The `engines.node`
-consumer floor does not by itself validate this separate npm process. `--check`
+installation uses that npm's `ci` and `ls` with the checked-in lockfile.
+The Node engine floor does not by itself validate this separate npm process. `--check`
 does not invoke npm, so preview success does not verify this prerequisite or minimum-runtime CLI behavior.
 
 ### Repeat a managed Forgeway update
@@ -227,15 +227,14 @@ outputs and are not committed. Tests are not shipped in the installed Skill pack
 
 ## Development toolchain and checks
 
-The Skill's `package.json` owns the development Node pin through `devEngines.runtime`
-and the npm pin through `packageManager`; `package-lock.json` owns dependencies.
-Check `node --version`, `npm --version` and the CLI `--help` from this repository.
-The declared runtime engine floor is distinct from the fixed development version;
-a pass on the development version does not prove every supported lower version.
+For the installed Skill, use a supported Node release within the Skill package's
+`engines.node` range. For root maintenance tests, use the maintenance repository's
+root `package.json` range. Use compatible npm with the checked-in lockfile and
+record actual versions and exit codes; a pass on one pair is not proof of either range.
 Prepare the locked dependencies and run checks from the maintenance repository root:
 
 ```sh
-npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+npm --prefix skills/forgeway ci --include=dev --ignore-scripts
 node skills/forgeway/tooling/validate.mjs --all
 npm test
 node --test tests/workspace/test-delivery-receipts.mjs
@@ -483,7 +482,7 @@ machine readback is distinct from independent review, browser and full engineeri
 ## Browser Mock verification
 
 The bundled `forgeway browser mock` commands use the same validated configuration as
-the extension manager. `playwright-core` is a production dependency; the browser is a
+the extension manager. `playwright-core` is not installed by the production setup. For explicit `browser mock open` or `temporary`, supply it in the execution environment (for example a maintenance checkout with dev dependencies or an external Node module directory via `NODE_PATH`). Missing Playwright is reported before a browser, flow or output directory is started. The browser is a
 caller-selected executable and no browser is downloaded automatically. Extension-backed
 `open` requires a Chromium build that permits command-line extension loading. Current
 branded Google Chrome builds remove the required flags; use a compatible isolated

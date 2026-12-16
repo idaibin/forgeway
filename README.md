@@ -12,7 +12,7 @@ npx skills@latest add idaibin/forgeway --skill forgeway --agent codex --global -
 
 用户级入口是 `~/.agents/skills/forgeway`。已有受管安装就沿原方式更新同一路径，不再到各项目重复安装。只有团队明确要随项目分发时，才在项目根目录执行不带 `--global` 的安装命令，入口为 `.agents/skills/forgeway`。不要同时保留可被同一工作目录发现的两份同名 Skill。
 
-Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请对同一份安装使用 Node.js 24.22.3 和 npm 12.0.1。下面以用户级安装为例：
+Codex 中可用 `$forgeway` 显式启用。CLI 随 Skill 安装，以实际使用的 `SKILL.md` 所在目录定位，并以目标项目目录为工作目录。打包、接口 Mock 等功能需要运行时依赖，请使用符合包中 `engines.node` 的受支持 Node.js 与能读取锁文件的兼容 npm。依赖按锁文件安装，不要求固定补丁版本。下面以用户级安装为例：
 
 ```sh
 FORGEWAY_DIR="$HOME/.agents/skills/forgeway"
@@ -27,7 +27,7 @@ node skills/forgeway/scripts/install-skill.mjs --target "$HOME/.agents/skills/fo
 forgeway version
 ```
 
-进入目标项目，运行 `forgeway frontend plan --summary` 预览选例。开发后和测试用 `forgeway frontend test`，审查用 `forgeway frontend review`。三者自动检查项目和已接入的父目录。默认按改动筛选，已提交的范围加 `--base <ref>`。详见[执行与证据](skills/forgeway/tooling/frontend.md)。
+进入目标项目后，可用 `forgeway frontend plan --summary` 预览选例；按授权选择项目原生命令或显式调用 Forgeway 的 `frontend test` / `frontend review`。默认按改动筛选，已提交的范围加 `--base <ref>`。详见[执行与证据](skills/forgeway/tooling/frontend.md)。
 
 ## 更新项目规范
 
@@ -41,23 +41,27 @@ forgeway version
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-在仓库根目录使用上述 Node 和 npm 版本安装包内的锁定依赖，再运行根级维护测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
+根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
 
 ```sh
-npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+npm --prefix skills/forgeway ci --include=dev --ignore-scripts
 node skills/forgeway/tooling/validate.mjs --all
 npm test
 ```
 
 真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。
 
-隔离 Chrome 前端矩阵随 `npm test` 串行运行 COMP-16 裁剪几何与 COMP-17 DOM 层级等价两套全矩阵，浏览器由 playwright-core 的 channel 解析发现，不新增依赖。未安装对应浏览器时，`npm test` 打印 SKIP 原因后继续；需要强制执行时用 `npm run test:frontend:browser`，缺浏览器或 `--chrome` 指向无效路径都以非零退出，检查失败一律向上传递。两套矩阵只用合成页面与本地 data URL，不访问网络、业务页面或现有浏览器会话。
+维护者执行浏览器矩阵时，从包目录运行 `npm ci --include=dev --ignore-scripts` 准备锁定的开发依赖；已安装 Skill 的生产依赖不包含 Playwright。
+
+隔离 Chrome 前端矩阵随 `npm test` 串行运行 COMP-16 裁剪几何与 COMP-17 DOM 层级等价两套全矩阵，浏览器由 playwright-core 的 channel 解析发现，不下载浏览器。未安装对应浏览器时，`npm test` 打印 SKIP 原因后继续；需要强制执行时用 `npm run test:frontend:browser`，缺浏览器或 `--chrome` 指向无效路径都以非零退出，检查失败一律向上传递。两套矩阵只用合成页面与本地 data URL，不访问网络、业务页面或现有浏览器会话。
+
+按需运行 QUALITY-15：`node tests/workspace/test-frontend-http-cache.mjs --chrome /path/to/chrome`，或选 `--channel chrome`。仅用 `127.0.0.1` 临时端口和隔离浏览器；回环监听受阻或浏览器缺失返回 3。对照条件请求、服务端状态和页面内容：[Fetch](https://fetch.spec.whatwg.org/#http-network-or-cache-fetch) 可以在服务端返回 304 时读到 200；开启 [Playwright 路由](https://playwright.dev/docs/api/class-page#page-route) 会禁用 HTTP 缓存，仅在最后作反例。这里强制再验证，不代替项目自然过期或线上代理验收。
 
 页面巡检和视觉回归可用 [HTML 验收报告样板](skills/forgeway/templates/verification-report.html)，填写方式见[模板说明](skills/forgeway/templates/README.md#html-verification-report)。修改样板交互或统计时，另用已有 Chromium 执行 `npm run test:report -- --chrome /path/to/chrome`；可加 `--output <证据目录>` 保留浏览器检查结果。该检查验证报告的展示与交互，不代表样例项目或 Android、iOS、Harmony 真机验收。
 
 依赖目录由 Git 忽略，锁文件和未忽略的新增源码仍计入只读源码包。
 
-HTTP 基准在临时目录调用包内 CLI 生成示例，检查回环服务响应、分页、同用户双令牌和重启读回。12 个负载阶段共校验 1,440 次列表读取，另计 12 次预热和功能检查，输出逐请求耗时与终态。SQLite 基准使用示例迁移和合成数据，断言全表扫描和索引查找各自的查询计划；每组预热 10 次、计时 100 次，每次均核对同一组 20 条结果。两项基准的耗时仅用于同条件比较。
+HTTP 基准在临时目录调用包内 CLI 生成示例，检查回环服务响应、分页、同用户双令牌和重启读回。12 个负载阶段共校验 1,440 次列表读取，另计 12 次预热和功能检查，输出逐请求耗时与终态。SQLite 基准直接执行示例服务的列表查询。两个隔离内存库采用相同迁移与合成数据，仅对照库移除示例索引，分别断言全表扫描和索引查找的查询计划；每组预热 10 次、计时 100 次，每次均核对同一组 20 条结果。两项基准的耗时仅用于同条件比较。
 
 修改 HTTP 示例的表结构、索引或升级 SQLite 时，须复核两组 `EXPLAIN QUERY PLAN` 输出。基准按表名、索引名和计划文本识别扫描与查找；调整断言前，先确认实际访问路径仍符合预期。
 

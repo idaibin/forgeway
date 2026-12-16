@@ -11,6 +11,12 @@
 - 前端 MAY 保留 UI view model 和薄 adapter，但 MUST 不手写与生成响应同形的 DTO。
 - 本体系 `contracts/` MUST 不保存项目 endpoint、DTO 或 OpenAPI 副本，只保存权威引用和验证 gate。
 
+### Interface documentation scope
+
+- **单接口只写方法与地址、入参、响应。** 非 HTTP 用原生协议的服务、操作或消息标识表达方法与地址。入参记实际传输位置、结构及认证等约束；响应记真实状态或消息类型、媒体类型、响应头和数据结构。没有输入或响应体就明确为空；只解释调用方正确发送或解析所需的字段语义。
+- **异常定义统一，接口按需引用。** 在原生权威中统一定义共享错误结构和错误码；单接口在响应中只引用实际适用的错误，并保留实际状态及调用方需要区分的触发条件。不得逐接口重写共享定义、复制全套错误或另写异常处理。
+- **保留一个契约来源。** 沿用项目原生权威，不另写一份人工镜像。业务资格、政策和流程归已确认的产品文档；实现、UI 反馈、验证和发布记录各归其来源，不写入单接口条目。必要的协议元数据和契约生命周期记录按其原有机制维护。
+
 ## Response Body Envelope
 
 [`default-http-api-profile.v1.json`](./default-http-api-profile.v1.json) 是可被 `forgeway standards resolve` 消费的默认约定，不是目标项目的 OpenAPI、DTO 或运行时合规证明。它具有明确 owner、producer、非 LLM consumer、validator、版本、drift 和 retirement 规则；解析输出固定默认文件 hash，且 `authorizes_execution=false`。项目可用同版本、白名单覆盖文件在本地改写允许的字段，但 MUST 在项目原生 OpenAPI/代码优先产物中记录最终 wire contract；安全与授权要求不因覆盖而失效。
@@ -71,8 +77,8 @@ Authorization: Bearer <accessToken>
 
 ## OpenAPI Wire Contract
 
-- 每条接口按[项目研发规则](../templates/project-agents-rules.md)只记实际请求方法和地址、入参与响应；认证是请求约束，错误码与状态码是响应事实。共享异常定义复用，不逐接口定义独立处理。业务规则仅写在 PRD，页面反馈、请求封装、重试 UI、部署结论和验证结果不写入 OpenAPI。
-- OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 扩展 MAY 补充部署或权限细节，但 MUST NOT 替代通用文档、SDK、验证和测试消费者所需的标准安全语义。
+- 按[纯接口文档范围](#interface-documentation-scope)保留方法与地址、入参与响应。共用错误结构或响应使用原生组件引用，不假设每个 operation 都返回同一组状态。
+- OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 仅可补充标准字段无法表达、调用或解码确需且有实际消费者的传输元数据，不得记部署信息、业务资格和流程，或替代标准安全字段。
 - 每个有输入的 operation MUST 明确参数位于 path、query、header、cookie 或 JSON/multipart body；不得因为使用 POST 就推断为 `requestBody`。请求体和其中字段的必填性 MUST 分开表达。
 - 每个非空成功响应 MUST 定义实际 wire schema。只有后端明确返回空 body 时，成功响应才 MAY 只保留状态说明。上传等前序接口返回且被后续接口消费的值 MUST 明确建模。
 - 字段 MUST 按真实 wire 语义描述 object、array、required、nullable、enum、默认值、ID、日期时间、分页和约束，并为不明显的业务含义提供简短字段语义，不重复 PRD。条件必填、至少一项、互斥字段和 discriminator 分支 MUST 由可支持的 schema 组合或简洁描述加可执行合同测试表达，不得只留在实现注释中。`format` 只表达跨消费者有意义的 wire 格式，不为某个 Java 类型机械添加；`additionalProperties: false` 只在服务端确实拒绝未知字段时使用。
@@ -112,3 +118,17 @@ Authorization: Bearer <accessToken>
   生成；只有在授权的隔离目标实际恢复并核对完整性、所需数据/版本和业务读取，才能声明
   该备份在所验范围可恢复。未恢复、未验证或仅检查文件存在时保留对应缺口；不因此授权
   导出敏感数据、覆盖现有库或演练生产恢复。
+
+
+## SQL verification
+
+适用于影响 SQL 持久化的变更，只选受影响的查询、事务或迁移。用项目原生迁移和目标数据库的隔离实例，记录引擎/版本、驱动、结构版本、命令和结果。内存库或替身可作辅助，不替代所要求的目标数据库及部署形态证据。
+
+| 变更触及 | 定点验证与证据 |
+| --- | --- |
+| 查询与索引 | 按合同核对边界行及约定的排序。多表聚合按合同粒度核对行数、金额或计数；存在连接放大、按值误去重或子项可空风险时，分别构造适用的合法样本。涉及性能时按代表性数据核对真实查询计划、延迟及写入代价。参数、动态标识和权限按 [安全规范](security-and-privacy.md) 执行。 |
+| 分页读一致性 | 仅当合同承诺分页数据和精确总数一致时，选能同时改变目标页行和总数的合法样本；固定筛选、排序和容量，以写入前后的合法响应为对照，通过真实接口核对行、总数及约定返回的页码是否来自同一次合法读取，并验证合同约定的越界或空页。对于可交错的分步读取，在隔离目标库按实际读取顺序控制写入于两步之间提交，排除可能出现的混合结果；无法交错时，按实际读边界核对并发结果及合同允许的等待或重试，不要求拆分原子读取。近似总数或明确允许的异步统计按各自合同验证。 |
+| 事务与约束 | 按项目承诺在多个写步骤间注入失败，再独立读回；适用时并发提交同一业务键并比较最终行数、可见状态和成功结果。不要由进程退出码推断原子性或幂等。 |
+| 空库与既有库升级 | 按上面的 [数据规则](#data) 分别验创建、升级和适用的失败恢复，用项目业务入口回读历史与新写入。结构测试、真实业务读回及恢复演练各有结论。 |
+
+目标为 SQLite 时再选 [SQLite 数据库设计](sqlite-design.md) 与 [查询及迁移性能](system-benchmarks.md#sqlite-查询与迁移性能)。其他引擎遵循项目锁定版本和原生工具，不套用 SQLite 的 WAL、锁或回收语义。

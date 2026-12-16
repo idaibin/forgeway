@@ -119,10 +119,15 @@ const topics = {
   KA: /keep.?alive|cache|activat|scroll|pageshow|visibility|route|popstate|缓存|保活/i,
   IOS: /ios|iphone|safari|webkit|webview|pageshow|popstate|白屏/i,
   STATE: /state|store|loading|fetch|async|promise|submit|upload|query|dialog|modal|异步/i,
+  START: /\bbootstrap\b|initApp|initializeApp|应用初始化/i,
   BIZ: /views?\/|pages?\/|business|dashboard|report|home|catalog|detail|service|\/api\/|业务/i
 };
 // Extensions are matched at the end of the file path only, so a name that merely starts with one keeps the full-scope fallback.
-const extensions = { COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i, SPACE: /\.s?css$/i };
+const extensions = {
+  COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i,
+  SPACE: /\.s?css$/i,
+  START: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
+};
 export function affected(paths, always) {
   const groups = new Set(["BASE", "FG", "CLOSE", "QUALITY", ...always]);
   const matches = new Set();
@@ -156,6 +161,10 @@ function sourcePath({ root, top }, input) {
   return relative(root, file);
 }
 
+// The source baseline changes the scope of the entire request. Only the
+// source repository resolves it; separate test repositories keep local diffs.
+export const filesOnly = options => options.file && !options.changed && !options.base;
+
 export function changes(workspace, options) {
   const paths = new Map();
   const revisions = [];
@@ -164,12 +173,12 @@ export function changes(workspace, options) {
     const revision = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: dir, encoding: "utf8" });
     requireInput([0, 1].includes(revision.status), "Cannot determine source revision");
     const head = revision.stdout.trim() || null;
-    requireInput(head || !options.base, "A baseline requires a committed source");
+    requireInput(dir !== workspace.root || head || !options.base, "A baseline requires a committed source");
     const base = dir === workspace.root && options.base
       ? run("merge-base", head, run("rev-parse", "--verify", "--end-of-options", options.base + "^{commit}"))
       : undefined;
     revisions.push({ path: relative(workspace.root, dir) || ".", head, base });
-    if (options.all || options.group || options.id || (options.file && !options.changed && !base)) continue;
+    if (options.all || options.group || options.id || filesOnly(options)) continue;
     // Nested clients also inherit instructions above their source root. Keep
     // sibling applications out of the diff, including server-only changes.
     const top = dir === workspace.root ? workspace.top : dir;

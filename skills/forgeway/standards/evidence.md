@@ -129,7 +129,7 @@ In Forgeway projects the current agent owns execution and result collection. Res
 | Boundary (边界测试、异常测试) | Exercise limits and transitions with explicit expected outcomes, e.g. empty/one/full page, just before/at a threshold, duplicate actions, disconnect/reconnect. |
 | Failure and race-condition testing (异常与竞态测试) | Combine business actions, timing and recoverable failures to challenge invariants such as single submission, retained input or correct navigation. A separate request concerning access control or security requires its own scope. |
 | Failure-focused test additions (补测试、只加测试) | Apply [failure-focused test design](#failure-focused-test-design) and keep product fixes in a separately authorized implementation. |
-| Expert review (专家审查、代码评审) | Fix the review basis and original requirements. Use an independent reviewer when available and authorized, otherwise identify the result as self-review. Run targeted checks to substantiate findings. Return findings and remaining uncertainty. |
+| Expert review (专家审查、代码评审) | Default to this task's diff and directly affected consumers and contracts. When explicitly reviewing all local changes, or when there is no reliable narrower task boundary, include staged, unstaged and new non-ignored paths, not the repository at large. Respect an explicit revision or range. Expand only on request, an applicable gate, or a traceable dependency. Use an available, authorized independent reviewer or label the result self-review. |
 
 Preserve combinations: “移动端全量回归并做边界测试” selects the complete mobile plan plus relevant boundary cases; “专家审查并全量回归” requests both outputs. A repetition count applies to each specified scenario.
 
@@ -170,6 +170,7 @@ Timeout resolves optional scope preferences only. A required decision, missing a
 
 1. 计划：确定目标、当前 SHA/工作区、影响面、风险、环境、工具、排除范围；小改动不用另写计划文件。
 2. 用例：从原始需求、接口、已确认 UI 或可靠回归建立独立预期。记录前置数据、动作和可观测结果；只选适用的成功、失败、空态、权限和边界。预期未知不能用实际值补写。
+   - 修改测试、夹具或基线时，先区分合同变化、产品缺陷与测试错误，核对修改前后保留的断言和覆盖范围。对修复的漏验，用独立反例证明新测试能识别错误、用正例证明正确行为可通过；无法重现旧行为时说明依据和缺口。不得为通过而降低预期、跳过失败或只跑未改动的用例。
 3. 执行：调用项目原生命令或获准宿主工具，隔离数据。对未知或未完成提交，按适用性验证原请求不重复、其他独立动作仍能触发，并分开核点击、请求发出和业务完成。
    - 对「不存在／未触发」的断言，先绑定实际目标并用适用的正对照证明测试可命中；禁用配置本身没有目标时，用对应启用用例作对照。不能因找错选择器、角色或夹具而通过。
    - 改 CLI 入口、启动器、安装或更新链时，从用户实际使用的命令验受影响的参数及结果，覆盖项目已支持且受影响的别名、软链或安装路径；源码直调、构建、安装及实际执行分别取证。

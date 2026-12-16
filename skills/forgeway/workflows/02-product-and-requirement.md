@@ -25,11 +25,11 @@ Resolve the smallest product-behavior slice that can support observable acceptan
 
 1. Read the target's existing Product/Feature authority, conventions, affected consumers, representative behavior, and tests on the fixed basis.
 2. Select the smallest independently implementable feature slice. Preserve a ready Foundation/Product boundary unless contradictory evidence requires a Change.
-3. Record users, behavior, normal and failure outcomes, permissions, data effects, non-goals, and observable acceptance. Apply [Business Scenario Standard](../standards/business-scenarios.md#applicability-and-authority) to the affected slice and carry its accepted applicability/exception decisions forward.
+3. Resolve affected users, behavior, normal and failure outcomes, permissions, data effects, non-goals, and observable acceptance by reference or by recording changed decisions. Apply [Business Scenario Standard](../standards/business-scenarios.md#applicability-and-authority) to the affected slice and carry its accepted applicability/exception decisions forward.
 4. Classify material statements as `Confirmed`, `Assumption`, `Open`, `Rejected`, or `Deferred`; do not re-interview decisions already fixed by the request or authoritative project facts.
 5. Invoke domain modeling only when shared terminology, rules, lifecycle, invariants, or bounded-context meaning is actually ambiguous. Do not default to technical DDD structures.
 6. Resolve one stable Requirement, its owner, Product reference, acceptance list, applicable trace lanes, and blockers. A lane may be applicable, explicitly not applicable, or unresolved; do not invent placeholder contracts.
-7. Preview and then write only an authorized target-native Product/Feature artifact. Keep API fields, migrations, UI tokens/geometry, implementation paths, and task-time evidence with their own owners.
+7. If a product edit is needed, preview and write only the authorized change in the existing project format. Keep API fields, migrations, UI tokens/geometry, implementation paths, and task-time evidence with their own owners.
 8. Mark the slice Ready only when downstream implementation and verification can repeat the intended behavior without guessing. Record the product confirmation decision separately from document structure checks.
 
 ## Exit contract
@@ -57,7 +57,7 @@ Resume only when the Product/Feature and Requirement refs, content identities, b
 
 ## Brownfield behavior
 
-Do not rebuild a PRD because Forgeway entered an existing repository. Reference accepted product facts first. When code and tests reveal behavior absent from product documentation, report it as implementation fact and propose a Draft backfill; only the product owner may promote it to intent. A bug or visual mismatch does not rewrite product behavior unless the intended outcome actually changes.
+Apply the [PRD scope](../standards/product-and-requirements.md#prd-scope). For unchanged intent, reference accepted rules and acceptance criteria rather than creating or expanding a PRD or Requirement. All exit checks still apply. Code and tests are implementation evidence, not intent; refer material gaps to the product owner. Keep required project approvals and verification.
 
 ## Validation
 

@@ -3,6 +3,8 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
+export const listItemsSql = "SELECT id, title FROM items WHERE owner_id = ? AND title LIKE ? ESCAPE '\\' ORDER BY id LIMIT ? OFFSET ?";
+
 export function createDemoApi({ convention, databasePath, frontendOrigin, now = Date.now }) {
   const c = convention;
   if (c.auth.mode !== "token" || c.auth.routes.refresh !== null) throw new Error("HTTP demo supports Token mode without refresh only");
@@ -83,7 +85,7 @@ export function createDemoApi({ convention, databasePath, frontendOrigin, now = 
       if (q.length > 100) throw new Error("search too long");
       const filter = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
       const total = db.prepare("SELECT count(*) AS total FROM items WHERE owner_id = ? AND title LIKE ? ESCAPE '\\'").get(currentUser.id, filter).total;
-      const items = db.prepare("SELECT id, title FROM items WHERE owner_id = ? AND title LIKE ? ESCAPE '\\' ORDER BY id LIMIT ? OFFSET ?").all(currentUser.id, filter, pageSize, (page - 1) * pageSize);
+      const items = db.prepare(listItemsSql).all(currentUser.id, filter, pageSize, (page - 1) * pageSize);
       reply(res, 200, { [p.items_field]: items, [p.total_field]: total, [p.page_field]: page, [p.page_size_field]: pageSize });
     } catch (error) {
       reply(res, error.code?.startsWith("ERR_SQLITE") ? 500 : 400, {}, "Request failed");

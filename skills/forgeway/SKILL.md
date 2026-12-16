@@ -15,15 +15,17 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 ## 按需规则
 
-前端开发、审查、测试按[前端回归](tooling/frontend.md)自动执行 `frontend plan`，仅对缺少有效证据的范围，开发后和测试用 `frontend test`，审查用 `frontend review`，仅静态时只做计划。默认按改动，已提交用 `--base`。点名测试文件用 `--file` 跑完整文件，涉及关联回归时自动加 `--related`。核对调用方，零匹配补范围，逐端报告缺口。
+Forgeway 定义研发规范、验收判据和证据校验，不替代执行工具。由 AI 按任务授权选择已有宿主能力或项目原生命令并回读结果；不强制项目接入 AI、Forgeway 或指定浏览器。仓库保留的执行命令是显式调用的兼容工具，不是默认流程，也不授予额外权限。
+
+前端按[前端回归](tooling/frontend.md)选例，默认增量。可用 `frontend plan` 辅助选择和校核范围；仅静态任务不得执行测试。有实际运行要求时，由 AI 选原生测试或获准的执行入口。核对调用方，零匹配补范围，逐端报告缺口。
 
 按本次改动查[研发规范索引](standards/README.md#按任务选读)：前端、后端、接口、PRD、UI、测试、浏览器。不复读无关条款。规范源在本包；项目 `AGENTS.md` 只用短规则和项目自己的约定。明确要求独立审查、准确尺寸或正式设计验收时，按相应证据门槛，不把静态检查当运行验证。
 
 ## 审查与交付
 
 - 构建、诊断和装机复验先按[构建项目复用](standards/evidence.md#reuse-one-build-project)核对原项目及 Git 分支或 worktree。同一应用的各轮构建禁止复制或重复注册项目。
-- 审查固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对异常读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。
-- 要求独立审查时，仅使用宿主已有且获准的独立只读审查方式；没有就标未做独审，不让实现者自批。提交、推送、合并、部署各按实际授权执行；有交付要求才核目标和产物读回。
+- 默认[增量审查](standards/evidence.md#test-and-review-intent)，固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对异常读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。
+- 疑难问题一次有效尝试后没有新假设、或两次仍未解决时，停止重复，改换方法取证；符合条件按需使用[独立反证](workflows/09-review.md#independent-challenge-redblue)，不默认启用。要求独立审查时，仅使用宿主已有且获准的独立只读审查方式；没有就标未做独审，不让实现者自批。提交、推送、合并、部署各按实际授权执行；有交付要求才核目标和产物读回。
 
 ## 需要时才用工具
 

@@ -1,20 +1,28 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { catalog, inside, localProfiles, requireInput } from "./frontend-catalog.mjs";
 import { syncWorkspaceGuidance } from "./workspace.mjs";
 
 function regular(file) {
-  return statSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file;
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file;
 }
 
-// Shared by the read-only check and the native runner. Never import project code here.
+// Selection and validation must use the same inputs without importing project code.
+export function nativeInputs(workspace, check) {
+  return check.browser && workspace.browserSetup ? [workspace.browserSetup, ...check.files] : check.files;
+}
+
+export function inspectNativeFile(workspace, name, inspect) {
+  const file = resolve(workspace.dir, name);
+  try {
+    if (inside(workspace.dir, file) && regular(file)) return inspect(file);
+  } catch (error) {
+    if (!["EACCES", "EPERM", "ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) throw error;
+  }
+}
+
 export function missingTest(workspace, check) {
-  const files = check.browser && workspace.browserSetup
-    ? [workspace.browserSetup, ...check.files] : check.files;
-  return files.find(name => {
-    const file = resolve(workspace.dir, name);
-    return !inside(workspace.dir, file) || !regular(file);
-  });
+  return nativeInputs(workspace, check).find(name => !inspectNativeFile(workspace, name, () => true));
 }
 
 function visible(text) {
@@ -54,9 +62,7 @@ export function projectCheck(workspace) {
     for (const target of targets) reachable.add(target);
     if (!targets.includes(file)) continue;
     entries.push(name);
-    for (const action of ["plan", "review", "test"]) {
-      if (!text.includes("`forgeway frontend " + action + "`")) issues.push(name + ": missing frontend " + action);
-    }
+
   }
   if (!rules.some(rule => reachable.has(resolve(top, rule.path)))) issues.push("Missing reachable managed rules");
   if (!entries.length) issues.push("No AGENTS.md link from repository root to " + relative(top, file));

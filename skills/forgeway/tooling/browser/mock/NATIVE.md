@@ -37,10 +37,10 @@ forgeway browser mock native-status --directory <channel>
 
 ## 真实运行验证
 
-在 macOS 或 Linux 上准备 Node.js `24.22.3`、npm `12.0.1` 和 Chrome for Testing。以下命令均从仓库根目录执行。安装命令按锁文件安装 Forgeway 的运行时依赖，包括 `playwright-core`。
+在 macOS 或 Linux 上准备符合 Forgeway 包运行时范围的 Node.js、兼容 npm 和 Chrome for Testing。以下命令均从仓库根目录执行。安装命令按锁文件安装 Forgeway 的开发依赖，包括 `playwright-core`。
 
 ```sh
-(cd skills/forgeway && npm ci --omit=dev --ignore-scripts)
+(cd skills/forgeway && npm ci --include=dev --ignore-scripts)
 npm run test:browser:native -- --chrome '/path/to/chrome-for-testing' --output '/tmp/forgeway-native-evidence'
 npm run test:browser:native -- --quick --chrome '/path/to/chrome-for-testing' --output '/tmp/forgeway-native-quick-evidence'
 ```
