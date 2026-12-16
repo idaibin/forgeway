@@ -1,7 +1,7 @@
 import { readFileSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright-core';
+import { loadChromium } from './playwright.mjs';
 import { readMockConfig, selectMock, semanticDigest } from './config.mjs';
 import { withTemporaryMock, createPlaywrightCdpHost } from './temporary.mjs';
 import { parseViewport } from './viewport.mjs';
@@ -35,6 +35,7 @@ export async function temporaryCommand(flags) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 60000) throw Error('Temporary timeout must be 100–60000 ms');
   const viewport = parseViewport(flags.viewport === undefined ? undefined : one(flags, 'viewport'));
   const chrome = path.resolve(one(flags, 'chrome')); if (!existsSync(chrome)) throw Error('Chrome executable not found');
+  const chromium = loadChromium();
   const flowFile = path.resolve(one(flags, 'flow')); readFileSync(flowFile);
   const flow = await import(pathToFileURL(flowFile).href);
   if (typeof flow.run !== 'function' || typeof flow.verifyRestored !== 'function') throw Error('Project flow requires run and verifyRestored exports');

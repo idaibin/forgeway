@@ -1,4 +1,4 @@
-import { temporaryCommand } from './temporary-cli.mjs';
+import { resolvePlaywright } from './playwright.mjs';
 import { proxyCommand } from './proxy-cli.mjs';
 import { nativeCommand } from './native-control.mjs';
 import { randomUUID } from 'node:crypto';
@@ -71,6 +71,7 @@ async function open(flags) {
   if (!existsSync(chrome)) throw new Error('Chrome executable was not found at --chrome');
   const requested = path.resolve(value(flags, 'session'));
   if (existsSync(requested)) throw new Error('--session must be a new task-owned directory');
+  resolvePlaywright();
   mkdirSync(requested, { mode: 0o700 });
   const root = realpathSync(requested), profile = path.join(root, 'profile'), extension = path.join(root, 'extension');
   cpSync(bundledExtension, extension, { recursive: true });
@@ -147,7 +148,7 @@ async function status(root) {
 }
 export async function mockCommand(action, flags, positionals) {
   if (positionals.length !== 3) throw new Error('Use forgeway browser mock <extension|validate|open|apply|resume|status|stop|temporary>');
-  if (action === 'temporary') return temporaryCommand(flags);
+  if (action === 'temporary') return (await import('./temporary-cli.mjs')).temporaryCommand(flags);
   if (['proxy-start','proxy-update','proxy-status','proxy-stop'].includes(action)) return proxyCommand(action, flags);
   const nativeAllowed = action === 'native-init' ? ['directory','extension-directory','extension-id'] : action === 'native-register' ? ['directory','registration-directory'] : action === 'native-sync' ? ['directory','config','project','environment','scenario','url','timeout-ms'] : action === 'native-status' ? ['directory','timeout-ms'] : null;
   if (nativeAllowed) { for (const key of Object.keys(flags)) if (![...nativeAllowed,'json','compact'].includes(key)) throw Error('Unsupported native option --'+key); return nativeCommand(action, flags); }

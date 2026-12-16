@@ -44,14 +44,16 @@ forgeway version
 根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
 
 ```sh
-npm --prefix skills/forgeway ci --omit=dev --ignore-scripts
+npm --prefix skills/forgeway ci --include=dev --ignore-scripts
 node skills/forgeway/tooling/validate.mjs --all
 npm test
 ```
 
 真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。
 
-隔离 Chrome 前端矩阵随 `npm test` 串行运行 COMP-16 裁剪几何与 COMP-17 DOM 层级等价两套全矩阵，浏览器由 playwright-core 的 channel 解析发现，不新增依赖。未安装对应浏览器时，`npm test` 打印 SKIP 原因后继续；需要强制执行时用 `npm run test:frontend:browser`，缺浏览器或 `--chrome` 指向无效路径都以非零退出，检查失败一律向上传递。两套矩阵只用合成页面与本地 data URL，不访问网络、业务页面或现有浏览器会话。
+维护者执行浏览器矩阵时，从包目录运行 `npm ci --include=dev --ignore-scripts` 准备锁定的开发依赖；已安装 Skill 的生产依赖不包含 Playwright。
+
+隔离 Chrome 前端矩阵随 `npm test` 串行运行 COMP-16 裁剪几何与 COMP-17 DOM 层级等价两套全矩阵，浏览器由 playwright-core 的 channel 解析发现，不下载浏览器。未安装对应浏览器时，`npm test` 打印 SKIP 原因后继续；需要强制执行时用 `npm run test:frontend:browser`，缺浏览器或 `--chrome` 指向无效路径都以非零退出，检查失败一律向上传递。两套矩阵只用合成页面与本地 data URL，不访问网络、业务页面或现有浏览器会话。
 
 按需运行 QUALITY-15：`node tests/workspace/test-frontend-http-cache.mjs --chrome /path/to/chrome`，或选 `--channel chrome`。仅用 `127.0.0.1` 临时端口和隔离浏览器；回环监听受阻或浏览器缺失返回 3。对照条件请求、服务端状态和页面内容：[Fetch](https://fetch.spec.whatwg.org/#http-network-or-cache-fetch) 可以在服务端返回 304 时读到 200；开启 [Playwright 路由](https://playwright.dev/docs/api/class-page#page-route) 会禁用 HTTP 缓存，仅在最后作反例。这里强制再验证，不代替项目自然过期或线上代理验收。
 

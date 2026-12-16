@@ -1,5 +1,5 @@
 /** Detached browser owner. IPC carries startup inputs; URLs never enter argv/state. */
-import { chromium } from 'playwright-core';
+import { loadChromium } from './playwright.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { semanticDigest } from './config.mjs';
@@ -15,7 +15,7 @@ process.once('message', async input => {
   let context;
   let phase = 'launch';
   try {
-    context = await chromium.launchPersistentContext(path.join(root, 'profile'), {
+    context = await loadChromium().launchPersistentContext(path.join(root, 'profile'), {
       executablePath: input.chrome, headless: input.headless,
       viewport: input.viewport,
       ignoreDefaultArgs: ['--disable-extensions'],
