@@ -20,6 +20,7 @@ try {
   assert.match(rules, /公开变体.*可访问名称.*正反操作.*禁用后恢复/u);
   assert.match(rules, /按受影响的应用和运行端分别核对.*零匹配.*缺失断言/u);
   assert.match(rules, /低配.*内存.*弱网.*重连.*最低支持版本/u);
+  assert.match(rules, /日常修改.*影响范围.*增量验证.*正式发版前.*全量回归.*有效结果.*复用/u);
   assert.match(rules, /性能预算.*模拟条件.*未验证/u);
   for (const path of ["AGENTS.md", "apps/frontend/AGENTS.md", "apps/backend/AGENTS.md"]) {
     const generated = readFileSync(join(target, path), "utf8");
