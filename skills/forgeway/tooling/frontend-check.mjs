@@ -62,9 +62,7 @@ export function projectCheck(workspace) {
     for (const target of targets) reachable.add(target);
     if (!targets.includes(file)) continue;
     entries.push(name);
-    for (const action of ["plan", "review", "test"]) {
-      if (!text.includes("`forgeway frontend " + action + "`")) issues.push(name + ": missing frontend " + action);
-    }
+
   }
   if (!rules.some(rule => reachable.has(resolve(top, rule.path)))) issues.push("Missing reachable managed rules");
   if (!entries.length) issues.push("No AGENTS.md link from repository root to " + relative(top, file));

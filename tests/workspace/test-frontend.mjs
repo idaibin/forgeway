@@ -591,7 +591,10 @@ test("upgrades preserve project links, check all entry points, and never start s
   assert.ok(!existsSync(join(cwd, "tests/ran")));
   const rules = applied.managed_rules;
   put("AGENTS.md", entry.replace("frontend review", "review") + "\n" + rules);
-  assert.match(run(3, "check").issues.join(), /missing frontend review/);
+  assert.equal(run(0, "check").valid, true);
+  put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + rules);
+  assert.equal(run(0, "check").valid, true);
+  assert.ok(!existsSync(join(cwd, "tests/ran")));
   put("AGENTS.md", entry.replace("tests/", "other/") + "\n" + rules);
   assert.match(run(3, "check").issues.join(), /No AGENTS.md link/);
   assert.equal(guidance(3, "--apply", "--expect", guidance(0).current_sha256).frontend.valid, false);

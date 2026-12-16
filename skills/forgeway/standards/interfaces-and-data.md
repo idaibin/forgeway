@@ -78,7 +78,7 @@ Authorization: Bearer <accessToken>
 ## OpenAPI Wire Contract
 
 - 按[纯接口文档范围](#interface-documentation-scope)保留方法与地址、入参与响应。共用错误结构或响应使用原生组件引用，不假设每个 operation 都返回同一组状态。
-- OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 扩展 MAY 补充部署或权限细节，但 MUST NOT 替代通用文档、SDK、验证和测试消费者所需的标准安全语义。
+- OpenAPI MUST 使用标准 `components.securitySchemes` 以及根级或 operation 级 `security` 表达认证；明确匿名的 operation 使用 `security: []`。`x-*` 仅可补充标准字段无法表达、调用或解码确需且有实际消费者的传输元数据，不得记部署信息、业务资格和流程，或替代标准安全字段。
 - 每个有输入的 operation MUST 明确参数位于 path、query、header、cookie 或 JSON/multipart body；不得因为使用 POST 就推断为 `requestBody`。请求体和其中字段的必填性 MUST 分开表达。
 - 每个非空成功响应 MUST 定义实际 wire schema。只有后端明确返回空 body 时，成功响应才 MAY 只保留状态说明。上传等前序接口返回且被后续接口消费的值 MUST 明确建模。
 - 字段 MUST 按真实 wire 语义描述 object、array、required、nullable、enum、默认值、ID、日期时间、分页和约束，并为不明显的业务含义提供简短字段语义，不重复 PRD。条件必填、至少一项、互斥字段和 discriminator 分支 MUST 由可支持的 schema 组合或简洁描述加可执行合同测试表达，不得只留在实现注释中。`format` 只表达跨消费者有意义的 wire 格式，不为某个 Java 类型机械添加；`additionalProperties: false` 只在服务端确实拒绝未知字段时使用。

@@ -2,7 +2,7 @@
 
 由 AI 按任务范围选择项目原生命令或宿主工具；以下 Forgeway 命令为显式选用的辅助入口。以实际加载的 Skill 根目录下的 `node tooling/forgeway.mjs` 为入口，工作目录为目标项目。以下用 `forgeway` 简写。
 
-点名原生测试文件时，计划和执行都用 `--file` 跑完整文件。涉及关联回归时两步都自动加 `--related`，由 CLI 展开包含该文件的已登记套件。核对两步的 `scope` 和 `checks[].files`，若误跑单文件，按 `excludedRelatedFiles` 复核并补齐。未限定用例名时不按标题截选。要求不改项目文件时，可运行仅在系统临时目录创建并清理样例的测试，明确禁止临时写入时遵从限制并报告缺口。
+点名原生测试文件时，计划和执行都用 `--file` 跑完整文件。涉及关联回归时显式选用此入口时，两步都加 `--related`，由 CLI 展开包含该文件的已登记套件。核对两步的 `scope` 和 `checks[].files`，若误跑单文件，按 `excludedRelatedFiles` 复核并补齐。未限定用例名时不按标题截选。要求不改项目文件时，可运行仅在系统临时目录创建并清理样例的测试，明确禁止临时写入时遵从限制并报告缺口。
 
 1. 可先运行 `frontend plan`，默认按改动选例。核对目标版本、调用方、触发分组和可执行文件。未动代码用 `--file` 预选，已提交的范围用 `--base <ref>` 指定任务基线。补上同角色副本、运行端与间接依赖。工作区干净时按任务改用 `--file`、`--group` 或全量 `--all`。零匹配须复核，不能算通过。
 2. 收尾按相同范围核对实际结果。优先复用项目原生测试或获准的宿主工具；如显式选用 `frontend test` 或 `frontend review`，它们会重新选例并执行已登记的 Node 脚本。浏览器映射需另行显式加 `--browser`，不因读到映射就启动浏览器、服务或真实账号流程。执行前核对可信来源、授权与环境；缺少证据就单列。
@@ -24,9 +24,9 @@ forgeway frontend report --input run.json
 
 ## 自动校验
 
-`forgeway frontend check` 只读核对受管规则版本、仓库入口到项目用例的链接、三个命令、各应用用例数及测试文件，不运行项目脚本。接入不完整时返回 3。已配置项目的 `plan`、`test`、`review` 自动附带 `registration`，问题列入 `gaps`，结合实际选例和执行结果核实。
+`forgeway frontend check` 只读核对受管规则版本、仓库入口到项目用例的链接、各应用用例数及测试文件，不运行项目脚本。接入不完整时返回 3。已配置项目的 `plan`、`test`、`review` 自动附带 `registration`，问题列入 `gaps`，结合实际选例和执行结果核实。
 
-将项目用例的相对链接与上述三个完整命令放在同一份 `AGENTS.md` 的受管段外。子目录维护时，从仓库入口链接过去。对含项目配置的目录执行 `workspace guidance --apply --expect <sha256>` 会回读写入内容并返回 `frontend` 校验结果。校验失败时规则可能已写入，先检查 `applied` 和 `frontend.issues`。
+将项目用例的相对链接放在可达 `AGENTS.md` 的受管段外，不要求写入工具命令。子目录维护时，从仓库入口链接过去。对含项目配置的目录执行 `workspace guidance --apply --expect <sha256>` 会回读写入内容并返回 `frontend` 校验结果。校验失败时规则可能已写入，先检查 `applied` 和 `frontend.issues`。
 
 非 Git 父目录在 `AGENTS.md` 中写入 `forgeway frontend check`，用 Markdown 相对链接指向各直接子仓的 `AGENTS.md`。在已链接子仓内选例或执行时，CLI 自动只读检查这些仓库，结果见 `parent`，问题列入 `gaps`。也可在父目录用 `--file` 指向同一子仓内的文件。每次只执行目标仓的测试。
 
