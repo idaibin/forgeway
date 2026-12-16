@@ -11,6 +11,7 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
 const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
 const key = c => c.app + "/" + c.id;
+const suiteIdentity = (browser, files) => JSON.stringify([!!browser, [...new Set(files)].sort()]);
 const checksDigest = checks => digest(JSON.stringify(checks.map(({ app, browser, files, groups }) =>
   [app, browser, files, groups])));
 const resultDigest = ({ action, basis, checks }) => digest(JSON.stringify([action, basis, checks]));
@@ -50,6 +51,7 @@ function select(workspace, options, paths) {
   // A profile can change shared checks and callers even alongside an app-only diff.
   const productPaths = [...paths].filter(([file]) => !/(^|\/)AGENTS(?:\.override)?\.md$/.test(file));
   const inputs = productPaths.length ? productPaths : [...paths];
+  const changedNative = file => paths.has(relative(workspace.root, resolve(workspace.dir, file)));
   for (const app of workspace.apps) {
     if (apps.length && !apps.includes(app.app)) continue;
     const mapped = targets ? app.checks.filter(c => c.files.some(f => targets.has(f))) : app.checks;
@@ -59,8 +61,7 @@ function select(workspace, options, paths) {
         !workspace.apps.some(a => a.paths.some(dir => p.startsWith(dir))));
     // Registration is direct evidence of impact even if a test name, its diff
     // or the source directory prefix suggests a different group or application.
-    const registered = mapped.filter(check => nativeInputs(workspace, check).some(file =>
-      paths.has(relative(workspace.root, resolve(workspace.dir, file)))));
+    const registered = mapped.filter(check => nativeInputs(workspace, check).some(changedNative));
     if (!explicit && !relevant.length && !registered.length) continue;
     const impact = !explicit && productPaths.length &&
       affected(relevant, [...app.always, ...registered.flatMap(check => check.groups)]);
@@ -69,8 +70,9 @@ function select(workspace, options, paths) {
       : !impact || impact.has(group(c.id)));
     const selected = new Set(picked.map(c => group(c.id)));
     if (!picked.length) continue;
-    selection.push({ app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
-      groups: [...selected], count: picked.length });
+    const entry = { app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
+      groups: [...selected], count: picked.length };
+    selection.push(entry);
     cases.push(...picked);
     const suites = new Map();
     for (const check of mapped) {
@@ -84,11 +86,15 @@ function select(workspace, options, paths) {
       });
       // Equivalent executions share their evidence. Partially overlapping
       // suites stay intact: a file-level union would change their scope.
-      const identity = JSON.stringify([browser, files.toSorted()]);
+      const identity = suiteIdentity(browser, files);
       const prior = suites.get(identity);
       if (prior) prior.groups = [...new Set([...prior.groups, ...match])];
       else suites.set(identity, { app: app.app, files, groups: match, browser });
     }
+    // Shared setup identifies affected suites, but is not a direct change to each test suite.
+    if (!explicit && !targets && suites.size > 1 &&
+      app.checks.every(check => suites.has(suiteIdentity(check.browser, check.files))) &&
+      (!impact || !app.checks.every(check => check.files.every(changedNative)))) entry.native_scope = "full";
     checks.push(...suites.values());
   }
   for (const app of apps) requireInput(workspace.apps.some(a => a.app === app), "Unknown app: " + app);
@@ -275,8 +281,12 @@ export function frontendCommand(action, args) {
     ...nativeBasis(workspace, checks), changed: [...paths.keys()].sort(),
     changes_sha256: digest(JSON.stringify([...paths].sort(([a], [b]) => a.localeCompare(b))))
   };
+  const broad = new Map(selection.filter(entry => entry.native_scope === "full").map(({ app }) =>
+    [app, `${app}: inferred scope selects all ${checks.filter(check => check.app === app).length} native suites; review the plan, narrow with --file, --group or --id, or use --all for intentional full regression`]));
+  gaps.push(...broad.values());
   for (const check of checks) {
     if (action === "plan") check.status = "NOT RUN";
+    else if (broad.has(check.app)) Object.assign(check, { status: "BLOCKED", reason: broad.get(check.app) });
     else if (check.browser && !options.browser)
       Object.assign(check, { status: "BLOCKED", reason: "Confirm isolated service and browser prerequisites, then use --browser" });
     else Object.assign(check, execute(workspace, check, basis.unavailable_native_inputs));

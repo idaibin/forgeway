@@ -40,6 +40,8 @@ forgeway frontend report --input run.json
 
 `--file` 可重复，接受仓库相对路径、源码根相对路径或源码内绝对路径，与 `--changed` 同用时追加影响。源码根为 `apps/web` 时，`apps/web/src/Card.vue` 和 `src/Card.vue` 在 `basis.changed` 中合并为 `src/Card.vue`。用 `--summary --compact` 核对路径、`selection` 和 `checks`。用 `--app` 限定应用。指定 ID、分组或全量时单独使用，逗号分隔。跨应用共用的文件须覆盖全部调用方。
 
+增量计划若因未知影响或间接推断而扩到某应用的全部原生套件（两套及以上），会标明范围，`test` / `review` 不会直接运行该应用的套件。先核对变更文件和既有证据，用项目原生入口或显式 `--file`、`--group`、`--id` 收窄；确认确需全量才用 `--all`。共享变更仍列出全部候选，不静默丢用例。共用前置脚本或部分测试文件的变更，不能当作全部测试文件都直接变更。
+
 ## 项目配置
 
 自动查找测试工作区的 `forgeway.frontend.json`，也可指定仓内 `--profile <路径>`。默认查找当前目录至 Git 根之间的 tests、tests/frontend、docs/tests/frontend、docs/testing、apps/web/tests 和直接子项目的独立文档测试目录。缺少配置时只列通用库，按项目原生入口补验并说明覆盖缺口。示例位于 tests 目录，使用合成编号。

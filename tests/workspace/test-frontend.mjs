@@ -48,6 +48,84 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   run(3, "test", "--all");
 });
 
+test("inferred full-suite work needs an explicit scope before executing", t => {
+  const { cwd, git, put, profile, run } = fixture(t);
+  const files = [["COMP", "component"], ["AUTH", "auth"], ["CAR", "carousel"]];
+  profile({ web: { include: ["CAR-01"], checks: files.map(([group, name]) => ({ groups: [group], files: [name + ".test.mjs"] })) } });
+  put(".gitignore", "tests/runs\n");
+  for (const [, name] of files) put("tests/" + name + ".test.mjs",
+    `import test from "node:test"; import fs from "node:fs"; test("ran", () => fs.appendFileSync("runs", ${JSON.stringify(name + "\n")}));`);
+  git("add", ".");
+  git("commit", "-qm", "registered suites");
+  const marker = join(cwd, "tests/runs");
+  put("src/unknown.blob", "changed");
+  const fallback = run(0, "plan", "--changed");
+  assert.equal(fallback.selection[0].mode, "conservative");
+  assert.equal(fallback.checks.length, 3);
+  assert.deepEqual(run(3, "test", "--changed").summary.native, { BLOCKED: 3 });
+  assert.ok(!existsSync(marker));
+
+  rmSync(join(cwd, "src/unknown.blob"));
+  put("src/banner.js", "const autoplay = true; const login = true;");
+  const broad = run(0, "plan", "--changed");
+  assert.equal(broad.selection[0].mode, "changed");
+  assert.equal(broad.selection[0].native_scope, "full");
+  assert.match(broad.gaps.join(), /3.*--all/);
+  assert.deepEqual(run(3, "review", "--changed").summary.native, { BLOCKED: 3 });
+  assert.ok(!existsSync(marker));
+
+  put("src/banner.js", "const autoplay = false;");
+  assert.deepEqual(run(0, "test", "--changed").summary.native, { PASS: 2 });
+  assert.deepEqual(readFileSync(marker, "utf8").trim().split("\n"), ["component", "carousel"]);
+  rmSync(marker);
+  assert.deepEqual(run(0, "test", "--all").summary.native, { PASS: 3 });
+  assert.deepEqual(readFileSync(marker, "utf8").trim().split("\n"), ["component", "auth", "carousel"]);
+});
+
+test("shared browser setup alone does not approve every consuming suite", t => {
+  const { cwd, git, put, run } = fixture(t);
+  const setup = "scripts/component.mjs";
+  put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: setup, apps: {
+    web: { checks: [
+      { groups: ["COMP"], files: ["component.test.mjs"], browser: true },
+      { groups: ["AUTH"], files: ["login.test.mjs"], browser: true }
+    ] }
+  } }));
+  const good = 'import test from "node:test"; test("check", () => {})';
+  put("tests/component.test.mjs", good);
+  put("tests/login.test.mjs", good);
+  put("tests/" + setup, "export {}");
+  git("add", ".");
+  git("commit", "-qm", "registered browser suites");
+  put("tests/" + setup, 'import fs from "node:fs"; fs.appendFileSync("setup-ran", "x");');
+  const plan = run(0, "plan", "--changed");
+  assert.deepEqual(plan.checks.map(check => check.files), [["component.test.mjs"], ["login.test.mjs"]]);
+  assert.equal(plan.selection[0].native_scope, "full");
+  assert.deepEqual(run(3, "test", "--changed", "--browser").summary.native, { BLOCKED: 2 });
+  assert.ok(!existsSync(join(cwd, "tests/setup-ran")));
+  assert.deepEqual(run(0, "test", "--group", "COMP", "--browser").summary.native, { PASS: 1 });
+  assert.equal(readFileSync(join(cwd, "tests/setup-ran"), "utf8"), "x");
+});
+
+test("one shared changed test cannot silently run its unchanged suite siblings", t => {
+  const { git, put, profile, run } = fixture(t);
+  const shared = "component.test.mjs";
+  const siblings = ["layout.test.mjs", "login.test.mjs"];
+  profile({ web: { checks: [
+    { groups: ["COMP"], files: [shared, siblings[0]] },
+    { groups: ["AUTH"], files: [shared, siblings[1]] }
+  ] } });
+  const good = 'import test from "node:test"; test("check", () => {})';
+  for (const file of [shared, ...siblings]) put("tests/" + file, good);
+  git("add", ".");
+  git("commit", "-qm", "overlapping suites");
+  put("tests/" + shared, good + "; // direct component change");
+  assert.deepEqual(run(3, "test", "--changed").summary.native, { BLOCKED: 2 });
+  assert.equal(run(0, "test", "--file", "tests/" + shared).checks[0].metrics.tests, 1);
+  for (const file of siblings) put("tests/" + file, good + "; // direct sibling change");
+  assert.deepEqual(run(0, "test", "--changed").summary.native, { PASS: 2 });
+});
+
 test("initialization failure, same-address history and HTTP cache select independent evidence", t => {
   const { put, run, cwd, profile } = fixture(t);
   const plan = run(0, "plan", "--id", "START-01,NAV-12,QUALITY-15");
@@ -386,10 +464,11 @@ test("a changed browser setup reaches each consuming app without bypassing brows
     web: { paths: ["src/"], checks: [{ groups: ["FORM"], files: ["field.test.mjs"], browser: true }] },
     admin: { paths: ["tests/"], checks: [
       { groups: ["AUTH"], files: ["login.test.mjs"], browser: true },
-      { groups: ["COMP"], files: ["controls.test.mjs"] }
+      { groups: ["COMP"], files: ["controls.test.mjs"] },
+      { groups: ["FORM"], files: ["dialog.test.mjs"] }
     ] }
   } }));
-  for (const file of ["field", "login", "controls"]) put("tests/" + file + ".test.mjs", good);
+  for (const file of ["field", "login", "controls", "dialog"]) put("tests/" + file + ".test.mjs", good);
   put("tests/" + setup, "export {}");
   git("add", ".");
   git("commit", "-qm", "shared setup");
@@ -418,13 +497,15 @@ test("a source baseline plus a file keeps local changes in a separate test repos
   put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: "scripts/component.mjs", apps: {
     web: { paths: ["src/"], checks: [
       { groups: ["FORM"], files: ["field.test.mjs"], browser: true },
-      { groups: ["COMP"], files: ["controls.test.mjs"] }
+      { groups: ["COMP"], files: ["controls.test.mjs"] },
+      { groups: ["AUTH"], files: ["login.test.mjs"] }
     ] },
     admin: { paths: ["tests/"] }
   } }));
   put(setup, "export {}");
   put(field, good);
   put("tests/controls.test.mjs", good);
+  put("tests/login.test.mjs", good);
   const fresh = run(0, "plan", ...args).basis;
   assert.equal(fresh.revisions[1].head, null);
   assert.ok(fresh.changed.includes(field));
