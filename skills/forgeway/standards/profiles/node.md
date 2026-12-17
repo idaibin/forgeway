@@ -19,4 +19,9 @@ access, timeout/body limits, cleanup and relevant SQL/SSRF negatives. Test each
 claimed runtime version/consumer form or report `Not verified`. Applies alongside
 shared security/code-design; it does not assert Bun/Deno compatibility.
 
+[Large payloads](../system-benchmarks.md#大数据量验证):
+
+- Measure [event-loop stalls](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop) during synchronous JSON parsing and serialization. Track [RSS, heap and external memory](https://nodejs.org/api/process.html#processmemoryusage) separately; `external` already includes `arrayBuffers`.
+- For [manual stream writes](https://nodejs.org/api/stream.html), pause on `false` and resume on `drain` unless the stream terminates. Test [cancellation under backpressure](https://github.com/nodejs/node/pull/62773): no writes after close or stalled cleanup.
+
 Source: [Node.js security practices](https://nodejs.org/learn/getting-started/security-best-practices).

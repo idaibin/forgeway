@@ -24,5 +24,10 @@ SHOULD 沿用既有 controller/service/repository 职责，不生成重复 DTO/s
 验收补充：原生测试覆盖参数绑定、权限拒绝、事务失败/回滚及资源释放；运行、
 部署或前端检查未实际执行保持 `Not verified`。选型不生成 Java 应用或锁定 JDK。
 
+[大数据量验证](../system-benchmarks.md#大数据量验证)：
+
+- [流式解析](https://github.com/FasterXML/jackson-core/issues/637)仍要限制单字段大小和嵌套深度。[游标读取](https://github.com/pgjdbc/pgjdbc/issues/2861)用实际驱动与事务设置核对分批取数、取消后释放游标和连接，不能只看 `fetchSize`。
+- 区分瞬时峰值与稳定负载下 [GC 后存活集](https://docs.oracle.com/en/java/javase/21/troubleshoot/troubleshooting-memory-leaks.html) 持续增长，不能仅凭 `Java heap space` 认定泄漏。[ThreadPoolExecutor](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html) 的最大线程数不限制无界队列积压。
+
 稳定 JDBC 语义参考：[Prepared statements](https://docs.oracle.com/javase/tutorial/jdbc/basics/prepared.html)；
 该教程不决定项目 JDK 版本。

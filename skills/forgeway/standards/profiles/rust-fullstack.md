@@ -23,4 +23,9 @@ panic 必须有局部理由。`unsafe` 必须有安全不变量和验证；异�
 验收补充：输入错误、权限拒绝、数据库失败和任务取消/关闭路径；采用 unsafe
 时运行适用检查。未运行的目标平台、浏览器或部署保持 `Not verified`。
 
+[大数据量验证](../system-benchmarks.md#大数据量验证)：
+
+- 区分[连续顶层值](https://github.com/serde-rs/json/issues/404)与[单个数组的逐项解析](https://github.com/serde-rs/serde-rs.github.io/blob/master/_src/stream-array.md)；不能读完整个 `Vec` 再遍历就算流式。
+- 慢消费者前限制[通道积压](https://github.com/tokio-rs/tokio/blob/master/tokio/src/sync/mpsc/unbounded.rs)。核对 [Tokio 阻塞任务](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) 的并发上限和退出条件；`abort` 不会停止已开始的阻塞操作。
+
 参考：[Rust error handling](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html)。
