@@ -33,6 +33,10 @@ flow can be `not-applicable` with a reason; an untested applicable flow is
 profile choice. Proposed alternative controls require an owner decision, rationale
 and compensating verification without bypassing safety or authorization.
 
+- 沿受影响入口、服务与数据访问逐层核对信任边界：输入按合同验结构和范围，内部接口不默认可信；
+  受保护动作由服务端判断权限。高成本入口按适用主体或资源限额；用合成样本验证越界、
+  无权和超额请求安全失败、无意外写入或数据外泄，响应和日志不含敏感细节。
+
 | Boundary | Required control | Observable acceptance when applicable |
 | --- | --- | --- |
 | SQL and database privileges | MUST bind untrusted values with parameters/prepared statements, including ORM raw queries. Dynamic table/column/order identifiers MUST map through a closed allowlist, never string concatenation or value escaping. Use least-privilege database access. | Query tests submit quotes, injection payloads and invalid sort identifiers; values remain data and invalid identifiers are rejected. Verify the actual driver/query path and database role permissions. |
