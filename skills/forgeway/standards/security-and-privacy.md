@@ -34,7 +34,7 @@ profile choice. Proposed alternative controls require an owner decision, rationa
 and compensating verification without bypassing safety or authorization.
 
 - 沿受影响入口、服务与数据访问逐层核对信任边界：输入按合同验结构和范围，内部接口不默认可信；
-  受保护动作由服务端判断权限。高成本入口按适用主体或资源限额；用合成样本验证越界、
+  受保护动作由服务端判断权限。高成本入口限制共享资源总量，适用时另加主体限额；用合成样本验证越界、
   无权和超额请求安全失败、无意外写入或数据外泄，响应和日志不含敏感细节。
 
 | Boundary | Required control | Observable acceptance when applicable |

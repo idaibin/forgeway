@@ -118,8 +118,9 @@ questions for the user to rediscover after implementation.
 ## Errors, observability and performance
 
 - MUST 区分预期业务结果（如拒绝、空结果）、合同允许的旧数据、暂时故障与永久故障，
-  保留各自的错误或状态映射，不吞异常、不报假成功。允许降级时，旧数据须可识别且不能绕过
-  权限；按合同验证失败及恢复后的状态。用户提示由已接受 Product/UI 决定；
+  保留各自的错误或状态映射，不吞异常、不报假成功。降级时只允许使用当前已确认的身份、租户和
+  数据授权范围内的旧数据，并标明其状态；切换期间及之后不得显示或回写旧上下文的结果。
+  按合同验证失败和恢复后的状态；用户提示由已接受 Product/UI 决定；
   诊断信息记录定位所需的操作、失败原因与非敏感关联身份，遵循
   [安全诊断](security-and-privacy.md#operational-diagnostics)。沿用已有日志/追踪 owner，
   避免逐层重复打印同一异常及无界日志量，不把“可观测”作为收集敏感数据的理由。
