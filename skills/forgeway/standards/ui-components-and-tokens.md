@@ -155,7 +155,7 @@ layout, not a physical keyboard, device safe area or native WebView.
 - Build、lint、token generation 和 Registry validation 只证明各自静态边界。responsive、theme、视觉和真实交互仍需对应 browser 或 desktop evidence；未执行项保持 `Not verified`。键盘专项默认不执行，缺少自定义键盘支持不判缺陷；仅在需求明确要求时核按键到达与实际焦点，直接聚焦目标或仅用鼠标打开不算可达证据。
 - 声称视觉等价时，immutable evidence MUST 绑定当前实现 basis、任务拥有的截图字节和 viewport/state；baseline 与 candidate 不得静默覆盖。全图 RMSE、像素相似度或其它聚合图像指标是 diagnostic only，不能替代关键状态、可访问性、computed style 和 geometry 断言。容差必须来自页面合同或已接受基线，不得把某个项目的 `1px` 规则升级为通用常量。
 - 像素基线须记录实际渲染引擎及版本、平台、视口和影响结果的环境项。环境不同先核对差异来源，禁止自动重采或放宽容差消除失败。对焦点等小范围反馈，用默认态和目标态做对照，验证反馈丢失时断言确实失败。只命中状态选择器不能证明反馈可见。
-- 多主题、多视口或多状态报告须保留各自结果，判定和报告使用同一轮观测。项目声明自动执行的检查须核对工作流触发条件、实际命令和适用基线，区分本地通过、已配置和远端执行结果。
+- 新增或改动页面，在实际页面入口逐个切换项目支持的主题，核对受影响控件的可读性、状态反馈和[公共实现来源](#component-reuse-red-lines)；默认主题截图、组件 Demo 或存在 import 均不能代替。只复验受影响的页面和状态。多主题、多视口或多状态报告须保留各自结果，判定和报告使用同一轮观测。项目声明自动执行的检查须核对工作流触发条件、实际命令和适用基线，区分本地通过、已配置和远端执行结果。
 - 证据采集 MUST 到达真实可访问的目标状态或页面。为截图方便而使用不可达 DOM、拼接失真的 full-page capture 或静态 mock，不得证明运行等价；限制必须记录为 `Not verified`。
 
 ## Adoption and validation minimum

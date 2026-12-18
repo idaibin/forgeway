@@ -10,7 +10,7 @@
 - 产品定义整体 MUST 描述边界、用户、问题、主流程、状态、失败与恢复预期、非目标和可观察成功信号。
 - 决策 MUST 区分 `Confirmed`、`Assumption`、`Open`、`Rejected`、`Deferred`。
 - 产品与接口资料冲突时，澄清选项 SHOULD 按可观察的产品结果表达，并引用各自依据；仅当各项是该决策真实可选的产品结果时，才提供沿用已确认产品规则、采用已接受的接口约束，或将不一致记为 `Open` 并指定下一位 owner 等选项。选择产品结果不等于确认接口合同或后端可行性，资料未核实时不得推荐为已证实方案。
-- PRD 只写需求边界、关键业务逻辑与可观察的验收结果。Product Artifact MUST 不包含数据库列、DTO 字段、组件 token、实现计划、文件清单、测试脚本或执行回执。
+- PRD 只写需求边界、关键业务逻辑（与需求有关的登录及权限行为也在此）和可观察的验收结果。已有项目只改受影响条款，不补空模板。接口字段、类型和字段校验约束只归[接口契约](interfaces-and-data.md#interface-documentation-scope)。Product Artifact MUST 不包含数据库列、DTO 字段、组件 token、实现计划、文件清单、测试脚本或执行回执。
 - Feature Slice MUST 有可观察的成功、失败、权限和数据影响验收。
 - 涉及业务场景的切片 MUST 按 [业务场景标准](business-scenarios.md#applicability-and-authority)
   在现有 Feature 中记录适用默认、例外与未决项，并将已确认决定传给下游；不从规范采用推导

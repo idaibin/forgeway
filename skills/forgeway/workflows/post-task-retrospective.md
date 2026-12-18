@@ -16,6 +16,12 @@ and [task reconciliation owner](06-task-planning.md).
 3. Use only those authorized private fragments and fixed
    task/acceptance. Separate observed facts, hypotheses and accepted findings. Route
    actual defects to their owner; do not convert every issue into instruction edits.
+   Call a failure recurrent only when at least two distinct occurrences have the
+   same evidenced cause and each links an accepted expectation to an actual action
+   and observed outcome. Repeated mentions of one incident count once; a shared
+   symptom alone does not establish a shared cause. Reuse the private finding; if a rule
+   already covers it, fix adoption or verification rather than adding another rule.
+   Publish only the general check, not session content or project configuration.
    Existing Graph checks use `reviewMaintenanceFeedback`; this helper neither scans
    Graph events nor discovers readers outside the selected CODE ports, invokes a model,
    updates the task ledger or starts a source writer. The host maps the existing private evidence
