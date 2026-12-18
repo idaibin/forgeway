@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, rmSync, renameSync, realpathSync, readFileSync } from "node:fs";
@@ -819,6 +820,57 @@ test("reports preserve the selected denominator, split variants and require evid
   report(3, [{ ...row, status: "BLOCKED", reason: "device missing" }]);
   input.cases.length = 0;
   report(2, []);
+});
+
+test("report pins only the application source HEAD supplied independently by the caller", t => {
+  const { put, run, git, profile } = fixture(t);
+  git("init", "-q", "tests");
+  profile({ web: { checks: [{ groups: ["FORM"], files: ["field.test.mjs"] }] } });
+  put("tests/field.test.mjs", 'import test from "node:test"; test("field", () => {})');
+  git("-C", "tests", "add", ".");
+  git("-C", "tests", "commit", "-qm", "test harness");
+  const head = git("rev-parse", "HEAD").toString().trim();
+  const harness = git("-C", "tests", "rev-parse", "HEAD").toString().trim();
+  assert.notEqual(harness, head);
+  const report = run(0, "test", "--id", "FORM-01");
+  report.results = report.results.map(row => ({ ...row, status: "PASS", actual: "observed", evidence: ["fixture"] }));
+  const inspect = (code, value, ...args) => {
+    put("run.json", JSON.stringify(value));
+    return run(code, "report", "--input", "run.json", ...args);
+  };
+  const pin = "--expect-source-head";
+  assert.equal(inspect(0, report).summary.source_head, undefined);
+  assert.deepEqual(inspect(0, report, pin, head).summary.source_head, { status: "match", expected: head, actual: head });
+  put("src/card.vue", "<textarea/>");
+  git("add", "src/card.vue");
+  git("commit", "-qm", "next source");
+  const next = git("rev-parse", "HEAD").toString().trim();
+  for (const expected of [next, harness]) {
+    assert.deepEqual(inspect(3, report, pin, expected).summary.source_head, { status: "mismatch", expected, actual: head });
+  }
+
+  // Alter only the basis: an internally inconsistent record is not a stale, otherwise valid one.
+  const tampered = structuredClone(report);
+  tampered.basis.revisions = [];
+  assert.equal(inspect(2, tampered, pin, next).error.message, "Native result does not match this run");
+  // Self-consistent synthetic producer records still need a unique application root.
+  const root = { path: ".", head };
+  for (const revisions of [undefined, [{ path: "tests", head }], [root, root], [{ path: ".", head: null }]]) {
+    const altered = structuredClone(report);
+    altered.basis.revisions = revisions;
+    altered.native_result_sha256 = createHash("sha256").update(JSON.stringify([altered.action, altered.basis, altered.checks])).digest("hex");
+    assert.deepEqual(inspect(3, altered, pin, head).summary.source_head, { status: "unbound", expected: head });
+  }
+  const legacy = structuredClone(report);
+  delete legacy.basis.checks_sha256;
+  delete legacy.native_result_sha256;
+  assert.equal(inspect(3, legacy).summary.native_plan, "legacy-unbound");
+  assert.deepEqual(inspect(3, legacy, pin, head).summary.source_head, { status: "unbound", expected: head });
+  for (const invalid of ["", "HEAD", head.slice(0, 8), "0".repeat(40), head + "\n"]) {
+    assert.equal(inspect(2, report, pin, invalid).error.code, "FRONTEND_INPUT_INVALID");
+  }
+  assert.equal(inspect(2, report, pin, head, pin, next).error.code, "FRONTEND_INPUT_INVALID");
+  assert.equal(run(2, "plan", pin, head).error.code, "ERR_PARSE_ARGS_UNKNOWN_OPTION");
 });
 
 test("reports preserve native checks independently of manual product results", t => {

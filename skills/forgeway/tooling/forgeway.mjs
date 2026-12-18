@@ -76,7 +76,7 @@ function help() {
       "forgeway version",
       "forgeway frontend check [--summary] [--compact]",
       "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path> [--related]] [--profile <path>] [--browser] [--summary]",
-      "forgeway frontend report [--input <run.json>]",
+      "forgeway frontend report [--input <run.json>] [--expect-source-head <full-git-sha>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",
       "forgeway maintenance doctor --source-root <checkout> [--installed-root <installation>]",
       "forgeway maintenance doctor --config <private-config.json> --source-id <registered-id>",

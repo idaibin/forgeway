@@ -22,6 +22,16 @@ forgeway frontend review --all
 forgeway frontend report --input run.json
 ```
 
+### 交接到指定版本
+
+在[验证阶段](../workflows/08-verification.md)，从目标源码仓或已核实的构建记录独立取得完整提交号（不是从报告抄出），在授权的工作区执行已选范围并填写实际结果。交接时运行：
+
+```sh
+forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_SHA"
+```
+
+先校验报告内部一致性（无效返回 2），再核对唯一的源码根 `.`，不以测试仓 HEAD 代替。提交不符（`mismatch`）或缺少唯一且受摘要绑定的源码提交（`unbound`）返回 3，暂停采用该报告，只补验目标版本受影响的范围。匹配（`match`）后仍按原有结果判定通过、失败或受阻；只证明**报告所记的提交**匹配，不证明工作区干净、产物已构建或已部署。不传此参数仍可按原方式汇总历史报告。
+
 ## 自动校验
 
 `forgeway frontend check` 只读核对受管规则版本、仓库入口到项目用例的链接、各应用用例数及测试文件，不运行项目脚本。接入不完整时返回 3。已配置项目的 `plan`、`test`、`review` 自动附带 `registration`，问题列入 `gaps`，结合实际选例和执行结果核实。

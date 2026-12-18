@@ -195,6 +195,20 @@ function validateNativeReport(report, native) {
   }
 }
 
+// A target supplied by the caller is independent of the recorded run. A separate
+// test repository's HEAD is never the application's source binding.
+const fullHead = value => typeof value === "string" && [40, 64].includes(value.length) &&
+  !/[^a-f0-9]/i.test(value) && !/^0+$/.test(value);
+
+function sourceHeadBinding(report, expected) {
+  const revisions = report.basis.revisions;
+  const roots = Array.isArray(revisions) ? revisions.filter(r => r?.path === ".") : [];
+  if (report.native_result_sha256 === undefined || roots.length !== 1 || !fullHead(roots[0].head))
+    return { status: "unbound", expected };
+  const actual = roots[0].head.toLowerCase();
+  return { status: actual === expected ? "match" : "mismatch", expected, actual };
+}
+
 function summarize(report) {
   requireInput(report.schema_version === schema && Array.isArray(report.cases) && Array.isArray(report.results) &&
     Array.isArray(report.checks), "Expected a frontend plan or execution JSON");
@@ -243,18 +257,22 @@ export function frontendCommand(action, args) {
   }
   requireInput(["plan", "test", "review", "report"].includes(action), "Expected frontend check|plan|test|review|report");
   const { values: options } = parseArgs({ args, options: {
-    ...action === "report" ? { input: value } : {
+    ...action === "report" ? { input: value, "expect-source-head": { ...value, multiple: true } } : {
       changed: flag, all: flag, group: value, id: value, app: value, base: value,
       profile: value, file: { ...value, multiple: true }, related: flag, browser: flag
     }, compact: flag, summary: flag
   } });
   if (action === "report") {
+    const heads = options["expect-source-head"];
+    if (heads) requireInput(heads.length === 1 && fullHead(heads[0]), "Provide exactly one full nonzero Git commit ID for --expect-source-head");
     requireInput(options.input || !process.stdin.isTTY, "Provide --input or pipe a complete frontend JSON report");
     const input = JSON.parse(readFileSync(options.input ?? 0, "utf8"));
     const summary = summarize(input);
     validateNativeReport(input, summary.native);
     if (input.basis.checks_sha256 === undefined) summary.native_plan = "legacy-unbound";
-    if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
+    if (heads) summary.source_head = sourceHeadBinding(input, heads[0].toLowerCase());
+    if (summary.source_head && summary.source_head.status !== "match") process.exitCode = 3;
+    else if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
     else if (!summary.templates || (input.action !== "plan" && (!input.checks.length || summary.native_plan)) ||
       summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
       summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
