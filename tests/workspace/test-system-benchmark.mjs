@@ -75,7 +75,7 @@ async function phase(token, round, concurrency) {
   return { round, concurrency, attempted: samples.length, completed, errors: samples.length - completed,
     timeouts, rejected, timeout_rate: timeouts / samples.length, rejection_rate: rejected / samples.length,
     milliseconds: elapsed, requests_per_second: completed * 1000 / elapsed,
-    p50_ms: percentile(.5), p95_ms: percentile(.95), p99_ms: percentile(.99), max_ms: sorted.at(-1),
+    p50_ms: percentile(.5), p99_ms: percentile(.99), max_ms: sorted.at(-1),
     client_and_server_rss_bytes: process.memoryUsage().rss, samples };
 }
 try {

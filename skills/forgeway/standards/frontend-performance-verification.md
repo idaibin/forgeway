@@ -175,7 +175,7 @@ authorized; a background-only task MUST NOT activate a window. If the host canno
 provide the required probe visibility within that boundary, keep calibration
 `Not verified` and continue independent checks. After each mode, verify probe
 visibility, allow settling, then collect successive native rAF timestamps. Retain warmup/sample counts, raw
-intervals, median/P95/max, viewport, visibility, native-rAF identity and preference
+intervals, median/P99/max, viewport, visibility, native-rAF identity and preference
 readback. Require an effective cadence change and recovery before attributing the
 business run to saver. Readback alone is insufficient; an absent effect requires
 diagnosis or `Not verified`, not a fabricated frame rate.
