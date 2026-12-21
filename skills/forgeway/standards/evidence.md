@@ -183,6 +183,7 @@ Timeout resolves optional scope preferences only. A required decision, missing a
    - 高风险修复或补漏验时，按独立预期写回归断言，验证同一断言在旧版因目标缺陷失败、在修复版通过。旧版不可复现或另有未覆盖的关键防线时，用隔离的单因素反例检验对应断言，保留合法对照；缺少旧版实证须说明，不把反例当成原故障复现。
    - 涉及[状态竞争](code-design.md#errors-observability-and-performance)时，只选能改变结论的事件顺序。控制触发与放行，核对实际送达顺序；在关键中间态和终态分别断言可见结果、数据归属和副作用次数，不能只看请求成功或最终页面。
 3. 执行：调用项目原生命令或获准宿主工具，隔离数据。对未知或未完成提交，按适用性验证原请求不重复、其他独立动作仍能触发，并分开核点击、请求发出和业务完成。
+   - 必选前置失败时，不启动依赖它的回归或压测，标记为受阻；独立用例可继续。修复后先复验前置。
    - 对「不存在／未触发」的断言，先绑定实际目标并用适用的正对照证明测试可命中；禁用配置本身没有目标时，用对应启用用例作对照。不能因找错选择器、角色或夹具而通过。
    - 改 CLI 入口、启动器、安装或更新链时，从用户实际使用的命令验受影响的参数及结果，覆盖项目已支持且受影响的别名、软链或安装路径；源码直调、构建、安装及实际执行分别取证。
 4. 回读：保存实际命令、基线、用例结果和证据位置，分开通过、失败、受阻、未运行和明确排除。Mock、静态、构建、真实接口和部署互不替代；按[增量复验](#incremental-verification-and-stopping)区分本轮实跑与沿用证据。
@@ -364,7 +365,7 @@ stating that real verification never occurred or that an old pass is current.
 - 固定 repository identity 和 commit SHA。
 - Requirement、Task 或 Change 引用。
 - category、status、执行 owner、环境类别。
-- 对命令：相对 cwd、argv、开始/结束、exit code 和日志哈希；阻塞或未运行时不伪造日志。
+- 对命令：相对 cwd、argv、开始/结束、被测命令的退出码和日志哈希。管道、记录器或清理步骤的成功不能代替被测结果；无法回读原结果时不判通过。阻塞或未运行时不伪造日志。
 - 对产物：类型、路径/locator、identity、version 和 SHA-256。
 - 对 runtime：目标环境、身份类别、请求/页面/事件结果和可复查 locator。
 - Gap、限制、下一步和关闭 owner。
@@ -475,6 +476,7 @@ report those acceptance layers separately. Evidence for motion, flicker, loading
 state transitions MUST record the actual interaction on the selected surface.
 Extracted frames and static views can support analysis but cannot establish a
 continuous behavior or a post-fix result.
+When verifying hover feedback or a cursor change, move the pointer on the target page and check the element actually hit and its visible feedback or resolved cursor. A recorder-drawn pointer shows location, not the browser's cursor.
 
 Unless the user authorizes foreground interaction for a specific target and scope,
 execution MUST preserve their active app, window and selected browser tab. This
