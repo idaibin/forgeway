@@ -2,9 +2,24 @@
 
 ## 按任务选读
 
-- 前端按[改动选例与执行](../tooling/frontend.md)引用[通用用例](frontend-cases.md)，先读[组件复用红线](./ui-components-and-tokens.md#component-reuse-red-lines)，再查受影响的交互、反馈、样式或性能规范。
-- 后端：读[代码与服务边界](./code-design.md)、按[后端定点验收](./code-design.md#backend-verification)选例；语言细节只选项目对应 profile。
-- SQL、事务和迁移：按[通用 SQL 验收](./interfaces-and-data.md#sql-verification)选例，区分目标引擎与替身。
+以下是常用切片的**入口**，不是完整性证明。先用项目合同、受影响的调用方和验收目标确定切片，不凭文件名猜技术栈。跨域时取并集并去重；遇到新的数据边界、运行端或验收要求，再补相应条款。范围不明先查项目；必要条款缺失记缺口，不能以相近规则代替。索引以外的任务继续按下方专项参考选读。
+
+| 切片 | 何时读 | 原文章节 |
+| --- | --- | --- |
+| `ui-layout` | 改对齐、间距或盒模型；保留组件复用与视觉验收要求 | [组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[视觉合同](./frontend-css.md#contract-before-correction)、[布局归属](./frontend-css.md#layout-and-box-ownership)、[视觉验收](./frontend-css.md#verification) |
+| `ui-component` | 新增、接入或更换公共控件 | [组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[适配与消费者](./ui-components-and-tokens.md#adapter-replacement-and-consumer-preservation) |
+| `ui-feedback` | 异常提示、状态反馈或操作文案变化 | [已确认反馈](./ui-components-and-tokens.md#accepted-product-feedback)、[交互边界](./ui-components-and-tokens.md#text-and-interaction-boundaries) |
+| `ui-performance` | 需验证前端性能；从固定实验条件进入相关指标 | [固定实验](./frontend-performance-verification.md#freeze-the-experiment) |
+| `ui-regression` | 范围涉及前端回归时，再由现有选例入口选 BASE 及受影响的用例，不展开整本通用用例 | [回归范围](../tooling/frontend.md#回归范围)、[选例与执行](../tooling/frontend.md#选例与执行) |
+| `service` | 后端服务逻辑或边界变化 | [服务边界](./code-design.md#service-and-code-boundaries)、[定点验收](./code-design.md#backend-verification) |
+| `api` | 改动线上请求、响应或跨端消费契约 | [契约](./interfaces-and-data.md#openapi-wire-contract)、[验证状态](./interfaces-and-data.md#contract-state-and-verification) |
+| `sql` | 查询、事务或迁移 | [通用 SQL 验收](./interfaces-and-data.md#sql-verification) |
+| `rust` | 受影响实现是 Rust，涉及语言细节 | [Rust profile](./profiles/rust-fullstack.md) |
+| `java` | 受影响实现是 Java，涉及语言细节 | [Java profile](./profiles/java-fullstack.md) |
+| `node` | 受影响实现是 Node.js，涉及语言细节 | [Node.js profile](./profiles/node.md) |
+
+可直接按链接读；需要一次取出已选正文时，在本包目录运行 `node tooling/read-rules.mjs ui-layout` 或 `node tooling/read-rules.mjs ui-feedback service rust api`。不传切片仅列出入口；未知切片或坏链接报错，不输出残缺正文。此入口只读本包，不发现技术栈、不读项目、不执行验收，也不展开正文中的所有链接。
+
 - SQLite 性能：按 [SQLite 数据库设计](./sqlite-design.md)审查写入、查询和回退，按 [SQLite 查询与迁移性能](./system-benchmarks.md#sqlite-查询与迁移性能)做接口对照和容量验收。
 - 接口、PRD、UI：分别维护[线上契约](./interfaces-and-data.md#openapi-wire-contract)、[产品规则](./product-and-requirements.md)、[视觉与交互](./ui.md)，不互相复制。
 - 生产故障、行为等价重构、新应用：分别执行[生产故障修复](./tasks-and-implementation.md#production-incident-repair)、[行为等价重构](./tasks-and-implementation.md#behavior-preserving-refactoring)、[新应用方案](./tasks-and-implementation.md#new-application-planning)。
@@ -25,6 +40,7 @@
 - [接口与数据](./interfaces-and-data.md)
 - [Default HTTP API Profile v1](./default-http-api-profile.v1.json)
 - [UI](./ui.md)
+- [前端通用用例](./frontend-cases.md)（按既有选例入口返回的编号选读）
 - [前端性能验证](./frontend-performance-verification.md)
 - [Frontend CSS and Markup](./frontend-css.md)
 - [UI Components and Design Tokens](./ui-components-and-tokens.md)
@@ -40,9 +56,6 @@
 - [Code Design 与基础检查清单](./code-design.md#foundation-checklist)
 - [Vue profile](./profiles/vue.md)
 - [React profile](./profiles/react.md)
-- [Node.js profile](./profiles/node.md)
-- [Java profile](./profiles/java-fullstack.md)
-- [Rust profile](./profiles/rust-fullstack.md)
 
 `MUST` 是体系合规要求，`SHOULD` 允许有记录的例外，`MAY` 是可选能力。Workflow 只按 Stage Contract 排序并应用这些规范，不得建立第二套规则。
 

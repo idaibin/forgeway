@@ -1,5 +1,7 @@
 # Code Design Standard
 
+## Service and code boundaries
+
 Applies to source changes in every selected stack. Native architecture and accepted
 contracts remain authoritative; these rules do not authorize restructuring a project.
 

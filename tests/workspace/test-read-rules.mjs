@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { readRules } from "../../skills/forgeway/tooling/read-rules.mjs";
+
+const id = /^((?:standards|tooling)\/[^\s]+\.md(?:#[^\s]+)?)$/gmu;
+const references = (keys) => [...readRules(keys).matchAll(id)].map(m => m[1]);
+
+test("only approved layout sections for a layout correction; no frontend catalog or backend profiles", () => {
+  assert.deepEqual(references(["ui-layout"]), [
+    "standards/ui-components-and-tokens.md#component-reuse-red-lines",
+    "standards/frontend-css.md#contract-before-correction",
+    "standards/frontend-css.md#layout-and-box-ownership",
+    "standards/frontend-css.md#verification"
+  ]);
+  assert.match(readRules(["ui-layout"]), /父级 SHOULD 使用/u);
+  assert.doesNotMatch(readRules(["ui-layout"]), /## Rendered wrapper gate|## BASE ·/u);
+});
+for (const lang of ["rust", "java"]) test("service changes with confirmed " + lang + " profile", () => {
+  assert.deepEqual(references(["service", lang]), [
+    "standards/code-design.md#service-and-code-boundaries",
+    "standards/code-design.md#backend-verification",
+    "standards/profiles/" + lang + "-fullstack.md"
+  ]);
+});
+test("UI, Rust, wire contract and SQL compose; shared sections appear once", () => {
+  const keys = ["ui-layout", "ui-component", "service", "rust", "api", "sql"];
+  const found = references(keys);
+  assert.equal(found.length, new Set(found).size);
+  for (const ref of ["standards/frontend-css.md#layout-and-box-ownership", "standards/ui-components-and-tokens.md#adapter-replacement-and-consumer-preservation", "standards/code-design.md#backend-verification", "standards/profiles/rust-fullstack.md", "standards/interfaces-and-data.md#openapi-wire-contract", "standards/interfaces-and-data.md#sql-verification"]) assert.ok(found.includes(ref), ref);
+  assert.ok(!found.some(ref => /java|node\.md|frontend-cases/u.test(ref)));
+  assert.equal(readRules(keys), readRules([...keys, ...keys]));
+});
+test("absent scope shows metadata only, unknown scope exits nonzero without partial output", () => {
+  assert.match(readRules([]), /^ui-layout:/mu);
+  assert.equal(references([]).length, 0);
+  assert.throws(() => readRules(["ui"]), /未知切片/u);
+  assert.throws(() => readRules(["../standards/code-design.md"]), /未知切片/u);
+  const file = fileURLToPath(new URL("../../skills/forgeway/tooling/read-rules.mjs", import.meta.url));
+  const res = spawnSync(process.execPath,[file, "service", "maybe"],{encoding:"utf8"});
+  assert.equal(res.status,2); assert.equal(res.stdout,""); assert.match(res.stderr,/未知切片/u);
+});
+test("all declared routes have real owner text including baseline regression requirements", () => {
+  const keys = readRules([]).split("\n").map(line => line.split(":")[0]);
+  for (const key of keys) assert.ok(references([key]).length > 0, key);
+  assert.match(readRules(["ui-regression"]),/间接依赖/u);
+});
+test("missing requirement never replaced with another section; metadata needs no body read", () => {
+  const root = mkdtempSync(join(tmpdir(),"forgeway-reading-"));
+  try {
+    mkdirSync(join(root,"standards"));
+    writeFileSync(join(root,"standards/README.md"),"| 切片 | 何时读 | 原文章节 |\n| --- | --- | --- |\n| `a` | 正常 | [一](./rules.md#one) |\n| `b` | 另一条 | [二](./absent.md#two) |\n\n| `unrelated-table` | 应忽略 | 正文其他表 |\n");
+    assert.match(readRules([],root),/正常/u);
+    assert.equal(existsSync(join(root,"standards/rules.md")),false);
+    writeFileSync(join(root,"standards/rules.md"),"## One more\n相似标题\n## One\n保留\n\n```text\n## Two\n```\n## Else\n不应返回");
+    assert.match(readRules(["a"],root),/保留/u);
+    assert.doesNotMatch(readRules(["a"],root),/相似标题/u);
+    assert.doesNotMatch(readRules(["a"],root),/不应返回/u);
+    assert.throws(() => readRules(["a","b"],root),{code:"ENOENT"});
+    writeFileSync(join(root,"standards/absent.md"),"\n```\n## Two\n```\n## Something else");
+    assert.throws(() => readRules(["a","b"],root),/找不到章节/u);
+    writeFileSync(join(root,"standards/absent.md"),"## Two\nX\n## Two\nY");
+    assert.throws(() => readRules(["b"],root),/章节不唯一/u);
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
