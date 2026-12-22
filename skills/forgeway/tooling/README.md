@@ -227,6 +227,7 @@ outputs and are not committed. Tests are not shipped in the installed Skill pack
 
 ## Development toolchain and checks
 
+Prefer the latest compatible stable Node and npm unless the project pins a version.
 For the installed Skill, use a supported Node release within the Skill package's
 `engines.node` range. For root maintenance tests, use the maintenance repository's
 root `package.json` range. Use compatible npm with the checked-in lockfile and

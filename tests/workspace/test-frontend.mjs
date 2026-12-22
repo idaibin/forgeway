@@ -41,6 +41,17 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   const catalogIds = [...catalog.matchAll(/^\| ([A-Z]+-\d{2}) \|/gm)].map(([, id]) => id);
   assert.deepEqual(all.cases.map(row => row.id).sort(), catalogIds.sort());
   assert.equal(all.summary.counts["NOT RUN"], catalogIds.length);
+  const cases = new Map(all.cases.map(row => [row.id, row]));
+  assert.equal(cases.size, catalogIds.length);
+  assert.match(cases.get("QUALITY-11").steps, /最低支持版本与最新兼容版本/);
+  assert.match(cases.get("QUALITY-06").steps, /循环进出.*有缓存时.*淘汰/);
+  assert.match(cases.get("START-01").steps, /必要读取延迟/);
+  assert.match(cases.get("START-01").expect, /等待与失败.*读取失败不误判未登录/);
+  assert.match(cases.get("NAV-08").steps, /B 仍在请求中.*释放 A 的成功、失败和 finally/);
+  assert.match(cases.get("QUALITY-15").steps, /Service Worker.*HTTP 缓存和源站/);
+  assert.match(cases.get("QUALITY-15").expect, /零传输不能证明零请求/);
+  assert.match(cases.get("NAV-12").steps, /身份切换/);
+  assert.match(cases.get("CAR-05").expect, /越阈值后取消也不提交切换/);
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
