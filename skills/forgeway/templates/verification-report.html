@@ -255,13 +255,25 @@
     $("image-warning").hidden=false;
     $("image-warning").textContent=unreadImages.size?`图像回读：Not verified。已发现 ${unreadImages.size} 份图像无法读取；预览未覆盖全部引用，原记录总评和统计保持原值。`:`图像回读：Not verified。有 ${externalImages.size} 份外部图像未在此页核验；请回读原始证据，原记录总评不由预览改写。`;
   }
+  function evidenceBound(item) {
+    return item && /^[a-f0-9]{64}$/i.test(item.sha256) && ["locator","basis","source","context"].every(key=>known(item[key]));
+  }
+  function comparisonLabel(comparison) {
+    const {comparable,before,after,reason}=comparison;
+    if(!comparable) return `不可比：${reason}`;
+    if(!report.demo) {
+      if(before===after) return "不可比：前后引用同一证据。";
+      if(![before,after].every(id=>evidenceBound(evidence.get(id)))) return "不可比：前后图像的证据身份尚未绑定。";
+    }
+    return `可对照：${reason}`;
+  }
   function bindingGap(result) {
     if(report.demo) return "";
     if(result.origin==="reused"&&!known(result.reuseReason)) return "原证据在本轮的适用性尚未确认";
     if(!known(result.runBasis)) return "实际执行基线尚未绑定";
     for(const id of result.evidenceIds) {
       const item=evidence.get(id);
-      if(!/^[a-f0-9]{64}$/i.test(item.sha256)||!["locator","basis","source","context"].every(key=>known(item[key]))) return `证据 ${id} 身份或来源尚未绑定`;
+      if(!evidenceBound(item)) return `证据 ${id} 身份或来源尚未绑定`;
     }
     return "";
   }
@@ -313,7 +325,7 @@
     pair(facts,"负责人 / 关闭条件",`${result.owner} / ${result.closeWhen}`);card.append(facts);
     const screens=element("div",undefined,"screens");
     if(result.comparison) {
-      screens.append(picture(result.comparison.before,"修复前"),picture(result.comparison.after,"修复后 / 当前"));card.append(screens,element("p",`${result.comparison.comparable?"可对照":"不可比"}：${result.comparison.reason}`,"comparison-note"));
+      screens.append(picture(result.comparison.before,"修复前"),picture(result.comparison.after,"修复后 / 当前"));card.append(screens,element("p",comparisonLabel(result.comparison),"comparison-note"));
     } else {
       const current=result.evidenceIds.find(id=>evidence.get(id)?.kind==="image");screens.classList.add("single");screens.append(picture(current,"当前状态"));card.append(screens);
     }

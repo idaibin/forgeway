@@ -243,6 +243,30 @@ try {
       "three scoped evidence records may reference one byte-identical file without copying it");
   });
 
+  await check("image comparison needs distinct bound evidence records, not distinct bytes", async () => {
+    const data = formalFixture();
+    data.targets = [data.targets[0]]; data.cases = [data.cases[0]];
+    data.cases[0].results = [data.cases[0].results[0]];
+    data.verdict = "Pass";
+    const { comparison } = data.cases[0].results[0];
+    const before = data.evidence.find(item => item.id === comparison.before);
+    const after = data.evidence.find(item => item.id === comparison.after);
+    const label = () => page.locator(".target .screens + .comparison-note").textContent();
+    const verify = async pattern => {
+      await load(data); await valid();
+      assert.match(await label(), pattern);
+      assert.equal(await page.locator("#verdict").textContent(), "Pass");
+      assert.equal((await summary())[0][6], "1");
+    };
+    assert.equal(before.sha256, after.sha256);
+    await verify(/^可对照：/u);
+    comparison.before = comparison.after;
+    await verify(/^不可比：.*同一证据/u);
+    comparison.before = before.id;
+    before.sha256 = "Not verified";
+    await verify(/^不可比：.*尚未绑定/u);
+  });
+
   await check("a source verdict is never inferred and image readback remains a separate axis", async () => {
     const data = formalFixture();
     data.targets = [data.targets[0]]; data.cases = [data.cases[0]];
