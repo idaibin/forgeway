@@ -49,8 +49,17 @@ The [standard](../../standards/maintenance.md) owns rules; the
 Doctor/plan emit stdout only. Exit 0 means complete bounded diagnosis, 3 means
 unresolved evidence or a proposed host handoff, and 2 means invalid input. No
 approval flag, grant file, executable manifest or automatic host management exists.
-The local collector stays read-only. `provenance.publisher` is unverified and
-source authenticity stays `Declared` unless a trusted embedding host verifies it.
+
+After an [authorized native update](../README.md#repeat-a-managed-forgeway-update),
+check `provenance.git`, `verification.installation` and, with `--check-remote`,
+`provenance.remote` separately even when other gaps leave the report partial.
+
+## Optional publisher verification
+
+Without an independent verifier, `provenance.publisher` stays `Not verified`
+and source authenticity stays `Declared`. The native installer syncs the selected
+branch with `--no-tags`. For a signed release, obtain the exact tag separately
+and follow the [evidence rules](../../standards/maintenance.md#evidence-and-authority).
 
 The SDK's `inspectLocalForgeway(options, { host })` and local
 `maintenanceCommand("doctor", flags, positionals, { host })` reuse the installer
@@ -75,12 +84,6 @@ after independent owner checks. Missing or ambiguous results stay unverified.
 `maintenance.owner_binding` covers only that action. Route and port presence,
 actual owner identity and execution grants stay separate. Doctor never requests
 permission. Hosts can use `maintenanceSummary(result)` for the same read-only view.
-
-For an explicitly approved native update, use the existing installer's
-[one-command Git sync and install](../README.md#repeat-a-managed-forgeway-update)
-from an independent source checkout. This is not a portable maintenance SDK plan
-or a config-supplied grant. Doctor, plan and metadata profiles remain read-only;
-there is no new generic execution adapter, queue or automatic activation.
 
 ## Read-only host loading evidence
 

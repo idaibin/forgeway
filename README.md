@@ -12,6 +12,8 @@ Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由�
 
 ## 安装到 Codex
 
+常规安装和更新直接使用 GitHub 仓库，无需签名标签或配置签名密钥。需要独立核实发布者时，见[可选验签](skills/forgeway/tooling/maintenance/README.md#optional-publisher-verification)。
+
 安装前先确认是否已有可用的 Forgeway。希望多个项目共用一份时，新装一次即可：
 
 ```sh
