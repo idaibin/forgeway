@@ -25,6 +25,11 @@ bun scripts/android-debug.mjs collect --serial "$task_serial" --kind emulator --
 creates a new private output directory, captures the foreground activity, screenshot,
 UI tree, device properties, optional package metadata and bounded activity logs.
 The output's parent must already exist. An existing output directory is rejected.
+The serial must be unique and online. Each device command checks the current
+inventory against the bound serial, kind and device details, including the
+transport ID when provided. Missing devices and changed bindings stop even
+guest cleanup. Reconcile the original paths on the original device. This check
+cannot detect a reconnect with identical reported details between observations.
 Collection is observational at the app level but writes/removes its unique guest XML
 and writes private host evidence. It is not filesystem-read-only; confirm those
 exact effects are within scope before invoking it.
@@ -35,8 +40,11 @@ ADB is discovered from PATH, configured SDK roots and the macOS SDK convention;
 
 Freeze a task-owned JSON plan after reading the target's current UI and authority.
 Select by exact `resourceId`, `text`, `description`, or a conjunction. The selector
-must match one enabled clickable node. Parent/child duplicates fail rather than
-choosing the first. A requested coordinate swipe must use original device pixels.
+must match one enabled clickable node belonging to the expected package.
+Missing package identity, conflicting foreground state and duplicate matches
+stop input. A requested coordinate swipe must use original device pixels.
+Coordinates, duration and wait times must be JSON integers. The runner validates
+the entire plan before sending its first command.
 
 ```json
 {
@@ -65,7 +73,9 @@ and an explicit browser package; it is a diagnostic launch, not proof of a page 
 
 The runner checks the foreground package and device/guest unlock state before each
 action, refreshes tap/swipe evidence, and checks the destination package afterward.
-Foreground/keyguard parsing depends on Android/OEM dumpsys formats. An unknown lock
+Foreground/keyguard parsing depends on Android/OEM dumpsys formats. It accepts
+explicit keyguard flags or a showing flag inside a recognized keyguard section.
+An unrelated window's showing flag cannot establish unlock. An unknown lock
 format or conflicting resumed packages refuses input; it does not prove the device
 is locked or offline. Keep read-only collection and actual version-specific
 qualification separate. Do not relax an unrecognized format into permission to act.
@@ -90,8 +100,9 @@ nonempty MP4 are not codec/frame/duration acceptance; validate with a supported 
 decoder before making that claim. A timeout remains failed; no automatic retry.
 The recording command has a duration-plus-10-second deadline; `--timeout` bounds
 the surrounding device commands. Both deadlines are recorded with their commands.
-If recording or transfer fails, retain the exact guest path for reconciliation and
-report it in the manifest; do not delete the only remaining original recording.
+If recording or transfer fails, record the exact guest path for reconciliation
+with `cleanup-not-attempted`. The runner leaves that path untouched. Its presence
+or completeness remains unverified.
 
 ## Emulator lifecycle
 
@@ -110,10 +121,12 @@ certify the full quiet lifecycle. Host-lock endpoint samples are not focus evide
 `emulator-start` requests an existing authorized AVD with `-no-window`. It checks
 current serials, running AVD names, both console/ADB ports and advertised AVDs. It
 keeps vendor startup logs and a launch receipt with its PID and serial, then polls
-boot readiness with a 90-second budget; in-flight bounded commands and waits can extend
-the wall time beyond that budget. Vendor image/ABI/acceleration errors stay in the log;
-boot readiness does not certify application functionality. The launched instance is
-retained and reported, including an unfinished boot. Stop it only after verifying
+boot readiness with a 90-second budget. In-flight bounded commands and waits can extend
+the wall time beyond that budget. Readiness requires a live launch process, the
+bound serial online, boot completion, matching AVD name and a successful foreground
+activity read. Vendor image/ABI/acceleration errors stay in the log. Boot readiness
+does not certify application functionality. A running instance is retained and
+reported, including an unfinished boot. Stop it only after verifying
 that same owned PID/AVD/serial and obtaining scope to stop; there is no blanket kill.
 
 The helper does not create AVDs, download SDK images, accept licenses, modify shared
@@ -126,14 +139,20 @@ authorized operations. A running task-owned emulator can go directly to `collect
 `manifest.json` binds run ID, serial/kind, command outcomes, input steps, timestamps,
 capture dimensions/hash, host-lock samples and guest cleanup. Images/XML/activity
 files and optional package information remain local-private. The script validates
-PNG structure and decompressed dimensions; a human/agent still reads actual pixels.
+PNG structure, decompressed dimensions and row filters. Inspect the actual pixels
+separately. Failed host-lock queries yield `unknown`. Endpoint samples have
+their own timestamps and do not demonstrate uninterrupted lock.
 Output may contain device identifiers, notifications or app data; do not upload it
 as part of a generic review package. Guest XML and recording paths are unique and
 cleaned by exact path. The legacy `ops-client-` guest filename prefix is retained
-for artifact compatibility; it does not change this helper's the device profile owner.
+for artifact compatibility. This helper belongs to the device profile.
 No shared log or device data is cleared.
 When removal fails, `removed: null` and an explicit unverified status preserve the
-uncertainty; they do not assert that a guest file was created or remains present.
+uncertainty. The runner makes no assumption that a guest file exists.
+An incomplete hierarchy stops a guarded plan. In collection or recording,
+independent evidence can still be saved. Missing UI trees, failed activity logs
+and unverified removal leave gaps in the manifest. A `partial` or `failed`
+result exits nonzero. Use the recorded step status to reconcile prior input.
 
 This is a device-evidence helper. It does not replace a project's functional test
 engine, network oracle, HBuilderX runtime owner or native-plugin acceptance. Installation,

@@ -47,12 +47,14 @@ forgeway version
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
+根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断和 Android 操作使用替身进程。运行下列两项专项回归还需要 Python 3，Android 脚本集成测试需要 Bun。
 
 ```sh
 npm --prefix skills/forgeway ci --include=dev --ignore-scripts
 node skills/forgeway/tooling/validate.mjs --all
 npm test
+npm run test:repository
+npm run test:operations
 ```
 
 真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。

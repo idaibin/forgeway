@@ -164,7 +164,7 @@ def evaluate(record: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("target.account_session_id must match verified account_session")
 
     target_tab_state = record.get("target_tab_state", "present")
-    if target_tab_state not in {"present", "absent"}:
+    if target_tab_state not in ("present", "absent"):
         raise ValueError("target_tab_state must be present or absent")
     tab_id: str | None = None
     tab_group_id: str | None = None
@@ -208,9 +208,18 @@ def evaluate(record: dict[str, Any]) -> dict[str, Any]:
     observed_target_tab_ids = _observed_tab_ids(observations.get("target_tabs"))
     if target_tab_state == "present" and tab_id not in observed_target_tab_ids:
         reasons.append("target tab identity is not proven by current enumeration")
+    elif target_tab_state == "present":
+        # ID-only records are allowed. A second record with the same ID must
+        # not hide conflicting metadata supplied by the current enumeration.
+        binding_keys = ("browser_id", "profile_id", "account_session_id", "target_fingerprint", "native_group_id")
+        for item in observations["target_tabs"]:
+            if isinstance(item, dict) and item["tab_id"] == tab_id:
+                if any(key in tab and key in item and item[key] != tab[key] for key in binding_keys):
+                    reasons.append("current enumeration conflicts with the target tab identity")
+                    break
 
     screen_session = record.get("screen_session", "unknown")
-    if screen_session not in {"unlocked", "locked", "unknown"}:
+    if screen_session not in ("unlocked", "locked", "unknown"):
         raise ValueError("screen_session must be unlocked, locked, or unknown")
     if capabilities.get("stable_tab_identity") != AVAILABLE:
         reasons.append("required capability unavailable: stable_tab_identity")

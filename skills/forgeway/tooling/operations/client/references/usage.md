@@ -184,23 +184,23 @@ terminology for Windows or Linux evidence.
 
 ## Windows Adapter
 
-Require an available Windows UI Automation/window-capture adapter. Identify the
-target through process/PID plus stable HWND or adapter-provided window identity,
-capture provenance, and UI Automation control evidence. If the environment does
-not expose such an adapter, report the requested window capture or interaction as
-`Not supported`; process or repository evidence may still be reported separately.
+Bind the process/PID to a stable HWND or equivalent window identity. For
+semantic reads or actions, verify the UI Automation control and the requested
+result. For screenshots, verify the capture adapter, exact window and pixel
+provenance. Qualify each requested operation separately.
 
 ## Linux Adapter
 
-Require an available AT-SPI and window-manager capture adapter. Identify the
-target through process/PID plus the adapter's stable window identity, capture
-provenance, and accessible control evidence. If the environment does not expose
-such an adapter, report the requested window capture or interaction as `Not supported`;
-process or repository evidence may still be reported separately.
+Bind the process/PID to the adapter's stable window identity. For semantic reads
+or actions, verify the AT-SPI control and the requested result. For screenshots,
+verify the window-manager capture adapter, exact window and pixel provenance.
+Qualify each requested operation separately.
 
 ## Adapter Fallback
 
 Do not substitute browser previews, cropped screen regions, or another platform's
-commands for a missing adapter. Use `Not supported` when no suitable adapter
-exists and `Not verified` only when the adapter exists but the requested check
-was not completed.
+commands for a missing adapter. Continue independent authorized checks.
+Use `Not supported` only for a confirmed missing capability. Use `Not verified`
+when availability is unknown or the check was not completed. Record a permission
+block or a failed postcondition explicitly. Keep process and repository evidence
+separate from window, control and capture evidence.

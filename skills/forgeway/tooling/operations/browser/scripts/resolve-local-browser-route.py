@@ -69,7 +69,10 @@ def _url_parts(url: str | None) -> tuple[str | None, str | None]:
     default_port = (parsed.scheme == "http" and port == 80) or (
         parsed.scheme == "https" and port == 443
     )
-    authority = host if port is None or default_port else f"{host}:{port}"
+    # urlsplit removes IPv6 brackets from hostname, but an origin retains them.
+    authority = f"[{host}]" if ":" in host else host
+    if port is not None and not default_port:
+        authority = f"{authority}:{port}"
     return f"{parsed.scheme.lower()}://{authority}", host
 
 
@@ -149,7 +152,7 @@ def _validate_route(route: Any) -> dict[str, Any]:
     if not isinstance(route, dict):
         raise ValueError("rule.route must be an object")
     surface = route.get("surface")
-    if surface not in SURFACES:
+    if not isinstance(surface, str) or surface not in SURFACES:
         raise ValueError(f"rule.route.surface must be one of {sorted(SURFACES)}")
     if route.get("skip_default_surface_probe") is not True:
         raise ValueError("rule.route.skip_default_surface_probe must be true")

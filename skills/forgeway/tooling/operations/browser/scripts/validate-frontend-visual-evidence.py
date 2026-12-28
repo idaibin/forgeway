@@ -276,11 +276,12 @@ def semantic_errors(payload: dict[str, object], artifact_root: Path | None = Non
     delta_ids = [item.get("acceptance_id") for item in deltas if isinstance(item, dict)]
     mappings = payload.get("implementation_mapping", [])
     mapping_ids = [item.get("acceptance_id") for item in mappings if isinstance(item, dict)]
-    if len(delta_ids) != len(set(delta_ids)):
+    acceptance_ids = set(delta_ids)
+    if len(delta_ids) != len(acceptance_ids):
         errors.append("delta acceptance IDs must be unique")
     if len(mapping_ids) != len(set(mapping_ids)):
         errors.append("implementation mapping acceptance IDs must be unique")
-    if stage in {"mapped", "pass-1", "final"} and set(delta_ids) != set(mapping_ids):
+    if stage in {"mapped", "pass-1", "final"} and acceptance_ids != set(mapping_ids):
         errors.append("implementation mapping must cover exactly the delta acceptance IDs")
 
     referenced: set[str] = set()
@@ -360,12 +361,14 @@ def semantic_errors(payload: dict[str, object], artifact_root: Path | None = Non
         pass_finding_ids: set[str] = set()
         for finding in review.get("findings", []):
             if isinstance(finding, dict):
+                acceptance_id = finding.get("acceptance_id")
+                if acceptance_id not in acceptance_ids:
+                    errors.append(f"visual review pass {index} finding references unknown acceptance_id {acceptance_id}")
                 finding_id = finding.get("id")
                 if isinstance(finding_id, str):
                     if finding_id in pass_finding_ids:
                         errors.append(f"visual review pass {index} finding IDs must be unique within a pass: {finding_id}")
                     pass_finding_ids.add(finding_id)
-                    acceptance_id = finding.get("acceptance_id")
                     if finding_id in finding_acceptance:
                         if finding_acceptance[finding_id] != acceptance_id:
                             errors.append(f"finding {finding_id} must retain its acceptance_id across passes")
