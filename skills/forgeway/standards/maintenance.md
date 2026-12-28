@@ -23,6 +23,11 @@ It does not grant host, repository, installation, or activation permission.
   Only a trusted host can authenticate the publisher independently for that
   repository, revision and snapshot. When required, missing or invalid proof
   blocks the operation. Repository, ledger and session claims cannot replace it.
+- A host may check the repository owner, current account permissions and installer
+  identity independently of signing. Keep personal policy outside the distribution.
+  These observations cannot satisfy version-specific owner binding. Distinguish
+  omitted checks, failed checks and an absent native observer in the display
+  without changing evidence gaps, exit codes or execution rights.
 - Identify the route for each effect independently of host interfaces, writer
   identity and current authorization. Only execution requests can acquire a lease
   or ask for a grant. Read-only checks MUST NOT call writers or repair dependencies.

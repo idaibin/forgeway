@@ -50,9 +50,25 @@ Doctor/plan emit stdout only. Exit 0 means complete bounded diagnosis, 3 means
 unresolved evidence or a proposed host handoff, and 2 means invalid input. No
 approval flag, grant file, executable manifest or automatic host management exists.
 
+### Reading a local diagnosis
+
 After an [authorized native update](../README.md#repeat-a-managed-forgeway-update),
-check `provenance.git`, `verification.installation` and, with `--check-remote`,
-`provenance.remote` separately even when other gaps leave the report partial.
+read `assessment` in the full report or `--summary`. This view explains a partial
+diagnosis without changing its gaps, exit code or blocked execution.
+
+| Field | Meaning |
+| --- | --- |
+| `github_delivery` | `matched` requires both roots, canonical Git tree, matching tracking ref, live GitHub main (`--check-remote`), installation ledger, revision, file contents and modes. Check dependencies and invocation separately. |
+| `publisher` | `verified` requires independent evidence for this repository, revision and snapshot. |
+| `owner_binding` | `verified` requires the authenticated distribution and a unique owner for the selected action. |
+| `native_load` | `observer-absent` means no native reader was supplied for an eligible installation. Only an independently matched load receipt yields `verified`. |
+
+`not-requested` means the relevant scope or optional check was omitted.
+`unverified` means a requested check lacks valid evidence. Inspect `provenance`,
+`maintenance` and `verification` for the cause. A host may separately check
+repository ownership and account permissions, and compare the Git-bound
+`maintenance.install.artifact_sha256` with an independently reviewed installer.
+Keep those facts out of the execution and owner-binding decisions.
 
 ## Optional publisher verification
 
