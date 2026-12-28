@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { typedArtifactValidation } from "../artifact-validation.mjs";
 import { validatePackageManifest } from "../delivery/package-manifest.mjs";
-import { assert, exactKeys, freeze, hash, relative, text, VERSION } from "./common.mjs";
+import { assert, exactKeys, freeze, hash, hasHostPorts, relative, text, VERSION } from "./common.mjs";
 import { isCollectedDiagnosis } from "./inspect.mjs";
 
 const plans = new WeakSet();
@@ -89,12 +89,10 @@ function validateResult(plan, before, after) {
     assert(hash(old) === hash(next) || plan.paths.includes(filename), "MAINTENANCE_RESULT_SCOPE_EXPANSION");
   }
 }
-function hostPorts(host) {
-  for (const port of ["readPreconditions", "acquireLease", "authorize", "execute", "captureResult", "observe", "completedDependencies"]) assert(typeof host?.[port] === "function", "MAINTENANCE_HOST_REQUIRED");
-}
 
 export async function executeMaintenance({ plan, inputPackage, store, policy, host, executionId = randomUUID() }) {
-  assert(plans.has(plan), "MAINTENANCE_REPLAN_REQUIRED"); hostPorts(host);
+  assert(plans.has(plan), "MAINTENANCE_REPLAN_REQUIRED");
+  assert(hasHostPorts(host, "source-write"), "MAINTENANCE_HOST_REQUIRED");
   assert(text(executionId) && /^[A-Za-z0-9._:-]+$/u.test(executionId), "MAINTENANCE_EXECUTION_ID_INVALID");
   assert(inputPackage.package_id === plan.preconditions.input_package_id, "MAINTENANCE_PACKAGE_MISMATCH");
   const runId = `run:maintenance:${executionId}`, startedId = `attempt:maintenance:${executionId}:started`, terminalId = `attempt:maintenance:${executionId}:result`;

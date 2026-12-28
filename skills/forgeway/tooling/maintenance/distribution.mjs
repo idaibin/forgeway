@@ -1,6 +1,11 @@
 import { realpath } from "node:fs/promises";
 import { prepareInstall, applyInstall, verifyPreparedInstall } from "../../scripts/install-skill.mjs";
-import { assert, freeze, hash, text } from "./common.mjs";
+import { assert, freeze, hash, hasHostPorts, text } from "./common.mjs";
+
+export function verifiedSourceEvidence(evidence, snapshot) {
+  return evidence?.verified === true && evidence.snapshot_sha256 === snapshot &&
+    [evidence.identity, evidence.revision, evidence.evidence_ref].every(value => text(value) && value.trim() === value);
+}
 
 const candidates = new WeakMap();
 const pendingActivations = new Map();
@@ -15,12 +20,12 @@ async function authorized(host, binding, effects) {
 // Production callers supply their own trusted, native source/lease/activation
 // bridge. Nothing is loaded from repository JSON or selected by executable path.
 export async function prepareDistributionCandidate({ source, target, runningRoot, host, runtimeDependencies = true }) {
-  assert(typeof host?.verifySource === "function" && typeof host.acquireLease === "function", "MAINTENANCE_HOST_REQUIRED");
+  assert(hasHostPorts(host, "install"), "MAINTENANCE_HOST_REQUIRED");
   assert(text(runningRoot), "MAINTENANCE_RUNNING_ROOT_REQUIRED");
   const running = await realpath(runningRoot);
   let plan = await prepareInstall(source, target, { runningRoot: running, runtimeDependencies });
   const sourceEvidence = await host.verifySource({ source, snapshot_sha256: plan.snapshot_sha256 });
-  assert(sourceEvidence?.verified === true && sourceEvidence.snapshot_sha256 === plan.snapshot_sha256 && text(sourceEvidence.identity) && text(sourceEvidence.revision) && text(sourceEvidence.evidence_ref), "MAINTENANCE_SOURCE_UNVERIFIED");
+  assert(verifiedSourceEvidence(sourceEvidence, plan.snapshot_sha256), "MAINTENANCE_SOURCE_UNVERIFIED");
   const fixedSnapshot = plan.snapshot_sha256;
   plan = await prepareInstall(source, target, { runningRoot: running, runtimeDependencies, sourceIdentity: { identity: sourceEvidence.identity, revision: sourceEvidence.revision, evidence_ref: sourceEvidence.evidence_ref } });
   assert(plan.snapshot_sha256 === fixedSnapshot, "MAINTENANCE_SOURCE_STALE");
@@ -43,7 +48,7 @@ export async function activateDistributionCandidate(candidate, host) {
   const state = candidates.get(candidate);
   assert(state, "MAINTENANCE_CANDIDATE_RECOLLECT_REQUIRED");
   if (state.activated) return { status: "reconciliation-required", reason: "activation-already-submitted", replayed: false };
-  if (!["activateOnce", "readActivationState", "readActivationBinding", "observeLoaded", "observeBehavior", "acquireLease"].every(key => typeof host?.[key] === "function")) return { status: "prepared", reason: "native-activation-unavailable", loaded: "not-verified" };
+  if (!hasHostPorts(host, "activate")) return { status: "prepared", reason: "native-activation-unavailable", loaded: "not-verified" };
   const activationBinding = await host.readActivationBinding(candidate);
   assert(activationBinding && text(activationBinding.owner_id) && text(activationBinding.identity) && text(activationBinding.before_sha256), "MAINTENANCE_ACTIVATION_BINDING_REQUIRED");
   const ownerKey = hash({ owner_id: activationBinding.owner_id, host_identity: activationBinding.identity });

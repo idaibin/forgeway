@@ -15,6 +15,13 @@ It does not grant host, repository, installation, or activation permission.
   Each observation MUST identify its collector, evidence reference and scope.
   An observed hash does not authenticate a source. No loaded observation means
   `Not verified`, even when installed bytes match.
+- Separate local Git, cached tracking ref, live remote and installation consistency
+  from publisher authentication. The latter requires an independent trusted host
+  binding the same source, revision and snapshot. Never promote repository,
+  ledger or session declarations to a trust decision.
+- Identify the route for each effect independently of host interfaces, writer
+  identity and current authorization. Only execution requests can acquire a lease
+  or ask for a grant. Read-only checks MUST NOT call writers or repair dependencies.
 - Related owners are diagnosed together but receive separate existing Tasks,
   Runs and Result Packages. Cross-owner sequencing MUST use explicit dependency
   results; a consumer cannot weaken the producer's contract.

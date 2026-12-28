@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { installSkill, updateSkillFromGit, normalizeGitUrl } from "../../skills/forgeway/scripts/install-skill.mjs";
 import { checkRemoteMain, FORGEWAY_REPOSITORY, inspectGitSource } from "../../skills/forgeway/tooling/maintenance/git-source.mjs";
+import { inspectLocalForgeway, maintenanceCommand } from "../../skills/forgeway/tooling/maintenance/index.mjs";
 import { createHash } from "node:crypto";
 
 // Synthetic local remotes only; do not inherit user hooks, signing or Git overrides.
@@ -125,6 +126,63 @@ try {
     assert.equal(local.status, "observed");
     assert.equal(local.tracking_status, "observed");
     assert.equal(local.installation_status, "observed");
+    const sourceOnly = { sourceRoot: f.source };
+    const evidence = { verified: true, identity: FORGEWAY_REPOSITORY, revision: f.fixed,
+      snapshot_sha256: ledger.source.snapshot_sha256, evidence_ref: "fixture:verified" };
+    const verifySource = (binding, { signal }) => {
+      assert.ok(Object.isFrozen(binding));
+      assert.equal(signal.aborted, false);
+      assert.deepEqual(binding, { source: f.source, snapshot_sha256: evidence.snapshot_sha256 });
+      return evidence;
+    };
+    const neverInvoke = () => { throw new Error("diagnosis must not execute"); };
+    const host = { verifySource, acquireLease: neverInvoke, authorize: neverInvoke };
+    const flags = { "source-root": [f.source], "installed-root": [target] };
+    const doctor = (host, extra = {}) => maintenanceCommand("doctor", { ...flags, ...extra }, ["maintenance", "doctor"], { host });
+    const trusted = await doctor(host);
+    assert.equal(trusted.subjects[0].source.status, "observed");
+    assert.equal(trusted.subjects[0].source.evidence_ref, evidence.evidence_ref);
+    assert.equal(trusted.local_readback.source.authentication, "observed");
+    assert.equal(trusted.local_readback.maintenance.install.host_ports_present, true);
+    assert.equal(trusted.local_readback.maintenance.install.entry, "installer-present");
+    assert.equal(trusted.local_readback.maintenance.activate.host_ports_present, false);
+    assert.equal(trusted.local_readback.maintenance["source-write"].entry, "git-checkout");
+    assert.ok(!trusted.subjects[0].gaps.includes("source-unverified"));
+    for (const gap of ["owner-unavailable", "loaded-unverified"]) assert.ok(trusted.subjects[0].gaps.includes(gap));
+    assert.equal(trusted.execution.status, "blocked");
+    assert.equal(trusted.authorizes_execution, false);
+    assert.equal(trusted.subjects[0].installed.source_revision, f.fixed);
+    const receipt = path.join(target, ".forgeway-install.json");
+    const old = structuredClone(ledger);
+    old.source.declared_identity.commit_sha = f.before;
+    await writeFile(receipt, JSON.stringify(old));
+    const stale = await doctor(host);
+    assert.equal(stale.verification.installation.source_match, true);
+    assert.equal(stale.local_readback.provenance.git.installation_status, "Not verified");
+    assert.equal(stale.subjects[0].installed.source_revision, undefined);
+    assert.ok(stale.subjects[0].gaps.includes("installed-source-binding-unverified"));
+    await writeFile(receipt, JSON.stringify(ledger));
+    const declared = await inspectLocalForgeway({ ...sourceOnly, host });
+    assert.equal(declared.subjects[0].source.status, "Declared");
+    const inspectSource = verifySource => inspectLocalForgeway(sourceOnly, { host: { verifySource } });
+    assert.equal((await inspectSource(verifySource)).subjects[0].source.status, "observed");
+    await assert.rejects(inspectSource(() => {
+      runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.before);
+      return evidence;
+    }), /MAINTENANCE_LOCAL_DRIFT/);
+    runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.fixed);
+    for (const bad of [{ verified: false }, { identity: "other" }, { revision: f.before },
+      { snapshot_sha256: "0".repeat(64) }, { evidence_ref: " " }]) {
+      const report = await inspectSource(() => ({ ...evidence, ...bad }));
+      assert.equal(report.subjects[0].source.status, "Declared");
+      assert.ok(report.subjects[0].gaps.includes("source-unverified"));
+    }
+    const switched = { verifySource() { this.verifySource = neverInvoke; return evidence; } };
+    const changed = await inspectLocalForgeway(sourceOnly, { host: switched });
+    assert.equal(changed.local_readback.provenance.publisher.reason, "source-verifier-changed");
+    const failure = await inspectSource(() => { throw new Error("private details"); });
+    assert.equal(failure.local_readback.provenance.publisher.reason, "source-verifier-failed");
+    assert.ok(!JSON.stringify(failure).includes("private details"));
     assert.equal(inspectGitSource(dist).installation_status, "Not verified");
     assert.equal(inspectGitSource(dist, copy, { ...ledger, schema_version: "forgeway-install/1" }).installation_status, "Not verified");
     runGit(f.checkout, "remote", "set-url", "origin", ssh.replace("idaibin", "other"));
@@ -157,10 +215,18 @@ try {
         return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: f.fixed } });
       };
       assert.equal((await checkRemoteMain(local)).status, "observed");
+      const online = await doctor(null, { "check-remote": true, summary: true });
+      assert.equal(online.provenance.remote.status, "observed");
+      assert.equal(online.provenance.publisher.status, "Not verified");
+      assert.ok(online.gaps.includes("source-unverified"));
       assert.equal((await checkRemoteMain({ ...local, revision: f.before })).reason, "remote-main-mismatch");
       globalThis.fetch = async () => { throw new Error("offline"); };
       assert.equal((await checkRemoteMain(local)).status, "Not verified");
     } finally { globalThis.fetch = originalFetch; }
+    await assert.rejects(inspectSource(async () => {
+      await writeFile(path.join(f.source, "SKILL.md"), "changed during read");
+      return evidence;
+    }), /MAINTENANCE_LOCAL_DRIFT/);
   }
   async function unchanged(f, head = f.before) {
     assert.equal(runGit(f.checkout, "rev-parse", "HEAD"), head);

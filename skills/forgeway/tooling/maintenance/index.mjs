@@ -23,7 +23,7 @@ async function inputJson(filename, task = false) {
     return document.toJS({ maxAliasCount: 0 });
   } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
 }
-export async function maintenanceCommand(action, flags, positionals, { loadObserver } = {}) {
+export async function maintenanceCommand(action, flags, positionals, { loadObserver, host } = {}) {
   // Config reads must not redirect the caller's selected installation.
   try { flags = structuredClone(flags); } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
   const permitted = action === "config-template" ? ["compact"] : ["input", "config", "compact", "source-root", "installed-root", "source-id", "task", ...(action === "plan" ? ["project"] : ["summary", "session-log", "check-remote"])];
@@ -34,7 +34,8 @@ export async function maintenanceCommand(action, flags, positionals, { loadObser
   if (action === "config-template") return emptyUserConfig();
   assert(["doctor", "plan"].includes(action), "MAINTENANCE_HOST_REQUIRED");
   const entryPath = process.argv[1];
-  const inspectLocal = bindLocalInspector(action === "doctor" && flags["installed-root"] ? loadObserver : null);
+  const inspectLocal = bindLocalInspector(action === "doctor" && flags["installed-root"] ? loadObserver : null,
+    action === "doctor" && !flags.input ? host : null);
   const configuration = await readUserConfig(flags.config?.[0]);
   const project = flags.project ? await inputJson(flags.project[0], true) : undefined;
   if (flags["source-root"] || flags["installed-root"] || flags["source-id"]) {
@@ -62,7 +63,8 @@ export async function maintenanceCommand(action, flags, positionals, { loadObser
     if (!flags.summary) return result;
     const { schema_version, status, authorizes_execution, execution, verification, subjects, local_readback } = result;
     return { schema_version, output_view: "summary", status, authorizes_execution, execution,
-      gaps: subjects[0].gaps, provenance: local_readback.provenance, dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
+      gaps: subjects[0].gaps, provenance: local_readback.provenance, maintenance: local_readback.maintenance,
+      dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
   }
   assert(action === "doctor" && !flags.task, "MAINTENANCE_INPUT_INVALID");
   assert(flags.input?.[0], "MAINTENANCE_INPUT_REQUIRED");

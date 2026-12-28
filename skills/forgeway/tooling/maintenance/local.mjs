@@ -10,9 +10,10 @@ import { artifactRepositoryMap, artifactTaskScope } from "../context/index.mjs";
 import { repositoryIdentity } from "../repository-identity.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
 import { noSession, readCodexSession, validateSessionLog } from "./codex-session.mjs";
-import { assert, digest, exactKeys, fail, hash, relative, text, VERSION } from "./common.mjs";
+import { assert, digest, exactKeys, fail, hash, hasHostPorts, relative, text, VERSION } from "./common.mjs";
 import { checkRemoteMain, inspectGitSource } from "./git-source.mjs";
-import { inspectRuntimeDependencies } from "../../scripts/install-skill.mjs";
+import { verifiedSourceEvidence } from "./distribution.mjs";
+import { distributionSnapshot, inspectRuntimeDependencies, normalizeGitUrl } from "../../scripts/install-skill.mjs";
 
 const COLLECTOR = "forgeway-local-readback/1";
 const MAX_FILES = 2048, MAX_BYTES = 32 * 1024 * 1024;
@@ -86,7 +87,7 @@ function revision(root, version) {
   catch { return `package:${version ?? "unknown"}`; }
 }
 
-const LOAD_TIMEOUT_MS = 2000;
+const READ_TIMEOUT_MS = 2000;
 const unverifiedLoad = reason => ({ status: "Not verified", reason });
 const identifier = value => text(value) && value.trim() === value;
 
@@ -103,11 +104,68 @@ function verification({ installed, source, loaded }, usage) {
   };
 }
 
-// Both SDK entry points bind the port before their first asynchronous read.
+function maintenanceRoutes(host, git, source, installed) {
+  const route = (effect, owner, entry) => {
+    let connected = false;
+    try { connected = hasHostPorts(host, effect) && typeof host.authorize === "function"; }
+    catch { /* An unreadable port cannot indicate availability. */ }
+    return { owner, entry, host_ports_present: connected };
+  };
+  return {
+    "source-write": route("source-write", "repository", git.status === "observed" ? "git-checkout" : "Not verified"),
+    install: route("install", "forgeway-installer", (source ?? installed)?.files["scripts/install-skill.mjs"] ? "installer-present" : "Not verified"),
+    activate: route("activate", "native-host", "host-required"),
+    authorization: "not-requested"
+  };
+}
+
+// Bound both host reads. A synchronous callback can outlast the timer.
+async function hostRead(read) {
+  const controller = new AbortController();
+  const deadline = performance.now() + READ_TIMEOUT_MS;
+  let timer, reply;
+  try {
+    const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(); }, READ_TIMEOUT_MS); });
+    reply = await Promise.race([read({ signal: controller.signal }), expired]);
+    if (controller.signal.aborted || performance.now() >= deadline) {
+      controller.abort();
+      return { error: "timeout" };
+    }
+  } catch { return { error: controller.signal.aborted ? "timeout" : "failed" }; }
+  finally { clearTimeout(timer); }
+  try {
+    const fact = structuredClone(reply);
+    return performance.now() >= deadline ? { error: "timeout" } : { fact };
+  } catch { return { error: "invalid" }; }
+}
+
+// The host authenticates the publisher independently, using installer digests.
+async function publisherEvidence(verifier, git, source) {
+  const unknown = reason => ({ status: "Not verified", reason });
+  if (!verifier) return unknown("source-verifier-unavailable");
+  if (git.status !== "observed") return unknown("source-binding-unverified");
+  const { host, verifySource } = verifier;
+  const snapshot = distributionSnapshot(source.files);
+  try {
+    if (verifySource !== host.verifySource) return unknown("source-verifier-changed");
+    const binding = Object.freeze({ source: source.root, snapshot_sha256: snapshot });
+    const { fact, error } = await hostRead(options => verifySource.call(host, binding, options));
+    if (error) return unknown("source-verifier-" + error);
+    if (!verifiedSourceEvidence(fact, snapshot) || normalizeGitUrl(fact.identity) !== git.repository ||
+        fact.revision !== git.revision) return unknown("source-evidence-mismatch");
+    return { status: "observed", evidence_ref: fact.evidence_ref, snapshot_sha256: snapshot };
+  } catch { return unknown("source-verifier-failed"); }
+}
+
+// Both SDK entry points bind the ports before their first asynchronous read.
 // Keep live identity checks separate from the captured call target.
-export function bindLocalInspector(observer) {
+export function bindLocalInspector(observer, host) {
   const sessionId = process.env.CODEX_THREAD_ID;
-  let port;
+  let port, verifier;
+  try {
+    const verifySource = host?.verifySource;
+    if (typeof verifySource === "function") verifier = { host, verifySource };
+  } catch { /* Unavailable verifier leaves the source unverified. */ }
   if (observer) {
     try {
       const { id, session_id, observeLoaded } = observer;
@@ -115,7 +173,7 @@ export function bindLocalInspector(observer) {
         port = { observer, id, session_id, observeLoaded };
     } catch { port = { error: "loaded-reader-failed" }; }
   }
-  return options => inspectBoundInstallation(options, port, sessionId);
+  return options => inspectBoundInstallation(options, { port, sessionId, host, verifier });
 }
 
 function portError(port) {
@@ -130,22 +188,9 @@ function portError(port) {
 // its loaded bytes. Never give the observer the digest we expect it to report.
 async function readLoaded({ observer, id, session_id, observeLoaded }, installed, subjectId) {
   const binding = Object.freeze({ request_id: randomUUID(), subject_id: subjectId, target: installed.root });
-  const controller = new AbortController();
-  const deadline = performance.now() + LOAD_TIMEOUT_MS;
-  let timer, reply;
+  const { fact, error } = await hostRead(options => observeLoaded.call(observer, binding, options));
+  if (error) return unverifiedLoad(error === "invalid" ? "loaded-evidence-invalid" : "loaded-reader-" + error);
   try {
-    const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(); }, LOAD_TIMEOUT_MS); });
-    reply = await Promise.race([observeLoaded.call(observer, binding, { signal: controller.signal }), expired]);
-    if (controller.signal.aborted || performance.now() >= deadline) {
-      controller.abort();
-      return unverifiedLoad("loaded-reader-timeout");
-    }
-  } catch {
-    return unverifiedLoad(controller.signal.aborted ? "loaded-reader-timeout" : "loaded-reader-failed");
-  } finally { clearTimeout(timer); }
-  try {
-    const fact = structuredClone(reply);
-    if (performance.now() >= deadline) return unverifiedLoad("loaded-reader-timeout");
     exactKeys(fact, ["request_id", "subject_id", "target", "collector", "session_id", "snapshot_sha256", "evidence_ref"]);
     if (!identifier(fact.evidence_ref) || typeof fact.snapshot_sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(fact.snapshot_sha256)) return unverifiedLoad("loaded-evidence-invalid");
     if (fact.request_id !== binding.request_id || fact.subject_id !== subjectId || fact.collector !== id) return unverifiedLoad("loaded-evidence-binding-mismatch");
@@ -163,26 +208,22 @@ async function recheckInstallation(installed, ledger, exclude) {
   return Math.max(current.latest, raw.changed);
 }
 
-async function installationLoad(port, installed, ledger, exclude, subjectId) {
+async function installationLoad(port, installed, ledger, subjectId) {
   if (!installed) return unverifiedLoad("loaded-installation-required");
   if (ledger.status !== "observed-matching-ledger") return unverifiedLoad("loaded-ledger-unverified");
   if (!port) return unverifiedLoad("loaded-reader-unavailable");
   const changed = portError(port);
   if (changed) return unverifiedLoad(changed);
-  const loaded = await readLoaded(port, installed, subjectId);
-  // A late reply must still describe the selected installation and session.
-  await recheckInstallation(installed, ledger, exclude);
-  const stale = loaded.status === "observed" && portError(port);
-  return stale ? unverifiedLoad(stale) : loaded;
+  return readLoaded(port, installed, subjectId);
 }
 
 // Roots select read scope only. No CLI option or package JSON authenticates the
 // publisher, registers a writer, or grants install/activation authority.
-export async function inspectLocalForgeway(options = {}, { loadObserver } = {}) {
-  return bindLocalInspector(options.installedRoot ? loadObserver : null)(options);
+export async function inspectLocalForgeway(options = {}, { loadObserver, host } = {}) {
+  return bindLocalInspector(options.installedRoot ? loadObserver : null, host)(options);
 }
 
-async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog, checkRemote }, port, sessionId) {
+async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog, checkRemote }, { port, sessionId, host, verifier }) {
   assert(sourceRoot || installedRoot, "MAINTENANCE_LOCAL_ROOT_REQUIRED");
   assert(checkRemote === undefined || (checkRemote === true && sourceRoot), "MAINTENANCE_INPUT_INVALID");
   if (sessionLog !== undefined) validateSessionLog(sessionLog, installedRoot);
@@ -224,29 +265,50 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
   const git = config.exclude.length ? { status: "Not verified", reasons: ["exclusions-present"] }
     : inspectGitSource(source, installed, ledgerMatches ? ledger : null);
   const remote = checkRemote ? await checkRemoteMain(git) : { status: "Not verified", reason: "not-requested" };
-  if (checkRemote && git.status === "observed") {
-    const current = await distribution(source.root, config.exclude);
-    assert(current.sha256 === source.sha256 && revision(source.root) === git.revision, "MAINTENANCE_LOCAL_DRIFT");
-    if (ledgerMatches) await recheckInstallation(installed, readback.installed, config.exclude);
-  }
-  readback.provenance = { git, remote };
+  let publisher = await publisherEvidence(verifier, git, source);
+  readback.maintenance = maintenanceRoutes(host, git, source, installed);
   const collector = { id: COLLECTOR, collect: async subject => {
     const observed = (identity, sha256) => ({ identity, sha256, collector: COLLECTOR, scope: [subject.id], evidence_ref: `local-readback:${sha256}` });
     const installedIdentity = installed && `local-install:${hash(installed.root)}`;
-    const loaded = await installationLoad(port, installed, readback.installed, config.exclude, subject.id);
+    let loaded = await installationLoad(port, installed, readback.installed, subject.id);
+    // A late reply must still describe the selected distribution and session.
+    const checkSource = source && (checkRemote || verifier || port);
+    if (checkSource) {
+      const current = await distribution(source.root, config.exclude);
+      assert(current.sha256 === source.sha256, "MAINTENANCE_LOCAL_DRIFT");
+      if (!config.exclude.length) {
+        const after = inspectGitSource(current, installed, ledgerMatches ? ledger : null);
+        assert(hash(after) === hash(git), "MAINTENANCE_LOCAL_DRIFT");
+      }
+    }
+    if (ledgerMatches && (checkSource || port)) await recheckInstallation(installed, readback.installed, config.exclude);
+    if (publisher.status === "observed") {
+      let stable = false;
+      try { stable = verifier.verifySource === host.verifySource; } catch { /* Host was disconnected. */ }
+      if (!stable) publisher = { status: "Not verified", reason: "source-verifier-changed" };
+    }
+    const stale = loaded.status === "observed" && portError(port);
+    if (stale) loaded = unverifiedLoad(stale);
+    readback.provenance = { git, remote, publisher };
+    if (source) readback.source.authentication = publisher.status;
     readback.loaded = loaded;
-    const sourceFact = source ? { ...observed(`local-source:${hash(source.root)}`, source.sha256), revision: git.revision ?? revision(source.root, source.manifest.version), trusted: false, limitations: ["Actual bounded file readback; publisher/source authority has not been authenticated"] } : undefined;
-    const sameContent = source && installed && source.sha256 === installed.sha256;
+    const trusted = publisher.status === "observed";
+    const sourceFact = source ? {
+      ...observed(trusted ? git.repository : `local-source:${hash(source.root)}`, source.sha256),
+      revision: git.revision ?? revision(source.root, source.manifest.version), trusted,
+      ...(trusted ? { evidence_ref: publisher.evidence_ref } : { limitations: ["Publisher/source authority has not been authenticated"] })
+    } : undefined;
+    const bound = git.installation_status === "observed" && source.sha256 === installed.sha256;
     return {
       ...(sourceFact ? { source: sourceFact } : {}),
-      ...(installed ? { installed: { ...observed(installedIdentity, installed.sha256), ...(sameContent ? { source_identity: sourceFact.identity, source_revision: sourceFact.revision, source_sha256: sourceFact.sha256 } : {}), limitations: [ledgerMatches ? "Actual bytes match local ledger; ledger is not publisher proof" : "Local install ledger differs or is unavailable"] } } : {}),
+      ...(installed ? { installed: { ...observed(installedIdentity, installed.sha256), ...(bound ? { source_identity: sourceFact.identity, source_revision: sourceFact.revision, source_sha256: sourceFact.sha256 } : {}), limitations: [ledgerMatches ? "Actual bytes match local ledger; ledger is not publisher proof" : "Local install ledger differs or is unavailable"] } } : {}),
       ...(readback.dependencies.status === "observed-lock-inventory-match" ? { dependencies: observed(`local-lock:${hash(installed.root)}`, installed.files["package-lock.json"].sha256) } : {}),
       ...(readback.invocation.status === "observed" ? { invocation: { ...observed(readback.invocation.entry, installed.sha256), installed_identity: installedIdentity } } : {}),
       ...(loaded.status === "observed" ? { loaded: {
         ...observed(`host-load:${hash([loaded.collector, loaded.session_id, installedIdentity])}`, loaded.snapshot_sha256),
         installed_identity: installedIdentity, session_id: loaded.session_id, evidence_ref: loaded.evidence_ref
       } } : {}),
-      owners: [], limitations: ["Read-only built-in collector. Native source writer and source authentication are not connected.", ...(loaded.reason ? [loaded.reason] : [])]
+      owners: [], limitations: ["Read-only collector. No trusted writer binding.", publisher.reason, loaded.reason].filter(Boolean)
     };
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });

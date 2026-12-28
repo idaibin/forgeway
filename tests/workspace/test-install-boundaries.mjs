@@ -319,6 +319,12 @@ test("local doctor separates installation, session evidence and native load in b
   assert.deepEqual(summary.provenance, report.local_readback.provenance);
   assert.equal(summary.provenance.remote.reason, "not-requested");
   assert.equal(summary.provenance.git.status, "Not verified");
+  assert.equal(summary.provenance.publisher.status, "Not verified");
+  assert.equal(summary.maintenance.authorization, "not-requested");
+  for (const effect of ["source-write", "install", "activate"])
+    assert.equal(summary.maintenance[effect].host_ports_present, false);
+  await assert.rejects(f.doctor(null, { ...flags, host: ["yes"] }), /MAINTENANCE_INPUT_INVALID/);
+  await assert.rejects(f.doctor(null, { ...flags, verifySource: ["yes"] }), /MAINTENANCE_INPUT_INVALID/);
   assert.equal((await f.doctor(null, { ...flags, "check-remote": true })).local_readback.provenance.remote.status, "Not verified");
   await assert.rejects(f.doctor(null, { ...flags, "check-remote": ["true"] }), /MAINTENANCE_INPUT_INVALID/);
   await assert.rejects(f.doctor(null, { ...f.flags, "check-remote": true }), /MAINTENANCE_INPUT_INVALID/);
@@ -507,6 +513,11 @@ test("doctor accepts no self-attestation, source-only observer or mismatched led
 });
 
 test("doctor rechecks distribution and ledger after asynchronous host readback", async t => {
+  const sourceCase = await loadFixture(t);
+  await assert.rejects(sourceCase.doctor(sourceCase.observer(async ({ request_id }) => {
+    await writeFile(path.join(sourceCase.source, "SKILL.md"), "edited");
+    return { ...sourceCase.captured, request_id };
+  }), { ...sourceCase.flags, "source-root": [sourceCase.source] }), /MAINTENANCE_LOCAL_DRIFT/);
   for (const name of ["SKILL.md", ".forgeway-install.json"]) {
     const f = await loadFixture(t);
     await assert.rejects(f.doctor(f.observer(async ({ request_id }) => {

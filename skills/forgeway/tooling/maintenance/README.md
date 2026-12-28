@@ -49,9 +49,22 @@ The [standard](../../standards/maintenance.md) owns rules; the
 Doctor/plan emit stdout only. Exit 0 means complete bounded diagnosis, 3 means
 unresolved evidence or a proposed host handoff, and 2 means invalid input. No
 approval flag, grant file, executable manifest or automatic host management exists.
-The built-in local collector is read-only and cannot supply authenticated source
-or executable-owner claims. `local_readback` reports actual observations separately
-from the compatibility diagnosis's `Declared` source-authenticity status.
+The local collector stays read-only. `provenance.publisher` is unverified and
+source authenticity stays `Declared` unless a trusted embedding host verifies it.
+
+The SDK's `inspectLocalForgeway(options, { host })` and local
+`maintenanceCommand("doctor", flags, positionals, { host })` reuse the installer
+contract `host.verifySource({ source, snapshot_sha256 }, { signal })`. Independently
+authenticate the publisher (e.g. against approved signing identities). Return
+`verified: true`, canonical repository `identity`, exact commit `revision`,
+installer `snapshot_sha256` and non-sensitive `evidence_ref`. The reader requires
+a matching Git tree and rechecks the input and verifier after the call. A missing,
+changed or late verifier cannot authenticate anything. CLI flags cannot supply it.
+
+`maintenance` distinguishes the Git, installer and native activation routes,
+local entry evidence and available host methods. Method presence neither binds
+a writer nor grants permission. Doctor never requests authorization. For actual
+owner evidence use the existing trusted collector and per-effect execution gates.
 
 For an explicitly approved native update, use the existing installer's
 [one-command Git sync and install](../README.md#repeat-a-managed-forgeway-update)

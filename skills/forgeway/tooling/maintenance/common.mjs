@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 
 export const VERSION = "forgeway-maintenance/2";
+// A port check describes the interface only. Calls still require owner,
+// effect-specific authorization and an exclusive, current lease.
+const hostMethods = {
+  "source-write": ["readPreconditions", "acquireLease", "authorize", "execute", "captureResult", "observe", "completedDependencies"],
+  install: ["verifySource", "acquireLease"],
+  activate: ["activateOnce", "readActivationState", "readActivationBinding", "observeLoaded", "observeBehavior", "acquireLease"]
+};
+export const hasHostPorts = (host, effect) => hostMethods[effect].every(key => typeof host?.[key] === "function");
 export const digest = value => createHash("sha256").update(value).digest("hex");
 export function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
