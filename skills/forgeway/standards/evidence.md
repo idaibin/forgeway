@@ -157,7 +157,7 @@ Timeout resolves optional scope preferences only. A required decision, missing a
 - 本地构建、打包、普通提交或工作区干净本身不触发全量。候选版本变化后，重新判断证据适用性，补齐失效或缺失的覆盖。项目要求整套结果绑定同一版本时，遵守该门禁。
 - 续作、交接或修复后，先回读现有用例与证据。只验变更影响、上轮失败及必要证据缺口。大任务分批验，局部改动定向验；禁止每批或每处修改后默认全量复验；同一验收项的预期、目标与运行条件仍等价，且有依据确认未受变更影响时，直接引用已有通过证据。记录原基线与本轮适用理由，不把旧结果记作本轮实跑。
 - 影响判断覆盖共享组件、配置、依赖和受影响调用方；不能证明等价，就定向复验该项。路由可达不等于业务通过、Mock 不补真实环境证据。除正式发版前外，仅在用户明确要求、到达项目必选门禁，或影响确实覆盖全范围时做全量，并说明依据；不提前在每批重复跑正式门禁。
-- 所需结论有证据就停止；同一尝试没有新信息时，先诊断或换获准的方法，不按页面、新会话或截图数量重复同一轮执行，也不重复搭建仍可用的隔离环境或保存相同证据。
+- 按实际执行的用例判断范围。选例推及全部套件时，先核对全量条件。条件不成立就缩小到受影响项，直接调用原生命令也适用。证据足够即停，同一尝试没有新信息时换方法，不重复搭建环境或保存相同证据。
 
 ### Verification levels
 
@@ -351,6 +351,11 @@ can support UI simulation but MUST NOT establish interface conformance. Include 
 valid counterexample to each proposed shortcut; absence of child objects, for
 example, does not establish absence of directly attached records. An accepted
 missing parameter is not a defect merely because another branch requires it.
+
+Compare the original object and expected outcome against an independent readback
+on the candidate. A changed total or a new event cannot establish that the original
+record changed. If the expected behavior changed, identify the accepted decision
+before changing the assertion. A matching edit to code and test proves no such decision.
 
 Closure MUST reconcile each affected consumer's actual journey and distinguish
 list/detail, selection, confirmation and required persistence. A selector pass
