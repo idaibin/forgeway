@@ -157,10 +157,51 @@ async function publisherEvidence(verifier, git, source) {
   } catch { return unknown("source-verifier-failed"); }
 }
 
+function bindOwnerReader(host) {
+  let effect;
+  try {
+    effect = host?.ownerEffect;
+    if (effect === undefined) return;
+    if (!["source-write", "install", "activate"].includes(effect)) return { effect: null, error: "owner-effect-invalid" };
+    const observeOwner = host.observeOwner;
+    return typeof observeOwner === "function" ? { host, effect, observeOwner } : { effect, error: "owner-reader-unavailable" };
+  } catch { return { effect: effect ?? null, error: "owner-reader-failed" }; }
+}
+
+function ownerReaderStable({ host, effect, observeOwner }) {
+  try { return host.ownerEffect === effect && host.observeOwner === observeOwner; }
+  catch { return false; }
+}
+
+async function ownerEvidence(reader, git, publisher, source, installed) {
+  if (reader.error) return { error: reader.error };
+  if (publisher.status !== "observed" || git.installation_status !== "observed" || source.sha256 !== installed.sha256)
+    return { error: "owner-source-binding-unverified" };
+  if (!ownerReaderStable(reader)) return { error: "owner-reader-changed" };
+  const { host, effect, observeOwner } = reader;
+  const binding = Object.freeze({ request_id: randomUUID(), effect, source: source.root, target: installed.root,
+    repository: git.repository, revision: git.revision, snapshot_sha256: publisher.snapshot_sha256 });
+  const { fact, error } = await hostRead(options => observeOwner.call(host, binding, options));
+  if (error) return { error: "owner-reader-" + error };
+  try {
+    exactKeys(fact, [...Object.keys(binding), "owners"]);
+    if (!Object.entries(binding).every(([key, value]) => fact[key] === value)) return { error: "owner-binding-mismatch" };
+    if (!Array.isArray(fact.owners) || !fact.owners.length) return { error: "owner-unavailable" };
+    if (fact.owners.length !== 1) return { error: "owner-ambiguous" };
+    const [owner] = fact.owners;
+    exactKeys(owner, ["id", "binding", "effects", "evidence_ref"]);
+    if (![owner.id, owner.binding, owner.evidence_ref].every(identifier) ||
+        !Array.isArray(owner.effects) || owner.effects.length !== 1 || owner.effects[0] !== effect)
+      return { error: "owner-evidence-invalid" };
+    return { owner };
+  } catch { return { error: "owner-evidence-invalid" }; }
+}
+
 // Both SDK entry points bind the ports before their first asynchronous read.
 // Keep live identity checks separate from the captured call target.
 export function bindLocalInspector(observer, host) {
   const sessionId = process.env.CODEX_THREAD_ID;
+  const reader = bindOwnerReader(host);
   let port, verifier;
   try {
     const verifySource = host?.verifySource;
@@ -173,7 +214,7 @@ export function bindLocalInspector(observer, host) {
         port = { observer, id, session_id, observeLoaded };
     } catch { port = { error: "loaded-reader-failed" }; }
   }
-  return options => inspectBoundInstallation(options, { port, sessionId, host, verifier });
+  return options => inspectBoundInstallation(options, { port, sessionId, host, verifier, reader });
 }
 
 function portError(port) {
@@ -223,7 +264,7 @@ export async function inspectLocalForgeway(options = {}, { loadObserver, host } 
   return bindLocalInspector(options.installedRoot ? loadObserver : null, host)(options);
 }
 
-async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog, checkRemote }, { port, sessionId, host, verifier }) {
+async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog, checkRemote }, { port, sessionId, host, verifier, reader }) {
   assert(sourceRoot || installedRoot, "MAINTENANCE_LOCAL_ROOT_REQUIRED");
   assert(checkRemote === undefined || (checkRemote === true && sourceRoot), "MAINTENANCE_INPUT_INVALID");
   if (sessionLog !== undefined) validateSessionLog(sessionLog, installedRoot);
@@ -271,6 +312,7 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
     const observed = (identity, sha256) => ({ identity, sha256, collector: COLLECTOR, scope: [subject.id], evidence_ref: `local-readback:${sha256}` });
     const installedIdentity = installed && `local-install:${hash(installed.root)}`;
     let loaded = await installationLoad(port, installed, readback.installed, subject.id);
+    const result = reader && await ownerEvidence(reader, git, publisher, source, installed);
     // A late reply must still describe the selected distribution and session.
     const checkSource = source && (checkRemote || verifier || port);
     if (checkSource) {
@@ -293,6 +335,16 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
     if (source) readback.source.authentication = publisher.status;
     readback.loaded = loaded;
     const trusted = publisher.status === "observed";
+    const owners = [];
+    if (reader) {
+      const action = reader.effect;
+      const reason = result.error || (!trusted ? "owner-source-binding-unverified" : !ownerReaderStable(reader) && "owner-reader-changed");
+      if (reason) readback.maintenance.owner_binding = { action, status: "Not verified", reason };
+      else {
+        owners.push(result.owner);
+        readback.maintenance.owner_binding = { action, status: "observed", owner: result.owner.id, evidence_ref: result.owner.evidence_ref };
+      }
+    }
     const sourceFact = source ? {
       ...observed(trusted ? git.repository : `local-source:${hash(source.root)}`, source.sha256),
       revision: git.revision ?? revision(source.root, source.manifest.version), trusted,
@@ -308,11 +360,13 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
         ...observed(`host-load:${hash([loaded.collector, loaded.session_id, installedIdentity])}`, loaded.snapshot_sha256),
         installed_identity: installedIdentity, session_id: loaded.session_id, evidence_ref: loaded.evidence_ref
       } } : {}),
-      owners: [], limitations: ["Read-only collector. No trusted writer binding.", publisher.reason, loaded.reason].filter(Boolean)
+      owners, ...(result?.error === "owner-ambiguous" ? { owner_ambiguous: true } : {}),
+      limitations: ["Read-only collector. No execution grant.", readback.maintenance.owner_binding?.reason, publisher.reason, loaded.reason].filter(Boolean)
     };
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });
-  return { ...diagnosis, local_readback: readback, verification: verification(readback, usage), execution: { status: "blocked", reason: "trusted-writer-not-connected" } };
+  const reason = readback.maintenance.owner_binding?.status === "observed" ? "read-only-diagnosis" : "trusted-writer-not-connected";
+  return { ...diagnosis, local_readback: readback, verification: verification(readback, usage), execution: { status: "blocked", reason } };
 }
 
 function captureHandoffInput(kind, value, code) {

@@ -61,10 +61,20 @@ installer `snapshot_sha256` and non-sensitive `evidence_ref`. The reader require
 a matching Git tree and rechecks the input and verifier after the call. A missing,
 changed or late verifier cannot authenticate anything. CLI flags cannot supply it.
 
-`maintenance` distinguishes the Git, installer and native activation routes,
-local entry evidence and available host methods. Method presence neither binds
-a writer nor grants permission. Doctor never requests authorization. For actual
-owner evidence use the existing trusted collector and per-effect execution gates.
+For SSH releases a host can pin the standalone [verifier](release.mjs) outside
+the checkout. Supply canonical root, repository, revision, installer digest,
+trusted executables and an independently approved, repository-specific single-key
+allowed signers file. Verify the annotated `forgeway-<full revision>` tag before
+importing the inspected distribution. Never trust a key supplied by that package.
+
+For one authenticated distribution the SDK accepts `host.ownerEffect` (one of
+`source-write`, `install`, `activate`) and `host.observeOwner(binding, { signal })`.
+Return the exact request ID, effect, source, target, repository, revision and
+snapshot from the binding plus `owners: [{ id, binding, effects: [effect], evidence_ref }]`
+after independent owner checks. Missing or ambiguous results stay unverified.
+`maintenance.owner_binding` covers only that action. Route and port presence,
+actual owner identity and execution grants stay separate. Doctor never requests
+permission. Hosts can use `maintenanceSummary(result)` for the same read-only view.
 
 For an explicitly approved native update, use the existing installer's
 [one-command Git sync and install](../README.md#repeat-a-managed-forgeway-update)

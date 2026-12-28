@@ -23,6 +23,11 @@ async function inputJson(filename, task = false) {
     return document.toJS({ maxAliasCount: 0 });
   } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
 }
+export function maintenanceSummary({ schema_version, status, authorizes_execution, execution, verification, subjects, local_readback }) {
+  return { schema_version, output_view: "summary", status, authorizes_execution, execution,
+    gaps: subjects[0].gaps, provenance: local_readback.provenance, maintenance: local_readback.maintenance,
+    dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
+}
 export async function maintenanceCommand(action, flags, positionals, { loadObserver, host } = {}) {
   // Config reads must not redirect the caller's selected installation.
   try { flags = structuredClone(flags); } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
@@ -60,11 +65,7 @@ export async function maintenanceCommand(action, flags, positionals, { loadObser
     }
     assert(!flags.task, "MAINTENANCE_INPUT_INVALID");
     const result = await inspectLocal({ ...options, sessionLog: flags["session-log"]?.[0], checkRemote: flags["check-remote"] });
-    if (!flags.summary) return result;
-    const { schema_version, status, authorizes_execution, execution, verification, subjects, local_readback } = result;
-    return { schema_version, output_view: "summary", status, authorizes_execution, execution,
-      gaps: subjects[0].gaps, provenance: local_readback.provenance, maintenance: local_readback.maintenance,
-      dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
+    return flags.summary ? maintenanceSummary(result) : result;
   }
   assert(action === "doctor" && !flags.task, "MAINTENANCE_INPUT_INVALID");
   assert(flags.input?.[0], "MAINTENANCE_INPUT_REQUIRED");

@@ -5,7 +5,7 @@ import { PROFILE_KINDS, supportProjection } from "./profiles.mjs";
 export const SUBJECT_KINDS = ["component", "configuration"];
 const verifiedDiagnoses = new WeakSet();
 export const isCollectedDiagnosis = diagnosis => verifiedDiagnoses.has(diagnosis);
-const FACT_KEYS = ["source", "installed", "dependencies", "loaded", "invocation", "owners", "contract", "limitations", "metadata"];
+const FACT_KEYS = ["source", "installed", "dependencies", "loaded", "invocation", "owners", "owner_ambiguous", "contract", "limitations", "metadata"];
 
 function validateRequest(request) {
   exactKeys(request, ["schema_version", "problem", "subjects", "scope", "operation", "relations"]);
@@ -80,7 +80,8 @@ export async function inspectMaintenance(request, { collector, config = emptyUse
     }
     if (layers.source.status !== "observed") gaps.push("source-unverified");
 
-    if (owners.length !== 1) gaps.push(owners.length ? "owner-ambiguous" : "owner-unavailable");
+    assert(facts.owner_ambiguous === undefined || (facts.owner_ambiguous === true && owners.length === 0), "MAINTENANCE_COLLECTOR_INVALID");
+    if (owners.length !== 1) gaps.push(owners.length || facts.owner_ambiguous ? "owner-ambiguous" : "owner-unavailable");
     if (axes.includes("invocation") && layers.invocation.status !== "observed") gaps.push("invocation-unverified");
     if (axes.includes("loaded") && layers.loaded.status !== "observed") gaps.push("loaded-unverified");
     subjects.push({ id: declared.id, kind: declared.kind, profile: declared.profile, name: declared.name, applicable_axes: axes, metadata: facts.metadata ?? { status: "Not verified" }, support: supportProjection(declared.profile), declared: structuredClone(declared), ...layers, owners: structuredClone(owners), contract: facts.contract ?? null, gaps, limitations: facts.limitations ?? [] });

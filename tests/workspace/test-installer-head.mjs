@@ -135,7 +135,8 @@ try {
       assert.deepEqual(binding, { source: f.source, snapshot_sha256: evidence.snapshot_sha256 });
       return evidence;
     };
-    const neverInvoke = () => { throw new Error("diagnosis must not execute"); };
+    let writes = 0;
+    const neverInvoke = () => { writes++; throw new Error("diagnosis must not execute"); };
     const host = { verifySource, acquireLease: neverInvoke, authorize: neverInvoke };
     const flags = { "source-root": [f.source], "installed-root": [target] };
     const doctor = (host, extra = {}) => maintenanceCommand("doctor", { ...flags, ...extra }, ["maintenance", "doctor"], { host });
@@ -152,10 +153,59 @@ try {
     assert.equal(trusted.execution.status, "blocked");
     assert.equal(trusted.authorizes_execution, false);
     assert.equal(trusted.subjects[0].installed.source_revision, f.fixed);
+    assert.equal(trusted.local_readback.maintenance.owner_binding, undefined);
+    const requests = new Set();
+    const answer = binding => ({ ...binding, owners: [{ id: "fixture", binding: "fixture:owner", evidence_ref: "fixture:receipt", effects: [binding.effect] }] });
+    const observeOwner = (binding, { signal }) => {
+      assert.ok(Object.isFrozen(binding) && !signal.aborted);
+      assert.match(binding.request_id, /^[a-f0-9-]{36}$/u);
+      assert.ok(!requests.has(binding.request_id));
+      requests.add(binding.request_id);
+      assert.deepEqual(binding, { request_id: binding.request_id, effect: binding.effect, source: f.source, target,
+        repository: FORGEWAY_REPOSITORY, revision: f.fixed, snapshot_sha256: evidence.snapshot_sha256 });
+      return answer(binding);
+    };
+    const selected = { ...host, execute: neverInvoke, activateOnce: neverInvoke, ownerEffect: "install", observeOwner };
+    for (const effect of ["source-write", "install", "activate"]) {
+      const sdk = { ...selected, ownerEffect: effect };
+      const report = effect === "install" ? await doctor(sdk) : await inspectLocalForgeway({ ...sourceOnly, installedRoot: target }, { host: sdk });
+      assert.deepEqual(report.subjects[0].owners, answer({ effect }).owners);
+      assert.deepEqual(report.local_readback.maintenance.owner_binding, { action: effect, status: "observed", owner: "fixture", evidence_ref: "fixture:receipt" });
+      assert.equal(report.local_readback.maintenance.authorization, "not-requested");
+      assert.deepEqual(report.execution, { status: "blocked", reason: "read-only-diagnosis" });
+      assert.ok(!report.subjects[0].gaps.includes("owner-unavailable"));
+      assert.equal(report.authorizes_execution, false);
+    }
+    assert.equal(requests.size, 3);
+    const rejected = async overrides => {
+      const report = await doctor({ ...selected, ...overrides });
+      assert.deepEqual(report.subjects[0].owners, []);
+      assert.equal(report.local_readback.maintenance.owner_binding.status, "Not verified");
+      assert.ok(report.subjects[0].gaps.includes(report.local_readback.maintenance.owner_binding.reason === "owner-ambiguous" ? "owner-ambiguous" : "owner-unavailable"));
+      return report.local_readback.maintenance.owner_binding.reason;
+    };
+    for (const key of ["request_id", "effect", "source", "target", "repository", "revision", "snapshot_sha256"])
+      assert.equal(await rejected({ observeOwner: b => ({ ...answer(b), [key]: "wrong" }) }), "owner-binding-mismatch");
+    await rejected({ observeOwner: undefined });
+    await rejected({ ownerEffect: ["install"], observeOwner: neverInvoke });
+    await rejected({ verifySource: () => null, observeOwner: neverInvoke });
+    await rejected({ observeOwner: b => ({ ...b, owners: [] }) });
+    assert.equal(await rejected({ observeOwner: b => ({ ...b, owners: answer(b).owners.concat(answer(b).owners) }) }), "owner-ambiguous");
+    await rejected({ observeOwner: b => { const reply = answer(b); reply.owners[0].effects.push("activate"); return reply; } });
+    await rejected({ observeOwner(b) { this.observeOwner = neverInvoke; return answer(b); } });
+    await rejected({ observeOwner(b) { this.ownerEffect = "activate"; return answer(b); } });
+    await rejected({ observeOwner(b) { this.verifySource = neverInvoke; return answer(b); } });
+    assert.equal(await rejected({ observeOwner: () => new Promise(() => {}) }), "owner-reader-timeout");
     const receipt = path.join(target, ".forgeway-install.json");
+    await assert.rejects(doctor({ ...selected, async observeOwner(b) {
+      await writeFile(receipt, JSON.stringify(ledger) + " ");
+      return answer(b);
+    } }), /MAINTENANCE_LOCAL_DRIFT/);
     const old = structuredClone(ledger);
     old.source.declared_identity.commit_sha = f.before;
     await writeFile(receipt, JSON.stringify(old));
+    await rejected({ observeOwner: neverInvoke });
+    assert.equal(writes, 0);
     const stale = await doctor(host);
     assert.equal(stale.verification.installation.source_match, true);
     assert.equal(stale.local_readback.provenance.git.installation_status, "Not verified");

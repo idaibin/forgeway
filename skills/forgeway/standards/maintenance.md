@@ -22,6 +22,10 @@ It does not grant host, repository, installation, or activation permission.
 - Identify the route for each effect independently of host interfaces, writer
   identity and current authorization. Only execution requests can acquire a lease
   or ask for a grant. Read-only checks MUST NOT call writers or repair dependencies.
+  A host may identify exactly one owner for one effect on the verified revision,
+  installation and snapshot. Keep that identity separate from execution rights.
+  A tool guard's silence, a scope check, an installer path, and repository access
+  cannot independently establish this binding. Never infer activation authority.
 - Related owners are diagnosed together but receive separate existing Tasks,
   Runs and Result Packages. Cross-owner sequencing MUST use explicit dependency
   results; a consumer cannot weaken the producer's contract.
