@@ -11,7 +11,7 @@ import { repositoryIdentity } from "../repository-identity.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
 import { noSession, readCodexSession, validateSessionLog } from "./codex-session.mjs";
 import { assert, digest, exactKeys, fail, hash, relative, text, VERSION } from "./common.mjs";
-import { verifyRuntimeLock } from "../../scripts/install-skill.mjs";
+import { inspectRuntimeDependencies } from "../../scripts/install-skill.mjs";
 
 const COLLECTOR = "forgeway-local-readback/1";
 const MAX_FILES = 2048, MAX_BYTES = 32 * 1024 * 1024;
@@ -208,13 +208,10 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
         assert(await recheckInstallation(installed, readback.installed, config.exclude) === since, "MAINTENANCE_LOCAL_DRIFT");
       }
     }
-    try {
-      // Dependency evidence must bind a lock captured in this distribution.
-      assert(Object.hasOwn(installed.files, "package-lock.json"), "MAINTENANCE_LOCAL_LOCK_UNBOUND");
-      // A private dependency subtree must not be read indirectly by the shared
-      // inventory verifier. With exclusions, leave this layer unverified.
-      assert(config.exclude.length === 0, "MAINTENANCE_LOCAL_EXCLUDED"); const inventory = await verifyRuntimeLock(installed.root);
-      readback.dependencies = { status: inventory.unverified_specifications.length ? "Not verified" : "observed-lock-inventory-match", inventory_status: "observed-lock-inventory-match", unverified_specifications: inventory.unverified_specifications, limits: "Exact/file required specs and lock identity/package versions read; ranges/aliases/peer/optional semantics and installed module content/behavior are not authenticated by this collector" }; } catch { /* Distinct missing/unverified dependency claim remains visible. */ }
+    // Never inspect private dependency subtrees indirectly through npm.
+    if (!config.exclude.length && Object.hasOwn(installed.files, "package-lock.json")) {
+      readback.dependencies = await inspectRuntimeDependencies(installed.root);
+    }
     if (entryPath) {
       try {
         const actual = await realpath(entryPath);

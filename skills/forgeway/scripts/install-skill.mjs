@@ -272,27 +272,44 @@ export async function prepareInstall(source, target, { updateFromHead = false, e
   return summary;
 }
 
-function npmCommand(target, args) {
-  const result = spawnSync("npm", args, { cwd: target, encoding: "utf8", timeout: 300000, maxBuffer: 20_000_000 });
+function npmCommand(target, args, timeout = 300000) {
+  const inspect = args[0] === "ls";
+  const flags = ["--ignore-scripts", "--offline", "--no-update-notifier", "--no-audit", "--no-fund", "--logs-max=0",
+    "--no-package-lock-only", "--global=false", "--prefix", path.resolve(target)];
+  const result = spawnSync("npm", inspect ? [...args, ...flags] : args, {
+    cwd: target, encoding: "utf8", timeout, maxBuffer: 20_000_000,
+    ...(inspect ? { killSignal: "SIGKILL", env: { ...process.env, npm_config_offline: "true", npm_config_ignore_scripts: "true", npm_config_update_notifier: "false" } } : {}),
+  });
   if (result.error || result.status !== 0) throw Object.assign(new Error(`CLI runtime dependency ${args[0]} failed`), { output: result.stderr, exit_code: result.status });
   return result;
 }
 // npm ls accepts semver-compatible drift; it does not establish lock identity.
 export async function verifyRuntimeLock(target) {
-  const lock = JSON.parse(await readFile(await safeTargetPath(target, "package-lock.json")));
+  const { unverified_specifications } = await readRuntimeInventory(target);
+  return { unverified_specifications };
+}
+async function readRuntimeInventory(target, observations) {
+  async function read(relative) {
+    const state = await fileState(target, relative);
+    observations?.set(relative, state);
+    return state.bytes;
+  }
+  const lock = JSON.parse(await read("package-lock.json"));
   if (![2, 3].includes(lock.lockfileVersion) || !lock.packages) throw new Error("Unsupported runtime lockfile");
-  const manifest = JSON.parse(await readFile(await safeTargetPath(target, "package.json")));
+  const manifest = JSON.parse(await read("package.json"));
   const root = lock.packages[""];
   if (!root || root.name !== manifest.name || root.version !== manifest.version) throw new Error("Runtime lock root identity mismatch");
   const entries = value => Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"]) {
+  const fields = ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"];
+  for (const field of fields) {
     if (JSON.stringify(entries(root[field])) !== JSON.stringify(entries(manifest[field]))) throw new Error(`Runtime lock root dependency mismatch: ${field}`);
   }
   let installed = { packages: {} };
-  const hidden = await fileState(target, "node_modules/.package-lock.json");
-  if (hidden.bytes) installed = JSON.parse(hidden.bytes);
+  const hidden = await read("node_modules/.package-lock.json");
+  if (hidden) installed = JSON.parse(hidden);
   if (!installed.packages) throw new Error("Runtime dependency inventory unavailable");
   const unverifiedSpecifications = [];
+  const packages = new Map([["", root]]);
   // A self-consistent empty inventory is not evidence that declared runtime
   // dependencies exist. Validate required lock edges before checking inventory.
   for (const [location, entry] of Object.entries(lock.packages)) {
@@ -301,8 +318,11 @@ export async function verifyRuntimeLock(target) {
     // tree validator; observing their files alone is not full dependency proof.
     for (const [name, request] of Object.entries(entry.peerDependencies ?? {})) unverifiedSpecifications.push({ location, dependency: name, request, kind: "peer" });
     for (const [name, request] of Object.entries(entry.optionalDependencies ?? {})) unverifiedSpecifications.push({ location, dependency: name, request, kind: "optional" });
-    const required = [...Object.entries(entry.dependencies ?? {}), ...Object.entries(entry.peerDependencies ?? {}).filter(([name]) => entry.peerDependenciesMeta?.[name]?.optional !== true)];
-    for (const [name, request] of required) {
+    const required = Object.entries(entry.dependencies ?? {});
+    for (const [name, request] of Object.entries(entry.peerDependencies ?? {})) {
+      if (entry.peerDependenciesMeta?.[name]?.optional !== true) required.push([name, request, "peer"]);
+    }
+    for (const [name, request, kind] of required) {
       if (entry.optionalDependencies?.[name] !== undefined) continue;
       let parent = location, found = false;
       while (true) {
@@ -312,7 +332,7 @@ export async function verifyRuntimeLock(target) {
             if (candidate.version !== request) throw new Error(`Runtime required dependency version mismatch: ${location}:${name}`);
           } else if (typeof request === "string" && request.startsWith("file:") && !candidate.link) {
             if (candidate.resolved !== request) throw new Error(`Runtime required dependency file identity mismatch: ${location}:${name}`);
-          } else unverifiedSpecifications.push({ location, dependency: name, request });
+          } else if (!kind) unverifiedSpecifications.push({ location, dependency: name, request });
           found = true; break;
         }
         if (!parent) break;
@@ -326,18 +346,113 @@ export async function verifyRuntimeLock(target) {
     const expected = lock.packages[relative];
     if (!expected || expected.dev === true || expected.link || actual.link || !relative.startsWith("node_modules/")) throw new Error(`Runtime dependency outside lock: ${relative}`);
     for (const key of ["version", "resolved", "integrity"]) if ((actual[key] ?? null) !== (expected[key] ?? null)) throw new Error(`Runtime dependency lock mismatch: ${relative}:${key}`);
-    const manifest = JSON.parse((await fileState(target, path.posix.join(relative, "package.json"))).bytes);
+    const manifest = JSON.parse(await read(path.posix.join(relative, "package.json")));
     if (manifest.version !== expected.version) throw new Error(`Runtime dependency version mismatch: ${relative}`);
     const expectedName = expected.name ?? relative.slice(relative.lastIndexOf("node_modules/") + "node_modules/".length);
     if (manifest.name !== expectedName) throw new Error(`Runtime dependency package identity mismatch: ${relative}`);
+    if (observations) {
+      for (const field of fields) {
+        if (JSON.stringify(entries(expected[field])) !== JSON.stringify(entries(manifest[field]))) throw new Error(`Runtime dependency declaration mismatch: ${relative}:${field}`);
+      }
+    }
+    packages.set(relative, expected);
   }
   for (const [relative, expected] of Object.entries(lock.packages)) {
     if (!relative || expected.dev === true || expected.optional === true || expected.devOptional === true) continue;
     if (!installed.packages[relative]) throw new Error(`Runtime dependency missing: ${relative}`);
   }
-  // npm ls supplies range/alias semantics during installation. A pure read-only
-  // caller must retain Not verified for these unsupported specifications.
-  return { unverified_specifications: unverifiedSpecifications };
+  return { packages, unverified_specifications: unverifiedSpecifications };
+}
+
+function groupedSpecifications({ packages, unverified_specifications }) {
+  const groups = new Map();
+  for (const { location, dependency, request, kind } of unverified_specifications) {
+    const key = JSON.stringify([location, dependency, request]);
+    if (!groups.has(key)) groups.set(key, { location, dependency, request, kinds: [] });
+    const optionalPeer = kind === "peer" && packages.get(location).peerDependenciesMeta?.[dependency]?.optional === true;
+    if (kind) groups.get(key).kinds.push(optionalPeer ? "optional-peer" : kind);
+    else groups.get(key).kinds.unshift("ordinary");
+  }
+  return [...groups.values()];
+}
+
+const treeArgs = ["ls", "--omit=dev", "--all", "--json"];
+async function checkRuntimeTree(target, runner) {
+  const result = await runner(target, [...treeArgs]);
+  if (result?.error || (result?.status !== undefined && result.status !== 0)) throw new Error("Runtime tree inspection failed");
+  // Preserve the installer runner contract. Always reread the inventory after the runner.
+  await verifyRuntimeLock(target);
+}
+
+async function inspectTreeCoverage(target, inventory) {
+  const result = npmCommand(target, [...treeArgs, "--long"], 15000);
+  const tree = JSON.parse(result.stdout);
+  const root = await realpath(target), seen = new Set(), covered = new Set();
+  function visit(node) {
+    const location = path.relative(root, node.path).split(path.sep).join("/");
+    const expected = inventory.packages.get(location);
+    if (!expected || !node.version || node.version !== expected.version || node.invalid || node.missing || node.extraneous || node.error || node.overridden ||
+        (node.dependencies !== undefined && (!node.dependencies || typeof node.dependencies !== "object" || Array.isArray(node.dependencies))) ||
+        (node.problems !== undefined && (!Array.isArray(node.problems) || node.problems.length))) {
+      throw new Error("Runtime tree differs from inventory");
+    }
+    seen.add(location);
+    for (const [name, child] of Object.entries(node.dependencies ?? {})) {
+      const requests = [];
+      for (const [field, observed] of [["dependencies", node._dependencies], ["peerDependencies", node.peerDependencies], ["optionalDependencies", node.optionalDependencies]]) {
+        if (!Object.hasOwn(expected[field] ?? {}, name)) continue;
+        const request = expected[field][name];
+        if (observed?.[name] !== request) throw new Error("Runtime tree specification differs from lock");
+        requests.push(request);
+      }
+      const childLocation = path.relative(root, child.path).split(path.sep).join("/");
+      const installedName = childLocation.slice(childLocation.lastIndexOf("node_modules/") + "node_modules/".length);
+      if (new Set(requests).size !== 1 || typeof requests[0] !== "string" || !requests[0].trim() || installedName !== name) {
+        throw new Error("Runtime tree contains an ambiguous dependency");
+      }
+      covered.add(JSON.stringify([location, name]));
+      visit(child);
+    }
+  }
+  if (tree.path !== root || tree.name !== inventory.packages.get("").name) throw new Error("Runtime tree root mismatch");
+  visit(tree);
+  for (const [location, entry] of inventory.packages) {
+    if (!seen.has(location)) throw new Error("Runtime tree omits an installed package");
+    for (const name of Object.keys({ ...entry.dependencies, ...entry.peerDependencies, ...entry.optionalDependencies })) {
+      if (!covered.has(JSON.stringify([location, name]))) throw new Error("Runtime tree omits a declaration");
+    }
+  }
+}
+
+export async function inspectRuntimeDependencies(target) {
+  const report = {
+    status: "Not verified", inventory_status: "Not verified", tree_status: "Not verified", specification_status: "Not verified",
+    verified_specifications: [], unverified_specifications: [],
+    limits: "Lock inventory and offline npm ls only. Installed module content and behavior are not authenticated.",
+  };
+  try {
+    const observations = new Map();
+    const inventory = await readRuntimeInventory(target, observations);
+    report.unverified_specifications = groupedSpecifications(inventory);
+    try {
+      await inspectTreeCoverage(target, inventory);
+    } catch {
+      report.reason = "tree-or-specification-evidence-incomplete";
+    }
+    for (const [relative, before] of observations) {
+      if (!sameState(before, await fileState(target, relative))) {
+        report.reason = "inventory-changed-during-inspection";
+        return report;
+      }
+    }
+    report.inventory_status = "observed-lock-inventory-match";
+    if (report.reason) return report;
+    report.tree_status = report.specification_status = "npm-ls-match";
+    report.verified_specifications = report.unverified_specifications;
+    report.unverified_specifications = [];
+    report.status = report.inventory_status;
+  } catch { /* Preserve only completed observations. */ }
+  return report;
 }
 export async function applyInstall(plan, { dependencyRunner = npmCommand, checkpoint = async () => {} } = {}) {
   const state = prepared.get(plan);
@@ -366,8 +481,7 @@ export async function applyInstall(plan, { dependencyRunner = npmCommand, checkp
     if (cli && !sameState(await fileState(cli.directory, "forgeway"), cli.before)) throw new Error("CLI command changed");
     // Retain old runtime evidence only after fresh readback; this branch never installs.
     if (retainedRuntimeLock) {
-      await dependencyRunner(target, ["ls", "--omit=dev", "--all", "--json"]);
-      await verifyRuntimeLock(target);
+      await checkRuntimeTree(target, dependencyRunner);
     }
     await saveJournal(); mutationStarted = true;
     for (let index = 0; index < operations.length; index++) {
@@ -381,13 +495,12 @@ export async function applyInstall(plan, { dependencyRunner = npmCommand, checkp
     }
     if (runtimeLock) {
       let verified = false;
-      if (!plan.dependency_refresh) { try { await dependencyRunner(target, ["ls", "--omit=dev", "--all", "--json"]); await verifyRuntimeLock(target); verified = true; } catch {} }
+      if (!plan.dependency_refresh) { try { await checkRuntimeTree(target, dependencyRunner); verified = true; } catch {} }
       if (!verified) {
         journal.dependency_refresh_started = true; await saveJournal();
         await checkpoint("before-dependencies");
         await dependencyRunner(target, ["ci", "--omit=dev", "--ignore-scripts"]);
-        await dependencyRunner(target, ["ls", "--omit=dev", "--all", "--json"]);
-        await verifyRuntimeLock(target);
+        await checkRuntimeTree(target, dependencyRunner);
       }
     }
     await checkpoint("before-state");
@@ -440,7 +553,7 @@ export async function verifyPreparedInstall(plan, { dependencyRunner = npmComman
   for (const entry of state.entries) {
     if (!sameState(await fileState(state.target, entry.relative), { bytes: entry.data, mode: entry.mode })) throw new Error(`Installed readback differs: ${entry.relative}`);
   }
-  if (state.runtimeLock || state.retainedRuntimeLock) { await dependencyRunner(state.target, ["ls", "--omit=dev", "--all", "--json"]); await verifyRuntimeLock(state.target); }
+  if (state.runtimeLock || state.retainedRuntimeLock) await checkRuntimeTree(state.target, dependencyRunner);
   return { snapshot_sha256: plan.snapshot_sha256, target: state.target, runtime: state.runtimeNeeded || state.retainedRuntimeLock ? "verified" : "not-requested" };
 }
 
@@ -673,10 +786,8 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     const plan = await prepareInstall(source, target, { runningRoot: running, binDir: null, runtimeDependencies: false, sourceIdentity: { repository: expected, commit_sha: fixed, package_path: packagePath || "." } });
     if (plan.snapshot_sha256 !== snapshotHash(fixedEntries)) throw new Error("Distribution differs from fixed Git source");
     const dependencyRunner = (cwd, args) => {
-      if (JSON.stringify(args) !== JSON.stringify(["ls", "--omit=dev", "--all", "--json"])) throw new Error("Dependency refresh is not permitted by update");
-      const result = spawnSync("npm", [...args, "--offline", "--ignore-scripts"], { cwd, encoding: "utf8", timeout: 120000, maxBuffer: 20_000_000, env: { ...process.env, npm_config_offline: "true", npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" } });
-      if (result.error || result.status !== 0) throw new Error("Retained dependency verification failed; no refresh performed");
-      return result;
+      if (JSON.stringify(args) !== JSON.stringify(treeArgs)) throw new Error("Dependency refresh is not permitted by update");
+      return npmCommand(cwd, args, 120000);
     };
     phase = "install"; await save();
     const install = await applyInstall(plan, { dependencyRunner });

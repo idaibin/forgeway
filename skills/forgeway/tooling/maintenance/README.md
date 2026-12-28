@@ -7,11 +7,12 @@ The [standard](../../standards/maintenance.md) owns rules; the
 
 - `forgeway maintenance doctor --source-root /explicit/checkout --installed-root /explicit/install`
   reads bounded actual Forgeway distribution files and the selected install ledger.
-  Either root can be used alone. Lock inventory and required exact/file specs are
-  read back; unsupported dependency ranges/aliases/peer/optional semantics keep the overall dependency
-  claim Not verified even when inventory matches. No repo scripts are executed. Source authenticity,
-  the actual writer and host loaded-session remain separate unverified claims
-  in the standalone CLI.
+  Either root can be used alone.
+- Installed runtime checks compare the lock, installed inventory and declarations
+  with offline `npm ls --omit=dev --all --json --long` without running scripts.
+  Equivalent specifications share one row retaining each dependency kind.
+  Missing or ambiguous coverage remains unverified. Inventory and tree checks
+  do not authenticate module bytes or behavior. Doctor never repairs dependencies.
 - `forgeway maintenance doctor --config /private/config.json --source-id registered-id`
   explicitly selects a configured `sources.local_path`. Exclusions are honored;
   locator/host/channel hints never authenticate the source or select a writer.
