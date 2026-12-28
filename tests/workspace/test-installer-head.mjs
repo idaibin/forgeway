@@ -141,6 +141,10 @@ try {
     const flags = { "source-root": [f.source], "installed-root": [target] };
     const doctor = (host, extra = {}) => maintenanceCommand("doctor", { ...flags, ...extra }, ["maintenance", "doctor"], { host });
     const trusted = await doctor(host);
+    assert.equal(trusted.assessment.publisher, "verified");
+    assert.equal(trusted.assessment.owner_binding, "not-requested");
+    assert.equal(trusted.assessment.github_delivery, "not-requested");
+    assert.equal(trusted.local_readback.maintenance.install.artifact_sha256, dist.files["scripts/install-skill.mjs"].sha256);
     assert.equal(trusted.subjects[0].source.status, "observed");
     assert.equal(trusted.subjects[0].source.evidence_ref, evidence.evidence_ref);
     assert.equal(trusted.local_readback.source.authentication, "observed");
@@ -170,6 +174,7 @@ try {
       const sdk = { ...selected, ownerEffect: effect };
       const report = effect === "install" ? await doctor(sdk) : await inspectLocalForgeway({ ...sourceOnly, installedRoot: target }, { host: sdk });
       assert.deepEqual(report.subjects[0].owners, answer({ effect }).owners);
+      assert.equal(report.assessment.owner_binding, "verified");
       assert.deepEqual(report.local_readback.maintenance.owner_binding, { action: effect, status: "observed", owner: "fixture", evidence_ref: "fixture:receipt" });
       assert.equal(report.local_readback.maintenance.authorization, "not-requested");
       assert.deepEqual(report.execution, { status: "blocked", reason: "read-only-diagnosis" });
@@ -180,6 +185,7 @@ try {
     const rejected = async overrides => {
       const report = await doctor({ ...selected, ...overrides });
       assert.deepEqual(report.subjects[0].owners, []);
+      assert.equal(report.assessment.owner_binding, "unverified");
       assert.equal(report.local_readback.maintenance.owner_binding.status, "Not verified");
       assert.ok(report.subjects[0].gaps.includes(report.local_readback.maintenance.owner_binding.reason === "owner-ambiguous" ? "owner-ambiguous" : "owner-unavailable"));
       return report.local_readback.maintenance.owner_binding.reason;
@@ -209,6 +215,7 @@ try {
     const stale = await doctor(host);
     assert.equal(stale.verification.installation.source_match, true);
     assert.equal(stale.local_readback.provenance.git.installation_status, "Not verified");
+    assert.equal(stale.local_readback.maintenance.install.artifact_sha256, undefined);
     assert.equal(stale.subjects[0].installed.source_revision, undefined);
     assert.ok(stale.subjects[0].gaps.includes("installed-source-binding-unverified"));
     await writeFile(receipt, JSON.stringify(ledger));
@@ -231,6 +238,8 @@ try {
     const changed = await inspectLocalForgeway(sourceOnly, { host: switched });
     assert.equal(changed.local_readback.provenance.publisher.reason, "source-verifier-changed");
     const failure = await inspectSource(() => { throw new Error("private details"); });
+    assert.equal(failure.assessment.publisher, "unverified");
+    assert.equal(failure.assessment.native_load, "not-requested");
     assert.equal(failure.local_readback.provenance.publisher.reason, "source-verifier-failed");
     assert.ok(!JSON.stringify(failure).includes("private details"));
     assert.equal(inspectGitSource(dist).installation_status, "Not verified");
@@ -247,6 +256,7 @@ try {
     ledger.source.declared_identity = claim;
     ledger.source.snapshot_sha256 = "0".repeat(64);
     assert.equal(inspect().installation_status, "Not verified");
+    ledger.source.snapshot_sha256 = evidence.snapshot_sha256;
     runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.before);
     assert.equal(inspect().tracking_status, "Not verified");
     runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.fixed);
@@ -268,6 +278,26 @@ try {
       assert.equal((await checkRemoteMain(local)).status, "observed");
       assert.equal(runGit(f.checkout, "tag", "--list"), "");
       const online = await doctor(null, { "check-remote": true, summary: true });
+      assert.deepEqual(online.assessment, { github_delivery: "matched", publisher: "not-requested",
+        owner_binding: "not-requested", native_load: "observer-absent" });
+      assert.equal(online.status, "partial");
+      assert.equal(online.execution.status, "blocked");
+      assert.ok(online.gaps.includes("owner-unavailable") && online.gaps.includes("loaded-unverified"));
+      // Even a distribution match cannot rescue a failed check or call a writer.
+      const check = async host => (await doctor(host, { "check-remote": true })).assessment;
+      for (const invalid of [{ verifySource: null }, { get verifySource() { throw new Error("private"); } },
+        { verifySource: () => ({ ...evidence, revision: f.before }) }]) {
+        const result = await check(Object.assign(invalid, { ownerEffect: "install", observeOwner: neverInvoke }));
+        assert.deepEqual(result, { ...online.assessment, publisher: "unverified", owner_binding: "unverified" });
+      }
+      assert.equal(writes, 0);
+      runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.before);
+      assert.equal((await check()).github_delivery, "unverified");
+      runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.fixed);
+      await writeFile(receipt, JSON.stringify(old));
+      assert.equal((await check()).github_delivery, "unverified");
+      await writeFile(receipt, JSON.stringify(ledger));
+      assert.equal((await check()).github_delivery, "matched");
       assert.equal(online.provenance.git.tracking_status, "observed");
       assert.equal(online.provenance.git.installation_status, "observed");
       assert.equal(online.provenance.remote.status, "observed");
@@ -276,7 +306,10 @@ try {
       assert.equal(online.authorizes_execution, false);
       assert.ok(online.gaps.includes("source-unverified"));
       assert.equal((await checkRemoteMain({ ...local, revision: f.before })).reason, "remote-main-mismatch");
+      globalThis.fetch = async () => Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: f.before } });
+      assert.equal((await check()).github_delivery, "unverified");
       globalThis.fetch = async () => { throw new Error("offline"); };
+      assert.equal((await check()).github_delivery, "unverified");
       assert.equal((await checkRemoteMain(local)).status, "Not verified");
     } finally { globalThis.fetch = originalFetch; }
     await assert.rejects(inspectSource(async () => {

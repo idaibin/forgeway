@@ -104,6 +104,23 @@ function verification({ installed, source, loaded }, usage) {
   };
 }
 
+// Display only. Keep the strict diagnosis, five evidence layers and grants intact.
+function assessment({ provenance, maintenance, installed, loaded }, verifier, bound) {
+  const { git, remote, publisher } = provenance;
+  const matched = bound && git.tracking_status === "observed" &&
+    remote.status === "observed" && remote.revision === git.revision;
+  const optional = fact => !fact ? "not-requested" : fact.status === "observed" ? "verified" : "unverified";
+  return {
+    github_delivery: !installed || remote.reason === "not-requested" ? "not-requested"
+      : matched ? "matched" : "unverified",
+    publisher: optional(verifier && publisher),
+    owner_binding: optional(maintenance.owner_binding),
+    native_load: !installed ? "not-requested"
+      : maintenance.native_observer === "absent" && loaded.reason === "loaded-reader-unavailable"
+        ? "observer-absent" : optional(loaded)
+  };
+}
+
 function maintenanceRoutes(host, git, source, installed) {
   const route = (effect, owner, entry) => {
     let connected = false;
@@ -143,6 +160,7 @@ async function hostRead(read) {
 async function publisherEvidence(verifier, git, source) {
   const unknown = reason => ({ status: "Not verified", reason });
   if (!verifier) return unknown("source-verifier-unavailable");
+  if (verifier.error) return unknown(verifier.error);
   if (git.status !== "observed") return unknown("source-binding-unverified");
   const { host, verifySource } = verifier;
   const snapshot = distributionSnapshot(source.files);
@@ -206,7 +224,8 @@ export function bindLocalInspector(observer, host) {
   try {
     const verifySource = host?.verifySource;
     if (typeof verifySource === "function") verifier = { host, verifySource };
-  } catch { /* Unavailable verifier leaves the source unverified. */ }
+    else if (verifySource !== undefined) verifier = { error: "source-verifier-invalid" };
+  } catch { verifier = { error: "source-verifier-failed" }; }
   if (observer) {
     try {
       const { id, session_id, observeLoaded } = observer;
@@ -306,6 +325,7 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
   }
   const git = config.exclude.length ? { status: "Not verified", reasons: ["exclusions-present"] }
     : inspectGitSource(source, installed, ledgerMatches ? ledger : null);
+  const bound = git.installation_status === "observed" && source.sha256 === installed.sha256;
   const remote = checkRemote ? await checkRemoteMain(git) : { status: "Not verified", reason: "not-requested" };
   let publisher = await publisherEvidence(verifier, git, source);
   readback.maintenance = maintenanceRoutes(host, git, source, installed);
@@ -353,7 +373,8 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
       revision: git.revision ?? revision(source.root, source.manifest.version), trusted,
       ...(trusted ? { evidence_ref: publisher.evidence_ref } : { limitations: ["Publisher/source authority has not been authenticated"] })
     } : undefined;
-    const bound = git.installation_status === "observed" && source.sha256 === installed.sha256;
+    const installer = bound && installed.files["scripts/install-skill.mjs"];
+    if (installer) readback.maintenance.install.artifact_sha256 = installer.sha256;
     return {
       ...(sourceFact ? { source: sourceFact } : {}),
       ...(installed ? { installed: { ...observed(installedIdentity, installed.sha256), ...(bound ? { source_identity: sourceFact.identity, source_revision: sourceFact.revision, source_sha256: sourceFact.sha256 } : {}), limitations: [ledgerMatches ? "Actual bytes match local ledger; ledger is not publisher proof" : "Local install ledger differs or is unavailable"] } } : {}),
@@ -369,7 +390,8 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });
   const reason = readback.maintenance.owner_binding?.status === "observed" ? "read-only-diagnosis" : "trusted-writer-not-connected";
-  return { ...diagnosis, local_readback: readback, verification: verification(readback, usage), execution: { status: "blocked", reason } };
+  return { ...diagnosis, local_readback: readback, assessment: assessment(readback, verifier, bound),
+    verification: verification(readback, usage), execution: { status: "blocked", reason } };
 }
 
 function captureHandoffInput(kind, value, code) {

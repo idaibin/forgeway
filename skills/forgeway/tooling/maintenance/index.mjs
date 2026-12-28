@@ -23,8 +23,8 @@ async function inputJson(filename, task = false) {
     return document.toJS({ maxAliasCount: 0 });
   } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
 }
-export function maintenanceSummary({ schema_version, status, authorizes_execution, execution, verification, subjects, local_readback }) {
-  return { schema_version, output_view: "summary", status, authorizes_execution, execution,
+export function maintenanceSummary({ schema_version, status, authorizes_execution, execution, assessment, verification, subjects, local_readback }) {
+  return { schema_version, output_view: "summary", status, authorizes_execution, execution, assessment,
     gaps: subjects[0].gaps, provenance: local_readback.provenance, maintenance: local_readback.maintenance,
     dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
 }

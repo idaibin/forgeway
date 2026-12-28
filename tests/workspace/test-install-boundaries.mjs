@@ -316,6 +316,8 @@ test("local doctor separates installation, session evidence and native load in b
   const report = await f.doctor(null, flags);
   const summary = await f.doctor(null, { ...flags, summary: true });
   assert.deepEqual(summary.verification, report.verification);
+  assert.deepEqual(summary.assessment, report.assessment);
+  assert.equal(summary.assessment.native_load, "observer-absent");
   assert.deepEqual(summary.provenance, report.local_readback.provenance);
   assert.equal(summary.provenance.remote.reason, "not-requested");
   assert.equal(summary.provenance.git.status, "Not verified");
@@ -485,6 +487,7 @@ test("doctor binds a fresh host observation without granting activation, ownersh
   response.evidence_ref = "later-edit";
   assert.equal(report.local_readback.loaded.status, "observed");
   assert.equal(report.local_readback.maintenance.native_observer, "connected");
+  assert.equal(report.assessment.native_load, "verified");
   assert.deepEqual(report.verification.native_load, report.local_readback.loaded);
   assert.equal(report.verification.capability.status, "Not verified");
   assert.equal(report.local_readback.loaded.collector, f.captured.collector);
@@ -518,6 +521,7 @@ test("doctor rejects unrelated or malformed host observations and contains reade
   const failed = await f.doctor(f.observer(async () => { throw new Error("private callback details"); }));
   unverified(failed, "loaded-reader-failed");
   assert.equal(failed.local_readback.maintenance.native_observer, "connected");
+  assert.equal(failed.assessment.native_load, "unverified");
   assert.ok(!JSON.stringify(failed).includes("private callback details"));
   await f.unchanged();
 });
@@ -529,6 +533,7 @@ test("doctor accepts no self-attestation, source-only observer or mismatched led
   const incomplete = await f.doctor(f.captured);
   unverified(incomplete, "loaded-reader-unavailable");
   assert.equal(incomplete.local_readback.maintenance.native_observer, "unavailable");
+  assert.equal(incomplete.assessment.native_load, "unverified");
   unverified(await f.inspectLocalForgeway({ installedRoot: f.target, loadObserver: host }), "loaded-reader-unavailable");
   await assert.rejects(f.doctor(host, { ...f.flags, loaded: [JSON.stringify(f.captured)] }), /MAINTENANCE_INPUT_INVALID/);
   unverified(await f.doctor(host, { "source-root": [f.source] }), "loaded-installation-required");
