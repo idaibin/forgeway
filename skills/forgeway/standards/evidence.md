@@ -449,6 +449,8 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 
 ## Browser testing without foreground interruption
 
+For browser actions, start with the [operation profiles](../tooling/operations/README.md).
+
 Choose an available, authorized route that can verify the required target and
 state without interrupting the user. Prefer a task-owned background surface for
 automated checks; no browser, driver or headless mode is mandatory. If that route
@@ -514,6 +516,8 @@ clients, routing, state stores or backend code to make a test pass. A necessary 
 outside that boundary requires a separate user decision before implementation.
 
 ## Native-client background evidence
+
+Use the [operation profiles](../tooling/operations/README.md) to distinguish desktop, physical device and simulator controls.
 
 Client task delegation, submission, progress queries, waiting and result readback
 MUST preserve the user's foreground and input state by default. Naming a client as

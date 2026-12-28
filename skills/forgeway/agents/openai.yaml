@@ -1,7 +1,7 @@
 interface:
   display_name: "Forgeway"
-  short_description: "Develop and verify using project rules"
-  default_prompt: "Use $forgeway to read this project’s guidance and perform the requested task directly."
+  short_description: "Develop, review and operate browsers, clients and devices"
+  default_prompt: "Use $forgeway to follow project rules or operate the requested browser, desktop client, phone or simulator in the background."
 
 policy:
   allow_implicit_invocation: true
