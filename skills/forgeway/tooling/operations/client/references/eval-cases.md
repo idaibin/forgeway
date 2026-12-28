@@ -44,9 +44,9 @@ Use these cases when changing the client profile triggers, modes, platform adapt
 | `Make this webpage button easier for AI to identify and click.` | Should prefer the browser profile or frontend work. | Browser UI is not desktop-client operation. |
 | `Add aria-labels and stable selectors to this Tauri settings UI.` | Should prefer `dev-frontend`. | Desktop webview code implementation. |
 | `Open the dev server page and check its console errors.` | Should prefer the browser profile. | Browser-preview behavior without desktop proof. |
-| `Review current git changes and split commits.` | Should prefer `repo-review`. | Dirty-tree review. |
+| `Review current git changes and split commits.` | Should prefer the review profile. | Dirty-tree review. |
 | `Find the entry point and test command for this package.` | Use bounded local search without invoking this profile or `repo-map`. | Finding files for the current task requires no graph. |
-| `Review this Tauri IPC diff for authorization risk.` | Should prefer `repo-review`; the client profile may supply runtime evidence only when delegated. | Fixed-basis code review is not client-operation ownership. |
+| `Review this Tauri IPC diff for authorization risk.` | Should prefer the review profile; the client profile may supply runtime evidence only when delegated. | Fixed-basis code review is not client-operation ownership. |
 | `Choose an external AI provider and ask it to independently review this patch.` | Should prefer `ask-ai`; the client profile may operate a named client route only after that workflow selects and authorizes it. | A CLI transport does not own provider selection or review acceptance. |
 | `Why does the release app button not respond? Find the root cause.` | Should not trigger this profile as the primary owner; host diagnosis may delegate Client Debug Evidence to the client profile. | The cause may cross UI, IPC, Rust, or platform boundaries. |
 | `Why does dev work while the release client freezes or shows the old UI?` | Should use host diagnosis with bounded the client profile evidence. | Build-source proof is evidence, not final root-cause ownership. |

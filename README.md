@@ -6,6 +6,8 @@ Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由�
 
 [操作验收用例](tests/operations/cases.json)保留路由场景和行为判据。离线测试检查覆盖范围和约束。验证宿主行为时，用每条 `prompt` 与配套合成输入独立执行，再核对实际选用的流程、目标、允许的动作、停止原因和结果。
 
+[仓库任务](skills/forgeway/tooling/repository/README.md)支持独立的存量审计、变更审查和 Git 交付。可以直接要求“只读审计 Java 服务”“审查暂存区并建议提交分组”或“只提交已审文件，不推送”。维护时运行 `npm run test:repository` 复核入口、共享引用、路由用例和回放工具。行为用例在 [tests/repository](tests/repository)，使用合成输入，离线检查不代表实际执行或授权。
+
 ## 安装到 Codex
 
 安装前先确认是否已有可用的 Forgeway。希望多个项目共用一份时，新装一次即可：

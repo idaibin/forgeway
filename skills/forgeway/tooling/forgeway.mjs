@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { resolveCapability, validateAdapterManifest } from "./capability-core.mjs";
-import { validateCapabilityRegistry } from "./capability-registry.mjs";
+import { registryOwners, validateCapabilityRegistry } from "./capability-registry.mjs";
 import { capabilityDirectory } from "./capability-directory.mjs";
 import { referenceLookup } from "./reference-lookup.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -458,7 +458,7 @@ function capabilityResult(action, flags, inputs = {}) {
   if (capabilityId && capabilities.length === 0) fail(`capability missing: ${capabilityId}`, "CAPABILITY_MISSING", 3);
   const requestedVersion = one(flags, "capability-version");
   if (requestedVersion && capabilities.some((capability) => capability.capability_version !== requestedVersion)) fail(`capability version is incompatible: ${capabilityId ?? "selection"}@${requestedVersion}`, "CAPABILITY_VERSION_UNSUPPORTED", 3);
-  const packages = new Map(registry.packages.map((item) => [item.name, item]));
+  const packages = new Map(registryOwners(registry).map((item) => [item.name, item]));
   if (action === "resolve") {
     if (!capabilityId) fail("--capability-id is required", "FORGEWAY_CAPABILITY_REQUIRED");
     const adaptersInput = one(flags, "adapters");

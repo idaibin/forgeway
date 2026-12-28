@@ -1,6 +1,6 @@
 ---
 name: forgeway
-description: 按项目规范直接开发、测试、审查和交付。用于采用 Forgeway 的项目、明确请求 Forgeway 的研发任务，或独立的项目接口 Mock。也可独立操作和验证浏览器页面、桌面客户端、手机真机与模拟器（Android、iOS、HarmonyOS）。无需安装或调用其他 Skills。
+description: 按项目规范直接开发、测试、审查和交付。用于采用 Forgeway 的项目、明确请求 Forgeway 的研发任务，或独立的项目接口 Mock。可独立审计前端、Java、Rust 存量代码，审查工作区、提交或 PR，执行已授权的 Git 交付。也可独立操作和验证浏览器页面、桌面客户端、手机真机与模拟器（Android、iOS、HarmonyOS）。无需安装或调用其他 Skills。
 ---
 
 # Forgeway
@@ -24,6 +24,8 @@ Forgeway 定义研发规范、验收判据和证据校验，不替代执行工�
 按已确认的改动、调用方和交付物查[研发规范索引](standards/README.md#按任务选读)，先看触发条件，再读命中的原文章节。跨域取并集；发现新调用方时只补新命中项。范围未明先查项目，不将全目录塞入上下文。规范源在本包；项目 `AGENTS.md` 只用短规则和项目自己的约定。明确要求独立审查、准确尺寸或正式设计验收时，按相应证据门槛，不把静态检查当运行验证。
 
 ## 审查与交付
+
+按[仓库任务](tooling/repository/README.md)区分存量审计、变更审查和 Git 交付。只要求审计、审查或询问可行性时保持只读。
 
 - 构建、诊断和装机复验先按[构建项目复用](standards/evidence.md#reuse-one-build-project)核对原项目及 Git 分支或 worktree。同一应用的各轮构建禁止复制或重复注册项目。
 - 默认[增量审查](standards/evidence.md#test-and-review-intent)，固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对异常读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。

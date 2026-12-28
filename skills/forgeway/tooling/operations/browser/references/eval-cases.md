@@ -85,12 +85,12 @@ Use these cases when changing the browser profile triggers, modes, capability pr
 
 | User prompt | Expected result | Why |
 | --- | --- | --- |
-| `Review current git changes and give me commit groups.` | Should prefer `repo-review`. | Repository review task. |
+| `Review current git changes and give me commit groups.` | Should prefer the review profile. | Repository review task. |
 | `Implement this admin dashboard using the existing component system.` | Should prefer `dev-frontend`. | Frontend code implementation. |
 | `Verify the real Tauri client window; do not use a browser preview.` | Should prefer the client profile. | Real desktop-client operation. |
 | `Confirm the Electron release app window with platform-specific evidence.` | Should prefer the client profile. | Desktop runtime/window proof. |
 | `Find the entry point and test command for this package.` | Use bounded local search without invoking this profile or `repo-map`. | Finding files for the current task requires no graph. |
-| `Review this browser-facing endpoint diff for token or authorization risk.` | Should prefer `repo-review`; the browser profile may supply runtime evidence only when delegated. | Fixed-basis code review is not browser-operation ownership. |
+| `Review this browser-facing endpoint diff for token or authorization risk.` | Should prefer the review profile; the browser profile may supply runtime evidence only when delegated. | Fixed-basis code review is not browser-operation ownership. |
 | `Prepare and send this branch for three ChatGPT review rounds, then archive review.md.` | Should prefer `ask-ai`; the browser profile alone does not own authorization, rounds, package, or archive. | External review orchestration boundary. |
 | `Send this fixed package independently to ChatGPT and Gemini now.` | Should prefer `ask-ai`; accept two complete provider-specific browser handoffs only after it fixes recipients, rounds, packages, and operation IDs. | Multi-provider authorization and attribution belong to the collaboration owner. |
 | `Use the verified Gemini chat and submit this authorized architecture review once.` | Accept the Gemini handoff from `ask-ai`, verify target, clean composer, selected mode when required, semantic input, submit postcondition, completion, and response attribution. | Assumes ChatGPT fields, switches provider, overwrites a draft, or resends an ambiguous operation. |
