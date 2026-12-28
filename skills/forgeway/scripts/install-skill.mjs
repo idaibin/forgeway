@@ -131,7 +131,28 @@ const digest = (data) => createHash("sha256").update(data).digest("hex");
 const INSTALL_JOURNAL = ".forgeway-install-journal.json";
 const INSTALL_LOCK = ".forgeway-install.lock";
 const prepared = new WeakMap();
-const snapshotHash = entries => digest(JSON.stringify(entries.map(entry => [entry.relative, digest(entry.data), entry.mode])));
+export function distributionSnapshot(files) {
+  return digest(JSON.stringify(Object.keys(files).sort().map(name => [name, files[name].sha256, files[name].mode])));
+}
+const snapshotHash = entries => distributionSnapshot(Object.fromEntries(entries.map(entry =>
+  [entry.relative, { sha256: digest(entry.data), mode: entry.mode }])));
+
+// Shared with the offline reader. Match raw paths before URL can resolve dot segments.
+export function normalizeGitUrl(locator) {
+  if (typeof locator !== "string" || /[\x00-\x1f\x7f]/u.test(locator)) return "";
+  if (path.isAbsolute(locator)) return locator.replace(/\/$/u, "");
+  const github = /^(?:(?:git\+)?https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@ssh\.github\.com:443\/)([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+)\/?$/u.exec(locator);
+  if (github) {
+    const repo = github[2].replace(/\.git$/u, "");
+    if (!repo || /^\.+$/u.test(repo)) return "";
+    return "https://github.com/" + github[1] + "/" + repo + ".git";
+  }
+  const https = /^(?:git\+)?https:\/\/([A-Za-z0-9.-]+)(?::[1-9]\d{0,4})?\/([A-Za-z0-9._~/-]+?)\/?$/u.exec(locator);
+  if (!https || https[1].toLowerCase().replace(/\.+$/u, "") === "github.com" ||
+      https[2].split("/").some(part => !part || part === "." || part === "..")) return "";
+  try { return new URL(locator.replace(/^git\+/u, "")).href.replace(/\/$/u, ""); }
+  catch { return ""; }
+}
 const encoded = bytes => bytes === null ? null : bytes.toString("base64");
 const decoded = bytes => bytes === null ? null : Buffer.from(bytes, "base64");
 
@@ -695,7 +716,6 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
   for (const name of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"]) {
     if (await exists(path.resolve(repositoryRoot, value(["rev-parse", "--git-path", name])))) throw new Error("Git operation already in progress");
   }
-  const normalize = locator => typeof locator === "string" ? locator.replace(/^git\+/u, "").replace(/^git@github\.com:/u, "https://github.com/").replace(/\/$/u, "") : "";
   const before = value(["rev-parse", "HEAD"]);
   let manifest = JSON.parse(value(["show", `${before}:${sourceFile("package.json")}`]));
   // Nested checkouts must select the established package, not an arbitrary manifest.
@@ -704,13 +724,10 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     manifest = JSON.parse(value(["show", `${before}:${sourceFile("package.json")}`]));
   }
   source = packagePath ? (await sourcePath(repositoryRoot, packagePath)).filename : repositoryRoot;
-  const origin = value(["remote", "get-url", "--all", remote]);
-  const expected = normalize(typeof manifest.repository === "string" ? manifest.repository : manifest.repository?.url);
-  if (manifest.name !== "forgeway" || !expected || normalize(origin) !== expected || origin.includes("\n")) throw new Error("Git remote does not match the selected Forgeway source");
-  if (!path.isAbsolute(origin) && !/^git@github\.com:[A-Za-z0-9._/-]+$/u.test(origin)) {
-    const url = new URL(origin.replace(/^git\+/u, ""));
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("Unsupported Git source locator");
-  }
+  const origin = git(["remote", "get-url", "--all", remote]).stdout.replace(/\n$/u, "");
+  const configured = git(["config", "--local", "--no-includes", "--get-all", `remote.${remote}.url`]).stdout.replace(/\n$/u, "");
+  const expected = normalizeGitUrl(typeof manifest.repository === "string" ? manifest.repository : manifest.repository?.url);
+  if (manifest.name !== "forgeway" || !expected || normalizeGitUrl(origin) !== expected || normalizeGitUrl(configured) !== expected) throw new Error("Git remote does not match the selected Forgeway source");
   if (value(["for-each-ref", "--format=%(refname)", "refs/replace/"]) || await exists(path.resolve(repositoryRoot, value(["rev-parse", "--git-path", "info/grafts"])))) throw new Error("Git replacement history requires separate review");
   const updaterHead = spawnSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10000 });
   const loadedUpdater = { root: ROOT, source_basis: updaterHead.status === 0 ? updaterHead.stdout.trim() : null, entry_file_sha256: digest(await readFile(fileURLToPath(import.meta.url))), observation: "entry file read before sync; no newly fetched code is imported" };
@@ -757,7 +774,7 @@ export async function updateSkillFromGit(source, target, { backupDirectory, remo
     const affectedPaths = [...new Set([...sourcePaths, ...git(["ls-tree", "-r", "--name-only", "-z", fixed]).stdout.split("\0").filter(Boolean)])].sort();
     requireInactiveFilters(affectedPaths); requireInactiveFilters(affectedPaths, ["--cached"]); requireInactiveFilters(affectedPaths, [`--source=${fixed}`]);
     const nextManifest = JSON.parse(value(["show", `${fixed}:${sourceFile("package.json")}`]));
-    if (nextManifest.name !== "forgeway" || normalize(typeof nextManifest.repository === "string" ? nextManifest.repository : nextManifest.repository?.url) !== expected) throw new Error("Updated source ownership differs");
+    if (nextManifest.name !== "forgeway" || normalizeGitUrl(typeof nextManifest.repository === "string" ? nextManifest.repository : nextManifest.repository?.url) !== expected) throw new Error("Updated source ownership differs");
     const nextLock = git(["show", `${fixed}:${sourceFile("package-lock.json")}`], [0, 128]);
     if (Object.keys(nextManifest.dependencies ?? {}).length && (nextLock.status !== 0 || prior.runtime?.status !== "verified" || prior.runtime.lock_sha256 !== digest(Buffer.from(nextLock.stdout)))) throw new Error("Runtime dependencies require separate preparation; no refresh performed");
     if (value(["rev-parse", "HEAD"]) !== before) throw new Error("Source HEAD changed during backup");

@@ -11,6 +11,7 @@ import { repositoryIdentity } from "../repository-identity.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
 import { noSession, readCodexSession, validateSessionLog } from "./codex-session.mjs";
 import { assert, digest, exactKeys, fail, hash, relative, text, VERSION } from "./common.mjs";
+import { checkRemoteMain, inspectGitSource } from "./git-source.mjs";
 import { inspectRuntimeDependencies } from "../../scripts/install-skill.mjs";
 
 const COLLECTOR = "forgeway-local-readback/1";
@@ -181,21 +182,22 @@ export async function inspectLocalForgeway(options = {}, { loadObserver } = {}) 
   return bindLocalInspector(options.installedRoot ? loadObserver : null)(options);
 }
 
-async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog }, port, sessionId) {
+async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog, checkRemote }, port, sessionId) {
   assert(sourceRoot || installedRoot, "MAINTENANCE_LOCAL_ROOT_REQUIRED");
+  assert(checkRemote === undefined || (checkRemote === true && sourceRoot), "MAINTENANCE_INPUT_INVALID");
   if (sessionLog !== undefined) validateSessionLog(sessionLog, installedRoot);
   config = validateUserConfig(config ?? emptyUserConfig());
   const source = sourceRoot ? await distribution(sourceRoot, config.exclude) : null;
   const installed = installedRoot ? await distribution(installedRoot, config.exclude) : null;
   const readback = { source: source ? { status: "observed", root: source.root, files: source.files, snapshot_sha256: source.sha256, authentication: "Not verified" } : null, installed: null, dependencies: { status: "Not verified" }, invocation: { status: "Not verified" } };
-  let ledgerMatches = false, since;
+  let ledgerMatches = false, ledger, since;
   let usage = noSession("session-not-selected");
   if (installed) {
     try {
       assert(!excluded(installed.root, ".forgeway-install.json", config.exclude), "MAINTENANCE_LOCAL_EXCLUDED");
       const raw = await bytes(installed.root, ".forgeway-install.json", { count: 0, bytes: 0 });
       since = Math.max(installed.latest, raw.changed);
-      const ledger = JSON.parse(raw.data);
+      ledger = JSON.parse(raw.data);
       assert(["forgeway-install/1", "forgeway-install/2"].includes(ledger.schema_version) && ledger.files && typeof ledger.files === "object", "MAINTENANCE_LOCAL_LEDGER_INVALID");
       ledgerMatches = Object.keys(installed.files).every(filename => ledger.files[filename] === installed.files[filename].sha256) && Object.keys(ledger.files).every(filename => installed.files[filename] && ledger.files[filename] === installed.files[filename].sha256);
       readback.installed = { status: ledgerMatches ? "observed-matching-ledger" : "observed-drift", root: installed.root, snapshot_sha256: installed.sha256, ledger_sha256: digest(raw.data), files: installed.files };
@@ -219,12 +221,21 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
       } catch { /* No guessed invocation binding. */ }
     }
   }
+  const git = config.exclude.length ? { status: "Not verified", reasons: ["exclusions-present"] }
+    : inspectGitSource(source, installed, ledgerMatches ? ledger : null);
+  const remote = checkRemote ? await checkRemoteMain(git) : { status: "Not verified", reason: "not-requested" };
+  if (checkRemote && git.status === "observed") {
+    const current = await distribution(source.root, config.exclude);
+    assert(current.sha256 === source.sha256 && revision(source.root) === git.revision, "MAINTENANCE_LOCAL_DRIFT");
+    if (ledgerMatches) await recheckInstallation(installed, readback.installed, config.exclude);
+  }
+  readback.provenance = { git, remote };
   const collector = { id: COLLECTOR, collect: async subject => {
     const observed = (identity, sha256) => ({ identity, sha256, collector: COLLECTOR, scope: [subject.id], evidence_ref: `local-readback:${sha256}` });
     const installedIdentity = installed && `local-install:${hash(installed.root)}`;
     const loaded = await installationLoad(port, installed, readback.installed, config.exclude, subject.id);
     readback.loaded = loaded;
-    const sourceFact = source ? { ...observed(`local-source:${hash(source.root)}`, source.sha256), revision: revision(source.root, source.manifest.version), trusted: false, limitations: ["Actual bounded file readback; publisher/source authority has not been authenticated"] } : undefined;
+    const sourceFact = source ? { ...observed(`local-source:${hash(source.root)}`, source.sha256), revision: git.revision ?? revision(source.root, source.manifest.version), trusted: false, limitations: ["Actual bounded file readback; publisher/source authority has not been authenticated"] } : undefined;
     const sameContent = source && installed && source.sha256 === installed.sha256;
     return {
       ...(sourceFact ? { source: sourceFact } : {}),

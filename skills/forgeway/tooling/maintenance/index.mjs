@@ -26,9 +26,10 @@ async function inputJson(filename, task = false) {
 export async function maintenanceCommand(action, flags, positionals, { loadObserver } = {}) {
   // Config reads must not redirect the caller's selected installation.
   try { flags = structuredClone(flags); } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
-  const permitted = action === "config-template" ? ["compact"] : ["input", "config", "compact", "source-root", "installed-root", "source-id", "task", ...(action === "plan" ? ["project"] : ["summary", "session-log"])];
+  const permitted = action === "config-template" ? ["compact"] : ["input", "config", "compact", "source-root", "installed-root", "source-id", "task", ...(action === "plan" ? ["project"] : ["summary", "session-log", "check-remote"])];
   assert(positionals.length === 2, "MAINTENANCE_INPUT_INVALID");
-  for (const [key, value] of Object.entries(flags)) assert(permitted.includes(key) && (["compact", "summary"].includes(key) ? value === true : Array.isArray(value) && value.length === 1), "MAINTENANCE_INPUT_INVALID");
+  for (const [key, value] of Object.entries(flags)) assert(permitted.includes(key) && (["compact", "summary", "check-remote"].includes(key) ? value === true : Array.isArray(value) && value.length === 1), "MAINTENANCE_INPUT_INVALID");
+  if (flags["check-remote"]) assert(flags["source-root"], "MAINTENANCE_INPUT_INVALID");
   if (flags.summary || flags["session-log"]) assert(flags["installed-root"], "MAINTENANCE_INPUT_INVALID");
   if (action === "config-template") return emptyUserConfig();
   assert(["doctor", "plan"].includes(action), "MAINTENANCE_HOST_REQUIRED");
@@ -57,11 +58,11 @@ export async function maintenanceCommand(action, flags, positionals, { loadObser
       return previewLocalMaintenance({ task: await inputJson(flags.task[0], true), project, ...options });
     }
     assert(!flags.task, "MAINTENANCE_INPUT_INVALID");
-    const result = await inspectLocal({ ...options, sessionLog: flags["session-log"]?.[0] });
+    const result = await inspectLocal({ ...options, sessionLog: flags["session-log"]?.[0], checkRemote: flags["check-remote"] });
     if (!flags.summary) return result;
     const { schema_version, status, authorizes_execution, execution, verification, subjects, local_readback } = result;
     return { schema_version, output_view: "summary", status, authorizes_execution, execution,
-      gaps: subjects[0].gaps, dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
+      gaps: subjects[0].gaps, provenance: local_readback.provenance, dependencies: local_readback.dependencies, invocation: local_readback.invocation, verification };
   }
   assert(action === "doctor" && !flags.task, "MAINTENANCE_INPUT_INVALID");
   assert(flags.input?.[0], "MAINTENANCE_INPUT_REQUIRED");

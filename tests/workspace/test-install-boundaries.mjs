@@ -316,6 +316,12 @@ test("local doctor separates installation, session evidence and native load in b
   const report = await f.doctor(null, flags);
   const summary = await f.doctor(null, { ...flags, summary: true });
   assert.deepEqual(summary.verification, report.verification);
+  assert.deepEqual(summary.provenance, report.local_readback.provenance);
+  assert.equal(summary.provenance.remote.reason, "not-requested");
+  assert.equal(summary.provenance.git.status, "Not verified");
+  assert.equal((await f.doctor(null, { ...flags, "check-remote": true })).local_readback.provenance.remote.status, "Not verified");
+  await assert.rejects(f.doctor(null, { ...flags, "check-remote": ["true"] }), /MAINTENANCE_INPUT_INVALID/);
+  await assert.rejects(f.doctor(null, { ...f.flags, "check-remote": true }), /MAINTENANCE_INPUT_INVALID/);
   assert.equal(summary.output_view, "summary");
   assert.equal(summary.local_readback, undefined);
   assert.equal(summary.status, "partial");

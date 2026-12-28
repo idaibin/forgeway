@@ -5,9 +5,13 @@ The [standard](../../standards/maintenance.md) owns rules; the
 
 ## User entry points
 
-- `forgeway maintenance doctor --source-root /explicit/checkout --installed-root /explicit/install`
+- `forgeway maintenance doctor --source-root /checkout/skills/forgeway --installed-root /explicit/install`
   reads bounded actual Forgeway distribution files and the selected install ledger.
-  Either root can be used alone.
+  Either root can be used alone. `provenance.git` checks the canonical repository,
+  package path, HEAD blobs and executable bits, local `origin/main` tracking ref
+  and installation binding separately. Only explicit `--check-remote` with a source
+  root checks live `main` via the fixed public GitHub API. No Git refs change.
+  A match establishes consistency only. No publisher or writer is inferred.
 - Installed runtime checks compare the lock, installed inventory and declarations
   with offline `npm ls --omit=dev --all --json --long` without running scripts.
   Equivalent specifications share one row retaining each dependency kind.

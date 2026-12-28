@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { installSkill, updateSkillFromGit } from "../../skills/forgeway/scripts/install-skill.mjs";
+import { installSkill, updateSkillFromGit, normalizeGitUrl } from "../../skills/forgeway/scripts/install-skill.mjs";
+import { checkRemoteMain, FORGEWAY_REPOSITORY, inspectGitSource } from "../../skills/forgeway/tooling/maintenance/git-source.mjs";
+import { createHash } from "node:crypto";
 
 // Synthetic local remotes only; do not inherit user hooks, signing or Git overrides.
 const inheritedGit = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("GIT_")));
@@ -86,6 +88,80 @@ try {
     return { dir, remote, checkout, source, target, backupDirectory, before, fixed, ledger, prefix };
   }
   const sync = (f, source = f.source) => updateSkillFromGit(source, f.target, { backupDirectory: f.backupDirectory });
+  {
+    const ssh = "ssh://git@ssh.github.com:443/idaibin/forgeway.git";
+    for (const url of [ssh, FORGEWAY_REPOSITORY, "git+" + FORGEWAY_REPOSITORY, "git@github.com:idaibin/forgeway"])
+      assert.equal(normalizeGitUrl(url), FORGEWAY_REPOSITORY);
+    const enterprise = "https://git.example.invalid:8443/team/forgeway.git";
+    assert.equal(normalizeGitUrl("git+" + enterprise), enterprise);
+    assert.notEqual(normalizeGitUrl(enterprise), normalizeGitUrl(enterprise.replace(":8443", "")));
+    for (const url of [enterprise.replace(":8443", ":65536"), enterprise.replace(":8443", ":0"),
+      enterprise.replace(":8443", ":8443@github.com"), enterprise + "?query",
+      ssh + "#main", ssh + "?a", ssh + "\n", ssh.replace(":443", ":22"),
+      ssh.replace("ssh.github.com", "github.com"), ssh.replace("git@", "git:secret@"),
+      ssh.replace("idaibin", "other/../idaibin"), ssh.replace("idaibin", "%69daibin"),
+      "https://user@github.com/idaibin/forgeway", "https://github.com:443/idaibin/forgeway",
+      "https://github.com/other/../idaibin/forgeway", "git@github.com:owner/repo/extra"])
+      assert.equal(normalizeGitUrl(url), "");
+    const f = await fixture("offline", { next: async ({ manifest }) => { manifest.repository.url = "git+" + FORGEWAY_REPOSITORY; } });
+    runGit(f.checkout, "fetch", "origin", "main");
+    runGit(f.checkout, "merge", "--ff-only", "FETCH_HEAD");
+    runGit(f.checkout, "remote", "set-url", "origin", ssh);
+    const claim = { repository: FORGEWAY_REPOSITORY, commit_sha: f.fixed, package_path: f.prefix };
+    const target = path.join(f.dir, "copy");
+    await installSkill(f.source, target, { sourceIdentity: claim });
+    const ledger = JSON.parse(await readFile(path.join(target, ".forgeway-install.json")));
+    const distribution = async root => {
+      const files = {};
+      for (const name of Object.keys(ledger.files)) {
+        const file = path.join(root, name);
+        files[name] = { mode: (await stat(file)).mode & 0o777, sha256: createHash("sha256").update(await readFile(file)).digest("hex") };
+      }
+      return { root, files, manifest: JSON.parse(await readFile(path.join(root, "package.json"))) };
+    };
+    const dist = await distribution(f.source), copy = await distribution(target);
+    const inspect = () => inspectGitSource(dist, copy, ledger);
+    const local = inspect();
+    assert.equal(local.status, "observed");
+    assert.equal(local.tracking_status, "observed");
+    assert.equal(local.installation_status, "observed");
+    assert.equal(inspectGitSource(dist).installation_status, "Not verified");
+    assert.equal(inspectGitSource(dist, copy, { ...ledger, schema_version: "forgeway-install/1" }).installation_status, "Not verified");
+    runGit(f.checkout, "remote", "set-url", "origin", ssh.replace("idaibin", "other"));
+    assert.equal(inspect().status, "Not verified");
+    runGit(f.checkout, "remote", "set-url", "origin", ssh);
+    ledger.source.declared_identity = { ...claim, package_path: "." };
+    assert.equal(inspect().installation_status, "Not verified");
+    ledger.source.declared_identity = { identity: ssh, revision: f.fixed, evidence_ref: "fixture" };
+    assert.equal(inspect().installation_status, "observed");
+    ledger.source.declared_identity = { ...claim, commit_sha: f.before };
+    assert.equal(inspect().installation_status, "Not verified");
+    ledger.source.declared_identity = claim;
+    ledger.source.snapshot_sha256 = "0".repeat(64);
+    assert.equal(inspect().installation_status, "Not verified");
+    runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.before);
+    assert.equal(inspect().tracking_status, "Not verified");
+    const name = "scripts/install-skill.mjs";
+    dist.files[name].mode ^= 0o100;
+    assert.equal(inspect().status, "Not verified");
+    dist.files[name].mode ^= 0o100;
+    dist.files[name].sha256 = "0".repeat(64);
+    assert.equal(inspect().status, "Not verified");
+    delete dist.files[name];
+    assert.equal(inspect().status, "Not verified");
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, "https://api.github.com/repos/idaibin/forgeway/git/ref/heads/main");
+        assert.equal(options.redirect, "error");
+        return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: f.fixed } });
+      };
+      assert.equal((await checkRemoteMain(local)).status, "observed");
+      assert.equal((await checkRemoteMain({ ...local, revision: f.before })).reason, "remote-main-mismatch");
+      globalThis.fetch = async () => { throw new Error("offline"); };
+      assert.equal((await checkRemoteMain(local)).status, "Not verified");
+    } finally { globalThis.fetch = originalFetch; }
+  }
   async function unchanged(f, head = f.before) {
     assert.equal(runGit(f.checkout, "rev-parse", "HEAD"), head);
     assert.equal(await readFile(path.join(f.target, "SKILL.md"), "utf8"), "baseline\n");
