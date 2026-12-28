@@ -255,13 +255,25 @@
     $("image-warning").hidden=false;
     $("image-warning").textContent=unreadImages.size?`图像回读：Not verified。已发现 ${unreadImages.size} 份图像无法读取；预览未覆盖全部引用，原记录总评和统计保持原值。`:`图像回读：Not verified。有 ${externalImages.size} 份外部图像未在此页核验；请回读原始证据，原记录总评不由预览改写。`;
   }
+  function evidenceBound(item) {
+    return item && /^[a-f0-9]{64}$/i.test(item.sha256) && ["locator","basis","source","context"].every(key=>known(item[key]));
+  }
+  function comparisonLabel(comparison) {
+    const {comparable,before,after,reason}=comparison;
+    if(!comparable) return `不可比：${reason}`;
+    if(!report.demo) {
+      if(before===after) return "不可比：前后引用同一证据。";
+      if(![before,after].every(id=>evidenceBound(evidence.get(id)))) return "不可比：前后图像的证据身份尚未绑定。";
+    }
+    return `可对照：${reason}`;
+  }
   function bindingGap(result) {
     if(report.demo) return "";
     if(result.origin==="reused"&&!known(result.reuseReason)) return "原证据在本轮的适用性尚未确认";
     if(!known(result.runBasis)) return "实际执行基线尚未绑定";
     for(const id of result.evidenceIds) {
       const item=evidence.get(id);
-      if(!/^[a-f0-9]{64}$/i.test(item.sha256)||!["locator","basis","source","context"].every(key=>known(item[key]))) return `证据 ${id} 身份或来源尚未绑定`;
+      if(!evidenceBound(item)) return `证据 ${id} 身份或来源尚未绑定`;
     }
     return "";
   }
@@ -290,13 +302,14 @@
     image.src=source;button.append(image);button.addEventListener("click",()=>openImage(source,item,button));
     figure.append(button,caption);return figure;
   }
+  const verifiedPass = result => result.status==="pass"&&!bindingGap(result);
   function renderSummary() {
     const body=$("summary").tBodies[0];
     for(const target of report.targets) {
       const rows=report.cases.map(row=>row.results.find(result=>result.target===target.id));
       const count=predicate=>rows.filter(predicate).length;
       const plan=rows.length,excluded=count(row=>row.status==="excluded"),applicable=plan-excluded;
-      const ran=count(row=>executed(row.status)),completed=count(row=>["pass","fail"].includes(row.status)),passed=count(row=>row.status==="pass"&&!bindingGap(row));
+      const ran=count(row=>executed(row.status)),completed=count(row=>["pass","fail"].includes(row.status)),passed=count(verifiedPass);
       const values=[target.label,plan,excluded,applicable,ran,`${count(row=>executed(row.status)&&row.origin==="current")} / ${count(row=>executed(row.status)&&row.origin==="reused")}`,passed,count(row=>row.status==="partial"),`${count(row=>row.status==="blocked")} / ${count(row=>row.status==="not-run")}`,count(row=>row.issue==="open"),percent(completed,applicable),percent(passed,completed)];
       const tr=element("tr");tr.dataset.target=target.id;
       values.forEach((value,index)=>{const cell=element(index===0?"th":"td",String(value));if(index===0) cell.scope="row";tr.append(cell);});body.append(tr);
@@ -304,6 +317,7 @@
   }
   function resultCard(result) {
     const target=report.targets.find(item=>item.id===result.target), card=element("article",undefined,"target"); card.dataset.target=result.target;card.dataset.status=result.status;card.dataset.issue=result.issue;
+    if(verifiedPass(result)) card.dataset.verifiedPass="true";
     const gap=result.status==="pass"?bindingGap(result):"";
     const head=element("div",undefined,"target-head");head.append(element("h4",target.label),element("span",gap?"通过待核验 · Not verified":`${report.demo?"示例 · ":""}${statuses[result.status]}`,`badge ${gap?"partial":result.status}`));card.append(head,element("p",`问题：${issues[result.issue]}`,"issue"),element("p",result.actual));
     if(gap) card.append(element("p",`原记录为通过，但${gap}；当前不计入通过数。`,"comparison-note"));
@@ -313,7 +327,7 @@
     pair(facts,"负责人 / 关闭条件",`${result.owner} / ${result.closeWhen}`);card.append(facts);
     const screens=element("div",undefined,"screens");
     if(result.comparison) {
-      screens.append(picture(result.comparison.before,"修复前"),picture(result.comparison.after,"修复后 / 当前"));card.append(screens,element("p",`${result.comparison.comparable?"可对照":"不可比"}：${result.comparison.reason}`,"comparison-note"));
+      screens.append(picture(result.comparison.before,"修复前"),picture(result.comparison.after,"修复后 / 当前"));card.append(screens,element("p",comparisonLabel(result.comparison),"comparison-note"));
     } else {
       const current=result.evidenceIds.find(id=>evidence.get(id)?.kind==="image");screens.classList.add("single");screens.append(picture(current,"当前状态"));card.append(screens);
     }
@@ -336,7 +350,8 @@
     for(const card of $("cases").children) {
       const matches=!query||card.dataset.search.includes(query);let any=false;
       for(const row of card.querySelectorAll(".target")) {
-        row.hidden=!(matches&&(status==="all"||row.dataset.status===status)&&(issue==="all"||row.dataset.issue===issue)&&(target==="all"||row.dataset.target===target));
+        const statusMatches=status==="pass"?row.dataset.verifiedPass==="true":status==="all"||row.dataset.status===status;
+        row.hidden=!(matches&&statusMatches&&(issue==="all"||row.dataset.issue===issue)&&(target==="all"||row.dataset.target===target));
         if(!row.hidden) {any=true;results++;}
       }
       card.hidden=!any;if(any) shown++;

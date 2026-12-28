@@ -12,8 +12,20 @@ record and link to the canonical result instead of maintaining duplicate conclus
 | --- | --- | --- | --- |
 | `{{REPOSITORY}}` | `{{COMMIT_SHA}}` | `{{CLEAN_OR_DERIVED}}` | `{{ENVIRONMENT}}` |
 
+If execution used a dirty worktree or a separate test asset version, record the
+identity of the actual inputs that affected the result. Follow the existing
+[artifact identity rule](../standards/evidence.md#reuse-one-build-project).
+
 ## Requirement and required gates
+
+Keep each required gate’s Evidence IDs distinct. A `not-run` gate can lack
+attempt evidence; see [Verdict](../standards/evidence.md#verdict).
+
 ## Commands and results
+
+Preserve the command and observed result, with sensitive values redacted from
+arguments and output under the [privacy standard](../standards/security-and-privacy.md).
+
 ## Changed behavior and affected consumers
 
 For an adapter, cache, request or initialization change, identify the actual producer
@@ -41,8 +53,8 @@ For app-owned session protocols, include executable/protocol/configuration ident
 workspace/session, qualification reference, tool/path enforcement and limits, request/
 turn identity, accepted/running/approval/terminal observations and actual tool results.
 Record reconciliation and retained-session/transport cleanup separately from desktop
-synchronization and pixels. For headless CLI routes add exact argv/cwd, direct exit,
-per-turn output, requested/effective permission evidence and exact-SID continuation;
+synchronization and pixels. For headless CLI routes add redacted argv, relative cwd,
+direct exit, per-turn output, requested/effective permission evidence and exact-SID continuation;
 state whether write prevention was actually enforced or remains Not verified.
 
 For emulator-hosted mobile apps, bind the virtual device/serial, guest OS/image/ABI
