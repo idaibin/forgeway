@@ -5,6 +5,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:frontend:profiles": "python3 -B -m unittest discover -s tests/frontend && bash tests/frontend/test_design_md_contract.sh",
     "test:repository": "python3 -B -m unittest discover -s tests/repository && node --test tests/repository/registry.test.mjs",
     "test:operations": "python3 -B -m unittest discover -s tests/operations && bun test tests/operations/android-debug.test.mjs",
     "test:browser:native": "node fixtures/browser-mock/native-browser.mjs",

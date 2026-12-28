@@ -1,5 +1,7 @@
 # UI Standard
 
+页面规范、源码实现与用例编写按[前端任务](../tooling/frontend/README.md)选读。
+
 项目拥有的公共组件层、第三方 UI adapter、可选 Component Registry 与 Design Token
 分层 MUST 遵守 [`ui-components-and-tokens.md`](./ui-components-and-tokens.md)。该标准不改变
 本文件中的 UI readiness、视觉来源、页面状态和 browser evidence 边界。

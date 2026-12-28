@@ -22,6 +22,8 @@ Execute one authorized Task slice through exactly one current semantic implement
 
 ## Procedure
 
+For frontend source, use the [implementation profile](../tooling/frontend/implementation/README.md) for the affected stack, source owners, test authoring and no-op evidence.
+
 1. Reconfirm basis, Task, effective guidance, scope, generated-source owners, and pre-existing dirty exclusions immediately before mutation.
 2. Give the selected owner the smallest accepted Artifact package; omit unrelated history, secrets, raw credentials, and later-stage authority.
 3. Implement the selected vertical slice using target-native language, framework, architecture, migration, generation, and test conventions.

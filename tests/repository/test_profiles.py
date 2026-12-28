@@ -178,7 +178,8 @@ test("button", () => assert.equal(path.basename(process.env.APP_SOURCE_ROOT), "c
             with self.subTest(rejected=term):
                 self.assertIn(term, rejected)
         self.assertNotIn("two same-viewport/state passes", expected)
-        protocol = " ".join((SKILL / "tooling/operations/browser/references/frontend-visual-evidence.md").read_text(encoding="utf-8").split())
+        protocol = " ".join(" ".join((SKILL / f"tooling/operations/browser/references/{name}.md").read_text(encoding="utf-8")
+                                   for name in ("frontend-visual-evidence", "visual-runtime", "visual-handoff", "visual-capture")).split())
         self.assertIn("If all applicable acceptance passes, close without repeating an unchanged comparison", protocol)
         self.assertIn("Every required runtime recheck needs new runtime evidence", protocol)
         self.assertIn("required_comparison_passes`; omission means one", protocol)

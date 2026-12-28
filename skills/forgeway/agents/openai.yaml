@@ -1,7 +1,7 @@
 interface:
   display_name: "Forgeway"
-  short_description: "Audit, review, deliver Git changes and operate apps"
-  default_prompt: "Use $forgeway to follow project rules, audit existing code, review a fixed change, perform authorized Git delivery or operate the requested browser, desktop client, phone or simulator in the background."
+  short_description: "Specify UI, implement frontend, review, deliver and operate apps"
+  default_prompt: "Use $forgeway to follow project rules, specify UI, implement frontend changes, audit existing code, review a fixed change, perform authorized Git delivery or operate the requested browser, desktop client, phone or simulator in the background."
 
 policy:
   allow_implicit_invocation: true

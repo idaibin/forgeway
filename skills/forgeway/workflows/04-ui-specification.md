@@ -22,6 +22,8 @@ Turn an accepted visual source or accepted current UI surface into a traceable f
 
 ## Procedure
 
+Use the [UI specification profile](../tooling/frontend/specification/README.md) for the selected source condition. Standalone consultation and small changes follow the [UI standard](../standards/ui.md) without requiring this formal stage.
+
 1. Recheck current product/source truth, routes, data/actions/states, shared visual owners, component library, and target runtime on the fixed basis.
    When a concrete method/prompt/interaction reference is needed, apply
    [optional Handbook lookup](../standards/project-capabilities.md#optional-handbook-references)
@@ -29,7 +31,7 @@ Turn an accepted visual source or accepted current UI surface into a traceable f
    existing owner; a miss adds no call. Reference/candidate metadata does not replace
    source selection, rights, project components/tokens or runtime verification.
 2. For an accepted source, record its identity, revision/hash, selection/approval, rights/use, `use`/`ignore` boundary, viewport/state coverage, and extraction quality.
-3. For a new page without an accepted source, create only an ignored candidate UI spec plus complete generation prompt, route generation through an available design/image capability, and stop for explicit human selection.
+3. For a new page without an accepted source, create only an ignored candidate UI spec plus complete generation prompt, route preview generation through an authorized capability only when requested, and stop for explicit human selection.
 4. Identify the project’s accepted shared visual authority. Keep its public components, tokens, native CSS/docs or adopted `DESIGN.md`; a supplied design or shared semantic change does not authorize a migration. If none exists, resolve the authority with the owner before changing shared semantics.
 5. If the project explicitly adopts Google `DESIGN.md`, bind the selected source to the candidate and run official format lint when creating or changing it. Require completeness results and host-trusted exact-hash approval only under the separately adopted [completeness policy](../standards/ui.md), before shared implementation. This does not replace ordinary source selection, authority, or artifact-write approval.
 6. Resolve the feature UI contract for each independently accepted page/flow. Reuse the accepted contract and shared component behavior by reference; update only the required page-specific delta. Name the closest accepted page when one exists and the actual public component/style owner; reuse fitting owners. If none exists or an owner does not fit, record that fact and reason without inventing a reference or blocking unrelated slices. Define the applicable content, state-specific presentation and actions, layout differences (including responsive and overflow behavior where relevant), localization, reduced motion, assets, and observable acceptance under the [UI Standard](../standards/ui.md).

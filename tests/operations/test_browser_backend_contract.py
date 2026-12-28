@@ -104,7 +104,9 @@ class BrowserBackendContractTests(unittest.TestCase):
         ):
             with self.subTest(term=term):
                 self.assertIn(term, policy)
-        protocol = self.read("references/frontend-visual-evidence.md")
+        protocol = " ".join(self.read(f"references/{name}.md") for name in (
+            "frontend-visual-evidence", "visual-runtime", "visual-handoff", "visual-capture"
+        ))
         self.assertIn("use its current viewport", protocol)
         self.assertIn("one qualifying comparison", protocol)
         self.assertIn("all required coverage", protocol)

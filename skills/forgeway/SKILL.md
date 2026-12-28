@@ -1,9 +1,11 @@
 ---
 name: forgeway
-description: 按项目规范直接开发、测试、审查和交付。用于采用 Forgeway 的项目、明确请求 Forgeway 的研发任务，或独立的项目接口 Mock。可独立审计前端、Java、Rust 存量代码，审查工作区、提交或 PR，执行已授权的 Git 交付。也可独立操作和验证浏览器页面、桌面客户端、手机真机与模拟器（Android、iOS、HarmonyOS）。无需安装或调用其他 Skills。
+description: 按项目规范直接开发、测试、审查和交付。用于采用 Forgeway 的项目、明确请求 Forgeway 的研发任务，或独立的项目接口 Mock。可独立编写 UI 规范、还原设计稿、实现前端页面与组件、编写 Playwright 用例。可独立审计前端、Java、Rust 存量代码，审查工作区、提交或 PR，执行已授权的 Git 交付。也可独立操作和验证浏览器页面、桌面客户端、手机真机与模拟器（Android、iOS、HarmonyOS）。无需安装或调用其他 Skills。
 ---
 
 # Forgeway
+
+UI 规范和前端开发按[前端任务](tooling/frontend/README.md)选读。独立任务保留原有范围和权限，不要求完整项目流程。
 
 操作应用先读[后台操作与分流](tooling/operations/README.md)，按验证目标只加载所需流程。独立操作无需进入研发检查。
 

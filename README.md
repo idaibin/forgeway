@@ -1,5 +1,7 @@
 # Forgeway
 
+[前端任务](skills/forgeway/tooling/frontend/README.md)覆盖 UI 规范、设计还原、框架与组件实现、Playwright 用例编写和视觉证据校验。`ui-spec` 与 `dev-frontend` 沿用原路由名称，共用一个 Forgeway 安装。
+
 Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由当前 AI 直接读取项目规则、改动并运行原生检查，不需要安装或调用其他 Skills。已有工作流或交付记录仍可通过 CLI 核查，不是日常开发前置。
 
 [应用操作](skills/forgeway/tooling/operations/README.md)可独立使用。例如“在后台检查已打开的网页”“读取桌面客户端任务进度”“在指定模拟器上验证已安装的应用”。按目标加载对应流程，沿用本机浏览器配置。路由和预检脚本使用 Python 3，Android 辅助脚本使用 Bun 1.4+ 和 adb。其他流程不要求这些工具。维护时运行 `npm run test:operations` 检查三个流程，使用合成设备和页面数据。
@@ -42,6 +44,8 @@ forgeway version
 旧项目的预览会按文件和行号列出疑似旧研发 Skill 引用。文档名、历史说明和禁止调用等文本命中只作待审提示，应用规则段后仍可复查。结果最多列出 100 条命中，超出时标记 `legacy_skill_references_truncated`。无法读取规则入口时拒绝应用。根据项目上下文核对实际调用入口，必要时改用项目 PRD、UI 规格、接口契约和原生验收。
 
 ## 维护与回归
+
+UI 规范和前端实现共用[前端任务入口](skills/forgeway/tooling/frontend/README.md)。维护时在具备 `tests/frontend/requirements.txt` 所列 Python 依赖的环境中，将 `DESIGN_MD_PACKAGE_ROOT` 指向已安装的 `@google/design.md@0.4.0` 包目录，运行 `npm run test:frontend:profiles`。该项覆盖规范、实现、视觉证据和 Google 格式，合成提示与样例位于 `tests/frontend/`。常规开发不要求项目采用该格式。
 
 [前端回归](skills/forgeway/tooling/frontend.md)按改动选择通用与项目用例。测试项目维护自己的 `forgeway.frontend.json`，已有测试继续使用原生入口。
 

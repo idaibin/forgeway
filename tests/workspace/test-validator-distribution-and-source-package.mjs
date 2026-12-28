@@ -39,7 +39,7 @@ test("full Skill distribution retains all browser, client and device operation a
     "browser/README.md", "browser/assets/frontend-visual-evidence.schema.json",
     ...references("browser", [
       "axure-product-evidence", "browser-operation-protocol", "devtools-debugging", "eval-cases",
-      "frontend-visual-evidence", "lanhu-ui-evidence", "local-browser-workspaces", "network-mock",
+      "frontend-visual-evidence", "visual-runtime", "visual-handoff", "visual-capture", "lanhu-ui-evidence", "local-browser-workspaces", "network-mock",
       "platform-operations", "tab-lifecycle", "usage", "viewport-policy"
     ]),
     "browser/scripts/preflight-local-browser-workspace.py", "browser/scripts/resolve-local-browser-route.py",
@@ -96,6 +96,19 @@ test("full Skill distribution retains the audit, review, delivery and shared rep
   ]) {
     const text = await readFile(path.join(skill, entry), "utf8");
     for (const link of links) assert.ok(text.includes(`](${link})`), `${entry} must link to ${link}`);
+  }
+});
+
+test("both frontend profiles and all their resources ship inside Forgeway", async () => {
+  const files = new Set(await distributionFiles(skill));
+  for (const file of [
+    "README.md", "implementation/README.md", "specification/README.md",
+    "specification/scripts/validate-design-md-completeness.py", "specification/assets/DESIGN.md",
+    "implementation/assets/frontend-visual-evidence.example.json"
+  ]) assert.ok(files.has("tooling/frontend/" + file), file);
+  for (const [entry, profile] of [["04-ui-specification", "specification"], ["07-implementation", "implementation"]]) {
+    const text = await readFile(path.join(skill, "workflows/" + entry + ".md"), "utf8");
+    assert.ok(text.includes("](../tooling/frontend/" + profile + "/README.md)"));
   }
 });
 

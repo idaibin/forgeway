@@ -1,5 +1,7 @@
 # 前端按改动回归
 
+页面规范、源码实现与用例编写按[前端任务](frontend/README.md)选读。
+
 ## 回归范围
 
 按任务范围选择项目原生命令或宿主工具。以下辅助命令以目标项目为工作目录，用 `forgeway` 简写实际加载的 Skill 下的 `node tooling/forgeway.mjs`。**纯静态审查不跑测试**，可用 `check` 和 `plan` 只读核对。`test` 和 `review` 都会运行测试，须已获运行授权。

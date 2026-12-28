@@ -83,6 +83,6 @@ existing system, nearest analogue, measured inconsistency, or user impact:
 15. Static declarations, screenshots, builds, and runtime measurements retain their
     separate evidence levels; unchecked visual quality remains `Not verified`.
 
-UI specification records accepted decisions and evidence. frontend implementation implements the
+UI specification records accepted decisions and evidence. The frontend implementer makes the
 smallest aligned source change. The audit profile reports only evidence-backed drift and
 routes remediation without editing.
