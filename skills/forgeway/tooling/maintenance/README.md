@@ -10,7 +10,8 @@ The [standard](../../standards/maintenance.md) owns rules; the
   Either root can be used alone. Lock inventory and required exact/file specs are
   read back; unsupported dependency ranges/aliases/peer/optional semantics keep the overall dependency
   claim Not verified even when inventory matches. No repo scripts are executed. Source authenticity,
-  the actual writer and host loaded-session remain separate unverified claims.
+  the actual writer and host loaded-session remain separate unverified claims
+  in the standalone CLI.
 - `forgeway maintenance doctor --config /private/config.json --source-id registered-id`
   explicitly selects a configured `sources.local_path`. Exclusions are honored;
   locator/host/channel hints never authenticate the source or select a writer.
@@ -52,6 +53,41 @@ For an explicitly approved native update, use the existing installer's
 from an independent source checkout. This is not a portable maintenance SDK plan
 or a config-supplied grant. Doctor, plan and metadata profiles remain read-only;
 there is no new generic execution adapter, queue or automatic activation.
+
+## Read-only host loading evidence
+
+A trusted embedding host can call `inspectLocalForgeway({ installedRoot },
+{ loadObserver })` or `maintenanceCommand("doctor", flags, positionals,
+{ loadObserver })` from `index.mjs`. Only a local distribution diagnosis with
+an explicit installation and matching file ledger queries the observer. Standalone
+CLI, config, request JSON, environment variables and plan previews provide no port.
+
+The host supplies `{ id, session_id, observeLoaded }` from its current native
+session. The read-only function `observeLoaded(binding, { signal })` receives
+an immutable `{ request_id, subject_id, target }` for one request. It returns
+exactly those fields plus `collector` (the host's id), `session_id`,
+`snapshot_sha256` and a non-sensitive `evidence_ref`. The host must independently
+identify the loaded subject, canonical installation path, session and snapshot
+from the native load record. The request ID correlates responses only. Echoing
+the request, rehashing installed files or observing CLI invocation cannot establish
+loading. The host owns authenticity and must decline when this record is absent.
+
+The digest covers the distribution at load time using the same convention as
+`local_readback.installed.snapshot_sha256` (SHA-256 of canonical JSON for
+`[relativePath, {mode, sha256}]` pairs ordered by path with `localeCompare`,
+permission bits masked by `0o777`). The installer ledger has a different digest.
+The collector rechecks installed files and ledger after the call. A change
+invalidates the diagnosis. Both entry points capture the selected roots, host id,
+session and observer function before asynchronous reads. The observer must remain
+stable through invocation and final readback. Missing, invalid, mismatched or timed-out observations
+leave `loaded-unverified` with a reason in `local_readback.loaded`. The two-second
+cooperative deadline cannot interrupt synchronous host code.
+
+Matching observations establish loaded identity only. Behavior, source
+authentication, ownership and activation require independent evidence.
+No production Codex loading adapter is bundled. Run
+`node --test tests/workspace/test-install-boundaries.mjs` at the repository
+root for the synthetic host and standalone controls.
 
 ## Periodic version review
 
@@ -178,7 +214,9 @@ Each completed collector response is copied before further collection; later edi
 cannot remove known peer constraints or change captured metadata. Collector-owned
 objects are not frozen, and non-cloneable response data is rejected as invalid.
 
-Run `node --test fixtures/maintenance/*.mjs` for controlled implementation tests.
+From the maintenance repository root, run
+`node --test tests/workspace/test-install-boundaries.mjs tests/workspace/test-maintenance-feedback.mjs`
+for controlled installation, load observation and feedback tests.
 These are not M5 live-host evidence.
 
 ## Trusted execution and candidate preparation

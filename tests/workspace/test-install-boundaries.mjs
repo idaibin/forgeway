@@ -54,6 +54,24 @@ function child(code) {
 }
 function passed(result) { assert.equal(result.status, 0, result.stderr || result.stdout); }
 
+test("an incompatible umask stops before replacing managed files or writing a journal", posix, async t => {
+  const f = await fixture(t);
+  const entry = path.join(f.source, "SKILL.md");
+  await writeFile(entry, "updated\n");
+  await chmod(entry, 0o644);
+  const result = child(`
+    import { installSkill } from ${JSON.stringify(installer)};
+    process.umask(0o077);
+    await installSkill(${JSON.stringify(f.source)}, ${JSON.stringify(f.target)});
+  `);
+  assert.notEqual(result.status, 0);
+  await f.unchanged();
+  assert.match(result.stderr, /umask/);
+  await chmod(entry, 0o600);
+  await installSkill(f.source, f.target);
+  assert.equal(await readFile(path.join(f.target, "SKILL.md"), "utf8"), "updated\n");
+});
+
 // Keep ordinary files and intentional retirement working, including private modes.
 test("ordinary distribution installs and only genuinely retired managed files are removed", async t => {
   const f = await fixture(t);
@@ -175,6 +193,35 @@ test("source invalidation before locking preserves the target; partial atomic wr
   await f.unchanged();
 });
 
+test("recovery preserves the journal and every after-state if umask prevents restoring old modes", posix, async t => {
+  const f = await fixture(t);
+  const name = "product/foundation.md", target = path.join(f.target, name);
+  await chmod(target, 0o644);
+  await writeFile(path.join(f.source, name), "updated foundation\n");
+  await chmod(path.join(f.source, name), 0o600);
+  await writeFile(path.join(f.source, "SKILL.md"), "new entry\n");
+  const plan = await prepareInstall(f.source, f.target);
+  await assert.rejects(applyInstall(plan, { checkpoint: async phase => {
+    if (phase === "before-state") throw new Error("interrupted after managed file updates");
+  } }), { code: "FORGEWAY_INSTALL_PARTIAL" });
+  const journal = path.join(f.target, ".forgeway-install-journal.json");
+  const original = await readFile(journal);
+  const attempt = mask => child(`
+    import { recoverInstall } from ${JSON.stringify(installer)};
+    process.umask(${mask});
+    await recoverInstall(${JSON.stringify(f.target)}, { authorize: async () => true });
+  `);
+  const blocked = attempt(0o077);
+  assert.notEqual(blocked.status, 0, "a masked restore cannot report success");
+  assert.match(blocked.stderr, /umask/);
+  assert.deepEqual(await readFile(journal), original);
+  assert.equal(await readFile(target, "utf8"), "updated foundation\n");
+  assert.equal(await readFile(path.join(f.target, "SKILL.md"), "utf8"), "new entry\n");
+  passed(attempt(0o022));
+  assert.equal((await lstat(target)).mode & 0o777, 0o644);
+  await f.unchanged();
+});
+
 test("normal maintenance doctor reads a synthetic managed installation without claiming host activation", async t => {
   const f = await fixture(t);
   const result = child(`
@@ -225,5 +272,181 @@ for (const kind of ["fifo", "symlink"]) test(`maintenance read rejects ${kind} s
     await assert.rejects(inspectLocalForgeway({ sourceRoot: ${JSON.stringify(f.source)} }), /MAINTENANCE_LOCAL_LIMIT|ELOOP/);
     assert.equal(swapped, true);
   `));
+  await f.unchanged();
+});
+
+// Synthetic host. Capture the selected bytes before calling doctor, independently
+// of its inventory, its output and the installer's content-only ledger.
+async function loadFixture(t) {
+  const f = await fixture(t);
+  const { createHash } = await import("node:crypto");
+  const { maintenanceCommand, inspectLocalForgeway } = await import("../../skills/forgeway/tooling/maintenance/index.mjs");
+  const sha = data => createHash("sha256").update(data).digest("hex");
+  const entries = [];
+  for (const file of ["package.json", ...f.manifest.files].sort((a, b) => a.localeCompare(b))) {
+    const filename = path.join(f.target, file);
+    entries.push([file, { mode: (await lstat(filename)).mode & 0o777, sha256: sha(await readFile(filename)) }]);
+  }
+  const captured = { collector: "fixture-host", session_id: "current", subject_id: "forgeway", target: f.target,
+    snapshot_sha256: sha(JSON.stringify(entries)), evidence_ref: "fixture:load-1" };
+  const observer = observeLoaded => ({ id: captured.collector, session_id: captured.session_id, observeLoaded });
+  const flags = { "installed-root": [f.target] };
+  const doctor = (loadObserver, selected = flags) => maintenanceCommand("doctor", selected, ["maintenance", "doctor"], { loadObserver });
+  return { ...f, doctor, observer, captured, flags, inspectLocalForgeway };
+}
+
+function unverified(report, reason) {
+  assert.deepEqual(report.local_readback.loaded, { status: "Not verified", reason });
+  assert.equal(report.subjects[0].loaded.status, "Not verified");
+  assert.ok(report.subjects[0].gaps.includes("loaded-unverified"));
+  assert.equal(report.authorizes_execution, false);
+  assert.equal(report.execution.status, "blocked");
+}
+
+test("doctor binds a fresh host observation without granting activation, ownership or source trust", async t => {
+  const f = await loadFixture(t);
+  let response, request;
+  const host = f.observer(binding => {
+    request = binding;
+    response = { ...f.captured, request_id: binding.request_id };
+    return response;
+  });
+  const report = await f.doctor(host), subject = report.subjects[0];
+  assert.ok(Object.isFrozen(request));
+  assert.deepEqual(Object.keys(request).sort(), ["request_id", "subject_id", "target"]);
+  assert.equal(request.target, f.target);
+  assert.equal(request.subject_id, "forgeway");
+  assert.ok(request.request_id);
+  response.evidence_ref = "later-edit";
+  assert.equal(report.local_readback.loaded.status, "observed");
+  assert.equal(report.local_readback.loaded.collector, f.captured.collector);
+  assert.equal(subject.loaded.status, "observed");
+  assert.equal(subject.loaded.session_id, f.captured.session_id);
+  assert.equal(subject.loaded.installed_identity, subject.installed.identity);
+  assert.equal(subject.loaded.sha256, f.captured.snapshot_sha256);
+  assert.equal(subject.loaded.evidence_ref, f.captured.evidence_ref);
+  assert.deepEqual(subject.loaded.scope, ["forgeway"]);
+  assert.ok(!subject.gaps.some(gap => gap.startsWith("loaded-")));
+  for (const gap of ["source-unverified", "owner-unavailable", "invocation-unverified"]) assert.ok(subject.gaps.includes(gap));
+  assert.equal(report.status, "partial");
+  assert.equal(report.authorizes_execution, false);
+  assert.equal(report.execution.status, "blocked");
+  unverified(await f.doctor(f.observer(() => response)), "loaded-evidence-binding-mismatch");
+  await f.unchanged();
+});
+
+test("doctor rejects unrelated or malformed host observations and contains reader failures", async t => {
+  const f = await loadFixture(t);
+  for (const [changes, reason] of [
+    [{ session_id: "another" }, "loaded-session-mismatch"],
+    [{ collector: "other" }, "loaded-evidence-binding-mismatch"],
+    [{ subject_id: "other" }, "loaded-evidence-binding-mismatch"],
+    [{ target: f.source }, "loaded-installation-identity-mismatch"],
+    [{ snapshot_sha256: "0".repeat(64) }, "loaded-version-drift"],
+    [{ snapshot_sha256: [f.captured.snapshot_sha256] }, "loaded-evidence-invalid"],
+    [{ evidence_ref: " " }, "loaded-evidence-invalid"],
+    [{ trusted: true }, "loaded-evidence-invalid"]
+  ]) unverified(await f.doctor(f.observer(({ request_id }) => ({ ...f.captured, request_id, ...changes }))), reason);
+  const failed = await f.doctor(f.observer(async () => { throw new Error("private callback details"); }));
+  unverified(failed, "loaded-reader-failed");
+  assert.ok(!JSON.stringify(failed).includes("private callback details"));
+  await f.unchanged();
+});
+
+test("doctor accepts no self-attestation, source-only observer or mismatched ledger", async t => {
+  const f = await loadFixture(t);
+  let calls = 0;
+  const host = f.observer(({ request_id }) => { calls++; return { ...f.captured, request_id }; });
+  unverified(await f.doctor(f.captured), "loaded-reader-unavailable");
+  unverified(await f.inspectLocalForgeway({ installedRoot: f.target, loadObserver: host }), "loaded-reader-unavailable");
+  await assert.rejects(f.doctor(host, { ...f.flags, loaded: [JSON.stringify(f.captured)] }), /MAINTENANCE_INPUT_INVALID/);
+  unverified(await f.doctor(host, { "source-root": [f.source] }), "loaded-installation-required");
+  await f.unchanged();
+  await writeFile(path.join(f.target, "SKILL.md"), "edited");
+  unverified(await f.doctor(host), "loaded-ledger-unverified");
+  assert.equal(calls, 0);
+});
+
+test("doctor rechecks distribution and ledger after asynchronous host readback", async t => {
+  for (const name of ["SKILL.md", ".forgeway-install.json"]) {
+    const f = await loadFixture(t);
+    await assert.rejects(f.doctor(f.observer(async ({ request_id }) => {
+      await writeFile(path.join(f.target, name), "edited");
+      return { ...f.captured, request_id };
+    })), /MAINTENANCE_LOCAL_DRIFT/);
+  }
+});
+
+test("doctor cannot qualify a late observation returned on cancellation", async t => {
+  const f = await loadFixture(t);
+  const host = f.observer(({ request_id }, { signal }) => new Promise(resolve => {
+    signal.addEventListener("abort", () => resolve({ ...f.captured, request_id }), { once: true });
+  }));
+  unverified(await f.doctor(host), "loaded-reader-timeout");
+  await f.unchanged();
+});
+
+test("doctor fixes the selected installation before awaiting configuration", async t => {
+  const f = await loadFixture(t), other = await fixture(t);
+  const host = f.observer(({ request_id, target }) => ({ ...f.captured, request_id, target }));
+  const pending = f.doctor(host);
+  f.flags["installed-root"][0] = other.target;
+  const report = await pending;
+  assert.equal(report.local_readback.installed.root, f.target);
+  assert.equal(report.local_readback.loaded.target, f.target);
+  await f.unchanged();
+  await other.unchanged();
+});
+
+for (const entry of ["command", "local"]) test(`${entry} binds the observer before awaiting local reads`, async t => {
+  const f = await loadFixture(t);
+  for (const [key, reason] of [["session_id", "loaded-session-mismatch"], ["id", "loaded-evidence-binding-mismatch"], ["observeLoaded", "loaded-evidence-binding-mismatch"]]) {
+    let calls = 0;
+    const read = ({ request_id }) => {
+      calls++;
+      return { ...f.captured, request_id, collector: host.id, session_id: host.session_id };
+    };
+    const host = f.observer(read);
+    const pending = entry === "command" ? f.doctor(host)
+      : f.inspectLocalForgeway({ installedRoot: f.target }, { loadObserver: host });
+    host[key] = key === "observeLoaded" ? read.bind(null) : "other";
+    unverified(await pending, reason);
+    assert.equal(calls, 0, "never request evidence from the replacement host");
+  }
+  await f.unchanged();
+});
+
+test("doctor detects a host or session switch while collecting a previously valid result", async t => {
+  const f = await loadFixture(t);
+  for (const [key, reason] of [["session_id", "loaded-session-mismatch"], ["id", "loaded-evidence-binding-mismatch"]]) {
+    const host = f.observer(async ({ request_id }) => {
+      host[key] = "switched";
+      return { ...f.captured, request_id };
+    });
+    unverified(await f.doctor(host), reason);
+  }
+  await f.unchanged();
+});
+
+test("doctor checks elapsed time even when the event loop cannot deliver the timeout first", async t => {
+  const f = await loadFixture(t);
+  const now = performance.now.bind(performance);
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => now() + elapsed);
+  const host = f.observer(({ request_id }) => {
+    elapsed += 2001;
+    return { ...f.captured, request_id };
+  });
+  unverified(await f.doctor(host), "loaded-reader-timeout");
+  await f.unchanged();
+});
+
+test("a matching content ledger cannot qualify a loaded snapshot with different permissions", posix, async t => {
+  const f = await loadFixture(t);
+  const host = f.observer(({ request_id }) => ({ ...f.captured, request_id }));
+  await chmod(path.join(f.target, "SKILL.md"), 0o644);
+  const result = await f.doctor(host);
+  assert.equal(result.local_readback.installed.status, "observed-matching-ledger");
+  unverified(result, "loaded-version-drift");
   await f.unchanged();
 });

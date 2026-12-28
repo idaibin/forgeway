@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath, open } from "node:fs/promises";
 import { constants } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { validateUserConfig, emptyUserConfig } from "./config.mjs";
@@ -8,7 +9,7 @@ import { buildPackageManifest } from "../delivery/package-manifest.mjs";
 import { artifactRepositoryMap, artifactTaskScope } from "../context/index.mjs";
 import { repositoryIdentity } from "../repository-identity.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
-import { assert, digest, fail, hash, relative, VERSION } from "./common.mjs";
+import { assert, digest, exactKeys, fail, hash, relative, text, VERSION } from "./common.mjs";
 import { verifyRuntimeLock } from "../../scripts/install-skill.mjs";
 
 const COLLECTOR = "forgeway-local-readback/1";
@@ -81,14 +82,89 @@ function revision(root, version) {
   catch { return `package:${version ?? "unknown"}`; }
 }
 
+const LOAD_TIMEOUT_MS = 2000;
+const unverifiedLoad = reason => ({ status: "Not verified", reason });
+const identifier = value => text(value) && value.trim() === value;
+
+// Both SDK entry points bind the port before their first asynchronous read.
+// Keep live identity checks separate from the captured call target.
+export function bindLocalInspector(observer) {
+  let port;
+  if (observer) {
+    try {
+      const { id, session_id, observeLoaded } = observer;
+      if (identifier(id) && identifier(session_id) && typeof observeLoaded === "function")
+        port = { observer, id, session_id, observeLoaded };
+    } catch { port = { error: "loaded-reader-failed" }; }
+  }
+  return options => inspectBoundInstallation(options, port);
+}
+
+function portError(port) {
+  if (port.error) return port.error;
+  try {
+    if (port.observer.id !== port.id || port.observer.observeLoaded !== port.observeLoaded) return "loaded-evidence-binding-mismatch";
+    if (port.observer.session_id !== port.session_id) return "loaded-session-mismatch";
+  } catch { return "loaded-reader-failed"; }
+}
+
+// Only the native host can supply the current session and independently read
+// its loaded bytes. Never give the observer the digest we expect it to report.
+async function readLoaded({ observer, id, session_id, observeLoaded }, installed, subjectId) {
+  const binding = Object.freeze({ request_id: randomUUID(), subject_id: subjectId, target: installed.root });
+  const controller = new AbortController();
+  const deadline = performance.now() + LOAD_TIMEOUT_MS;
+  let timer, reply;
+  try {
+    const expired = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(); }, LOAD_TIMEOUT_MS); });
+    reply = await Promise.race([observeLoaded.call(observer, binding, { signal: controller.signal }), expired]);
+    if (controller.signal.aborted || performance.now() >= deadline) {
+      controller.abort();
+      return unverifiedLoad("loaded-reader-timeout");
+    }
+  } catch {
+    return unverifiedLoad(controller.signal.aborted ? "loaded-reader-timeout" : "loaded-reader-failed");
+  } finally { clearTimeout(timer); }
+  try {
+    const fact = structuredClone(reply);
+    if (performance.now() >= deadline) return unverifiedLoad("loaded-reader-timeout");
+    exactKeys(fact, ["request_id", "subject_id", "target", "collector", "session_id", "snapshot_sha256", "evidence_ref"]);
+    if (!identifier(fact.evidence_ref) || typeof fact.snapshot_sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(fact.snapshot_sha256)) return unverifiedLoad("loaded-evidence-invalid");
+    if (fact.request_id !== binding.request_id || fact.subject_id !== subjectId || fact.collector !== id) return unverifiedLoad("loaded-evidence-binding-mismatch");
+    if (fact.session_id !== session_id) return unverifiedLoad("loaded-session-mismatch");
+    if (fact.target !== installed.root) return unverifiedLoad("loaded-installation-identity-mismatch");
+    if (fact.snapshot_sha256 !== installed.sha256) return unverifiedLoad("loaded-version-drift");
+    return { status: "observed", collector: id, session_id, target: fact.target, snapshot_sha256: fact.snapshot_sha256, evidence_ref: fact.evidence_ref };
+  } catch { return unverifiedLoad("loaded-evidence-invalid"); }
+}
+
+async function installationLoad(port, installed, ledger, exclude, subjectId) {
+  if (!installed) return unverifiedLoad("loaded-installation-required");
+  if (ledger.status !== "observed-matching-ledger") return unverifiedLoad("loaded-ledger-unverified");
+  if (!port) return unverifiedLoad("loaded-reader-unavailable");
+  const changed = portError(port);
+  if (changed) return unverifiedLoad(changed);
+  const loaded = await readLoaded(port, installed, subjectId);
+  // A late reply must still describe the selected installation and session.
+  const current = await distribution(installed.root, exclude);
+  const raw = await bytes(installed.root, ".forgeway-install.json", { count: 0, bytes: 0 });
+  assert(current.sha256 === installed.sha256 && digest(raw.data) === ledger.ledger_sha256, "MAINTENANCE_LOCAL_DRIFT");
+  const stale = loaded.status === "observed" && portError(port);
+  return stale ? unverifiedLoad(stale) : loaded;
+}
+
 // Roots select read scope only. No CLI option or package JSON authenticates the
 // publisher, registers a writer, or grants install/activation authority.
-export async function inspectLocalForgeway({ sourceRoot, installedRoot, entryPath, config, configSha256 } = {}) {
+export async function inspectLocalForgeway(options = {}, { loadObserver } = {}) {
+  return bindLocalInspector(options.installedRoot ? loadObserver : null)(options);
+}
+
+async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256 }, port) {
   assert(sourceRoot || installedRoot, "MAINTENANCE_LOCAL_ROOT_REQUIRED");
   config = validateUserConfig(config ?? emptyUserConfig());
   const source = sourceRoot ? await distribution(sourceRoot, config.exclude) : null;
   const installed = installedRoot ? await distribution(installedRoot, config.exclude) : null;
-  const readback = { source: source ? { status: "observed", root: source.root, files: source.files, snapshot_sha256: source.sha256, authentication: "Not verified" } : null, installed: null, dependencies: { status: "Not verified" }, invocation: { status: "Not verified" }, loaded: { status: "Not verified" } };
+  const readback = { source: source ? { status: "observed", root: source.root, files: source.files, snapshot_sha256: source.sha256, authentication: "Not verified" } : null, installed: null, dependencies: { status: "Not verified" }, invocation: { status: "Not verified" } };
   let ledgerMatches = false;
   if (installed) {
     try {
@@ -115,14 +191,21 @@ export async function inspectLocalForgeway({ sourceRoot, installedRoot, entryPat
   }
   const collector = { id: COLLECTOR, collect: async subject => {
     const observed = (identity, sha256) => ({ identity, sha256, collector: COLLECTOR, scope: [subject.id], evidence_ref: `local-readback:${sha256}` });
+    const installedIdentity = installed && `local-install:${hash(installed.root)}`;
+    const loaded = await installationLoad(port, installed, readback.installed, config.exclude, subject.id);
+    readback.loaded = loaded;
     const sourceFact = source ? { ...observed(`local-source:${hash(source.root)}`, source.sha256), revision: revision(source.root, source.manifest.version), trusted: false, limitations: ["Actual bounded file readback; publisher/source authority has not been authenticated"] } : undefined;
     const sameContent = source && installed && source.sha256 === installed.sha256;
     return {
       ...(sourceFact ? { source: sourceFact } : {}),
-      ...(installed ? { installed: { ...observed(`local-install:${hash(installed.root)}`, installed.sha256), ...(sameContent ? { source_identity: sourceFact.identity, source_revision: sourceFact.revision, source_sha256: sourceFact.sha256 } : {}), limitations: [ledgerMatches ? "Actual bytes match local ledger; ledger is not publisher proof" : "Local install ledger differs or is unavailable"] } } : {}),
+      ...(installed ? { installed: { ...observed(installedIdentity, installed.sha256), ...(sameContent ? { source_identity: sourceFact.identity, source_revision: sourceFact.revision, source_sha256: sourceFact.sha256 } : {}), limitations: [ledgerMatches ? "Actual bytes match local ledger; ledger is not publisher proof" : "Local install ledger differs or is unavailable"] } } : {}),
       ...(readback.dependencies.status === "observed-lock-inventory-match" ? { dependencies: observed(`local-lock:${hash(installed.root)}`, installed.files["package-lock.json"].sha256) } : {}),
-      ...(readback.invocation.status === "observed" ? { invocation: { ...observed(readback.invocation.entry, installed.sha256), installed_identity: `local-install:${hash(installed.root)}` } } : {}),
-      owners: [], limitations: ["Read-only built-in collector. Native source writer, source authentication and host loaded-session API are not connected."]
+      ...(readback.invocation.status === "observed" ? { invocation: { ...observed(readback.invocation.entry, installed.sha256), installed_identity: installedIdentity } } : {}),
+      ...(loaded.status === "observed" ? { loaded: {
+        ...observed(`host-load:${hash([loaded.collector, loaded.session_id, installedIdentity])}`, loaded.snapshot_sha256),
+        installed_identity: installedIdentity, session_id: loaded.session_id, evidence_ref: loaded.evidence_ref
+      } } : {}),
+      owners: [], limitations: ["Read-only built-in collector. Native source writer and source authentication are not connected.", ...(loaded.reason ? [loaded.reason] : [])]
     };
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });

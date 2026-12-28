@@ -157,7 +157,12 @@ async function atomicWrite(target, relative, data, mode = 0o600, expected = unde
   const staged = `${destination}.forgeway-${randomUUID()}`;
   try {
     const handle = await open(staged, "wx", mode);
-    try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
+    try {
+      if (process.platform !== "win32" && ((await handle.stat()).mode & 0o777) !== mode)
+        throw new Error(`Cannot preserve required file mode: ${relative}`);
+      await handle.writeFile(data);
+      await handle.sync();
+    } finally { await handle.close(); }
     await safeTargetPath(target, relative);
     if (expected !== undefined && !sameState(await fileState(target, relative), expected)) throw new Error(`Installed state changed: ${relative}`);
     await rename(staged, destination);
@@ -338,6 +343,14 @@ export async function applyInstall(plan, { dependencyRunner = npmCommand, checkp
   const state = prepared.get(plan);
   if (!state) throw new Error("Installation must be prepared in this process");
   const { source, target, entries, operations, beforeFiles, stateBefore, cli, runtimeLock, retainedRuntimeLock, runtimeNeeded, sourceIdentity } = state;
+  // A masked replacement cannot match either snapshot during recovery. Do not
+  // loosen host permissions or begin the transaction with an impossible mode.
+  if (process.platform !== "win32") {
+    const mask = process.umask();
+    const masked = operations.find(op => op.after.bytes !== null && (op.after.mode & mask));
+    if (masked || (mask & 0o600))
+      throw new Error(`Current umask changes the required file mode: ${masked?.relative ?? INSTALL_STATE}`);
+  }
   const assertSource = async () => { if (snapshotHash(await captureSource(source)) !== plan.snapshot_sha256) throw new Error("Source snapshot changed"); };
   await assertSource();
   await checkpoint("before-lock");
@@ -460,11 +473,23 @@ export async function recoverInstall(target, { authorize } = {}) {
   if (before.status === "no-pending-install") return before;
   if (before.status === "conflict") throw new Error("Recovery conflict; preserve user modifications");
   if ((await authorize(before)) !== true) throw new Error("Recovery authorization required");
+  if (process.platform !== "win32" && (process.umask() & 0o600))
+    throw new Error("Current umask prevents safe recovery locking");
   const release = await acquireInstallLock(before.target);
   try {
     const current = await reconcileInstall(before.target);
     if (current.journal_sha256 !== before.journal_sha256 || current.status === "conflict") throw new Error("Recovery changed; preserve user modifications");
     const journal = JSON.parse(await readFile(await safeTargetPath(before.target, INSTALL_JOURNAL), "utf8"));
+    // A different process can resume recovery with a stricter umask. Check
+    // every restore before removing the wrapper or changing any managed file.
+    const states = new Map(current.operations.map(item => [item.relative, item.state]));
+    if (process.platform !== "win32") {
+      const mask = process.umask();
+      const masked = entry => entry.before.bytes !== null && (entry.before.mode & mask);
+      if ((current.cli?.state === "after" && masked(journal.cli)) ||
+          journal.operations.some(entry => states.get(entry.relative) === "after" && masked(entry)))
+        throw new Error("Current umask prevents restoring the original file modes");
+    }
     if (current.cli?.state === "after") {
       const actual = await fileState(journal.cli.directory, "forgeway");
       if (!sameState(actual, { bytes: decoded(journal.cli.after.bytes), mode: journal.cli.after.mode })) throw new Error("Recovery CLI conflict; preserve user modifications");
@@ -472,8 +497,7 @@ export async function recoverInstall(target, { authorize } = {}) {
       else await atomicWrite(journal.cli.directory, "forgeway", decoded(journal.cli.before.bytes), journal.cli.before.mode);
     }
     for (const entry of [...journal.operations].reverse()) {
-      const observed = current.operations.find(item => item.relative === entry.relative);
-      if (observed.state !== "after") continue;
+      if (states.get(entry.relative) !== "after") continue;
       const now = await fileState(before.target, entry.relative);
       if (!sameState(now, { bytes: decoded(entry.after.bytes), mode: entry.after.mode })) throw new Error("Recovery conflict; preserve user modifications");
       if (entry.before.bytes === null) await unlink(await safeTargetPath(before.target, entry.relative));

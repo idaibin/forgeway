@@ -8,7 +8,7 @@ import { emptyUserConfig, readUserConfig } from "./config.mjs";
 import { PROFILE_KINDS, createMetadataCollector } from "./profiles.mjs";
 export { PROFILE_KINDS, createMetadataCollector } from "./profiles.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
-import { inspectLocalForgeway, previewLocalMaintenance } from "./local.mjs";
+import { bindLocalInspector, previewLocalMaintenance } from "./local.mjs";
 export { inspectLocalForgeway, previewLocalMaintenance } from "./local.mjs";
 export { inspectMaintenance } from "./inspect.mjs";
 export { emptyUserConfig, validateUserConfig, readUserConfig, writeUserConfig } from "./config.mjs";
@@ -23,12 +23,16 @@ async function inputJson(filename, task = false) {
     return document.toJS({ maxAliasCount: 0 });
   } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
 }
-export async function maintenanceCommand(action, flags, positionals) {
+export async function maintenanceCommand(action, flags, positionals, { loadObserver } = {}) {
+  // Config reads must not redirect the caller's selected installation.
+  try { flags = structuredClone(flags); } catch { assert(false, "MAINTENANCE_INPUT_INVALID"); }
   const permitted = action === "config-template" ? ["compact"] : ["input", "config", "compact", "source-root", "installed-root", "source-id", "task", ...(action === "plan" ? ["project"] : [])];
   assert(positionals.length === 2, "MAINTENANCE_INPUT_INVALID");
   for (const [key, value] of Object.entries(flags)) assert(permitted.includes(key) && (key === "compact" ? value === true : Array.isArray(value) && value.length === 1), "MAINTENANCE_INPUT_INVALID");
   if (action === "config-template") return emptyUserConfig();
   assert(["doctor", "plan"].includes(action), "MAINTENANCE_HOST_REQUIRED");
+  const entryPath = process.argv[1];
+  const inspectLocal = bindLocalInspector(action === "doctor" && flags["installed-root"] ? loadObserver : null);
   const configuration = await readUserConfig(flags.config?.[0]);
   const project = flags.project ? await inputJson(flags.project[0], true) : undefined;
   if (flags["source-root"] || flags["installed-root"] || flags["source-id"]) {
@@ -46,13 +50,13 @@ export async function maintenanceCommand(action, flags, positionals) {
       const request = { schema_version: VERSION, operation: "inspect", problem: "Inspect explicitly registered metadata", scope: [hint.id], subjects: [{ id: hint.id, kind: PROFILE_KINDS[profile], profile, name: hint.id, source_id: hint.id }] };
       return inspectMaintenance(request, { collector: createMetadataCollector(configuration.config), config: configuration.config, configSha256: configuration.sha256 });
     }
-    const options = { sourceRoot: flags["source-root"]?.[0] ?? hint?.local_path, installedRoot: flags["installed-root"]?.[0], entryPath: process.argv[1], config: configuration.config, configSha256: configuration.sha256 };
+    const options = { sourceRoot: flags["source-root"]?.[0] ?? hint?.local_path, installedRoot: flags["installed-root"]?.[0], entryPath, config: configuration.config, configSha256: configuration.sha256 };
     if (action === "plan") {
       assert(flags.task?.[0], "MAINTENANCE_TASK_REQUIRED");
       return previewLocalMaintenance({ task: await inputJson(flags.task[0], true), project, ...options });
     }
     assert(!flags.task, "MAINTENANCE_INPUT_INVALID");
-    return inspectLocalForgeway(options);
+    return inspectLocal(options);
   }
   assert(action === "doctor" && !flags.task, "MAINTENANCE_INPUT_INVALID");
   assert(flags.input?.[0], "MAINTENANCE_INPUT_REQUIRED");
