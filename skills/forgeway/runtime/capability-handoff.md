@@ -78,7 +78,7 @@ Report status values are `compatible`, `capability-missing`, `version-unsupporte
 | --- | --- |
 | Owner | Forgeway capability handoff owner |
 | Producer | `forgeway capability check` over host-supplied snapshots and requirements |
-| Non-LLM consumer | CLI exit-status integration and `fixtures/capability/test-check.mjs` |
+| Non-LLM consumer | Host integrations that consume the CLI exit status and check report |
 | Version | `forgeway-capability-check/1` |
 | Validator | Shared Registry/adapter/resolution validation plus executable CLI result assertions |
 | Drift policy | Changed requirements or snapshot bytes require a new check; `registry_sha256` and `adapters_sha256` bind input bytes, not live installation state |
@@ -302,9 +302,8 @@ validator, version, drift, and retirement requirements.
 Capability-direction evaluations compare the same task on the same fixed basis
 across the existing paired-evaluation three-arm protocol: A is the fixed native
 executor, B is A plus the fixed Skills Bundle, and C is B plus Forgeway; B and C
-must use exactly the same Bundle. The protocol authority is
-`evaluation/experiments/skills-forgeway-paired-evaluation-v1/README.md` (pinned
-as `ai-handbook@772139f2f7fe45289163765ff1d2418ef967f8ab:experiments/skills-forgeway-paired-evaluation-v1/README.md`),
+must use exactly the same Bundle. The external protocol is pinned to
+`ai-handbook@772139f2f7fe45289163765ff1d2418ef967f8ab:experiments/skills-forgeway-paired-evaluation-v1/README.md`,
 operationalized by `buildGroupPlans()` and `verifyGroupParity()` in that
 experiment's `tooling/contract.mjs`; the A arm is the native counterpart
 control. Each evaluation must define, before execution:

@@ -92,8 +92,10 @@ node tooling/playwright-report.mjs \
   --report /approved/native-playwright-report.json \
   --runner-version 1.62.1 \
   --require 'chromium::E2E-001' --require 'chromium::E2E-002'
-node --test fixtures/playwright/test-report.mjs
 ```
+
+From the maintenance repository root, run `node tests/workspace/test-playwright-report-encoding.mjs`
+to check encoding and byte identity. This check does not run the target's browser tests.
 
 The version and paths above are examples; resolve actual locked values and approved
 locations. The checker reads one regular file (at most 8 MiB), rejects non-regular inputs
@@ -121,7 +123,7 @@ never promote baseline or inference results into confirmed business acceptance.
 Owner: Forgeway verification tooling. Input producer: the target's locked Playwright
 JSON reporter plus an independently frozen case selection supplied by the host.
 Consumer/validator: `tooling/playwright-report.mjs`; non-LLM consumers: its CLI exit
-status and `fixtures/playwright/test-report.mjs`. Version: `forgeway-playwright-report/1`.
+status and host report readers. Version: `forgeway-playwright-report/1`.
 Drift: regenerate after affected source, plan, configuration, runner or environment
 changes; never rewrite old reports. Retirement: retain this read contract until its
 host consumers explicitly migrate; never rewrite historic evidence. No new ledger,

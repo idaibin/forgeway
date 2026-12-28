@@ -148,7 +148,7 @@ current behavior.
 
 - repository map may persist stable routing, authorities, contract edges, and verification
   entry points. It must not persist transient grounding state or issue review verdicts.
-- `dev-*` builds the task-scoped grounding record before edits, implements only after
+- The project implementer builds the task-scoped grounding record before edits, implements only after
   decisive authorities and compatibility constraints are sufficient, and reports
   evidence gaps without calling the change complete.
 - The audit profile selects language profiles and risk profiles from semantic signals, reads enough adjacent owners

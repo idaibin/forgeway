@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,6 +30,91 @@ function jsonResult(result, expectedExit) {
   assert.equal(result.status, expectedExit, result.stderr || result.stdout);
   return JSON.parse(result.stdout);
 }
+
+test("full Skill distribution retains all browser, client and device operation assets", async () => {
+  // Independent of the directory on disk: enumerating it would miss deleted files.
+  const references = (profile, names) => names.map(name => `${profile}/references/${name}.md`);
+  const required = [
+    "LICENSE", "NOTICE.md", "README.md",
+    "browser/README.md", "browser/assets/frontend-visual-evidence.schema.json",
+    ...references("browser", [
+      "axure-product-evidence", "browser-operation-protocol", "devtools-debugging", "eval-cases",
+      "frontend-visual-evidence", "lanhu-ui-evidence", "local-browser-workspaces", "network-mock",
+      "platform-operations", "tab-lifecycle", "usage", "viewport-policy"
+    ]),
+    "browser/scripts/preflight-local-browser-workspace.py", "browser/scripts/resolve-local-browser-route.py",
+    "browser/scripts/validate-frontend-visual-evidence.py",
+    "client/README.md",
+    ...references("client", [
+      "app-server-example", "background-operations", "eval-cases", "session-protocols", "usage", "zcode-cli-example"
+    ]),
+    "device/README.md", "device/scripts/android-debug.mjs",
+    ...references("device", [
+      "android-debug-runner", "eval-cases", "hybrid-mobile-debugging", "hybrid-surfaces",
+      "phone-debugging", "physical-devices", "simulator-operations", "usage"
+    ])
+  ];
+  const files = new Set(await distributionFiles(skill));
+  assert.deepEqual(required.filter(name => !files.has(`tooling/operations/${name}`)), []);
+});
+
+test("full Skill distribution retains the audit, review, delivery and shared repository files", async () => {
+  // Keep this list independent of the source tree so an omitted profile fails before installation.
+  const references = (profile, names) => names.map(name => `${profile}/references/${name}.md`);
+  const required = [
+    "NOTICE.md", "README.md", "audit/README.md", "delivery/README.md", "review/README.md",
+    ...references("audit", [
+      "frontend-accessibility-and-performance", "frontend-anti-patterns", "frontend-architecture-and-ownership",
+      "frontend-build-tooling", "frontend-component-system", "frontend-design-md-compliance", "frontend-desktop-tauri",
+      "frontend-framework-profiles", "frontend-layout-governance", "frontend-profile", "frontend-protocol-contracts",
+      "frontend-review-checklist", "frontend-state-data-and-forms", "frontend-styling-and-layout", "frontend-styling-systems",
+      "java-checklist", "java-engineering", "java-profile", "java-protocol-contracts", "rule-priority",
+      "rust-agent-runtime-profile", "rust-anti-patterns", "rust-architecture-and-modules", "rust-async-and-concurrency",
+      "rust-errors-and-api-design", "rust-memory", "rust-ownership-and-resources", "rust-performance", "rust-profile",
+      "rust-project-baseline-and-lifecycle", "rust-reference-corpus", "rust-review-checklist", "rust-sqlite",
+      "rust-testing-and-quality", "rust-unsafe-and-security", "rust-web-and-desktop-boundaries",
+      "specification-authorities", "visual-direction-and-anti-slop"
+    ]),
+    ...references("delivery", [
+      "checklist", "delivery-report", "execution-durability", "history-normalization",
+      "resolving-merge-conflicts", "skills-release", "usage"
+    ]),
+    ...references("review", [
+      "checklist", "documentation-authority-review", "frontend-performance-review", "frontend-ui-regression",
+      "interaction-motion-review", "protocol-contracts", "review-integration", "standards-and-spec",
+      "ui-components-and-tokens", "usage", "worktree-checklist", "worktree-examples"
+    ]),
+    "review/scripts/replay-ui-regression.py", "shared/code-quality.md", "shared/codebase-design.md",
+    "shared/frontend-css-governance.md", "shared/openapi-contract-governance.md", "shared/project-grounding.md"
+  ];
+  const files = new Set(await distributionFiles(skill));
+  assert.deepEqual(required.filter(name => !files.has(`tooling/repository/${name}`)), []);
+  for (const [entry, links] of [
+    ["SKILL.md", ["tooling/operations/README.md", "tooling/repository/README.md"]],
+    ["workflows/09-review.md", ["../tooling/repository/review/README.md", "../tooling/repository/audit/README.md"]],
+    ["workflows/10-delivery.md", ["../tooling/repository/delivery/README.md"]]
+  ]) {
+    const text = await readFile(path.join(skill, entry), "utf8");
+    for (const link of links) assert.ok(text.includes(`](${link})`), `${entry} must link to ${link}`);
+  }
+});
+
+test("shipped guidance uses current repository roles and existing maintenance test paths", async () => {
+  const stale = [];
+  for (const name of await distributionFiles(skill)) {
+    if (!name.endsWith(".md")) continue;
+    const text = await readFile(path.join(skill, name), "utf8");
+    if (name.startsWith("tooling/repository/")) {
+      const retired = /\bdev-(?:\*|rust\b|frontend\b|java\b)|\brepo-map\b|matching implementation skill|frontend-reference-corpus\.md|`code-quality\.md`/gu;
+      for (const [token] of text.matchAll(retired)) stale.push([name, token]);
+    }
+    // These paths are relative to the maintenance checkout, outside the installed Skill.
+    for (const [file] of text.matchAll(/\b(?:tests\/workspace|fixtures)\/[\w./*-]+\.mjs\b/gu)) {
+      if (!existsSync(path.join(repository, file))) stale.push([name, file]);
+    }
+  }
+  assert.deepEqual(stale, []);
+});
 
 test("bundled validation works from source and a distribution-only Skill copy", async (t) => {
   const root = await temporary(t);

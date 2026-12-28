@@ -102,8 +102,9 @@ not change; compatibility cannot prove installed, loaded, authorized or executab
 
 The CLI consumer uses an existing-file, no-DDL read-only DeliveryStore transaction,
 closes it explicitly and never initializes missing/empty/invalid databases. It emits
-stdout only and rejects `--output`. Validators are existing next/closure/capability
-fixtures plus `fixtures/workflow-stage/test-dispatch.mjs`. This disposable view keeps
+stdout only and rejects `--output`. Maintenance checks include
+`tests/workspace/test-workflow-state-validation.mjs` for workflow state and
+`tests/workspace/test-dispatch-snapshot-encoding.mjs` for snapshot encoding. This disposable view keeps
 `forgeway-next-action/1` and its owner; recompute on any input/contract/evidence drift,
 retire only with the existing next-action consumer. No new durable schema is promoted.
 

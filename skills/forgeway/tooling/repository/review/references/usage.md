@@ -23,7 +23,7 @@
 | Review authentication, authorization, token, input, or other security risks on a fixed change basis | The review profile Standards axis |
 | Audit a bounded frontend, Java, or Rust source path with no change basis | The corresponding audit profile |
 | Diagnose a concrete failure | Host diagnosis under effective instructions |
-| Apply accepted fixes | matching `dev-*` |
+| Apply accepted fixes | Project implementation under separate authorization |
 | Stage, commit, push, squash, or clean branches | The Git delivery profile |
 
 ## Examples

@@ -104,7 +104,7 @@ When docs or commands reference a missing path:
 - [ ] Search only the relevant subtree using basename, symbol, manifest/config, registration, and generated-source evidence.
 - [ ] Use history only when needed to classify moved, renamed, missing, ambiguous, generated, or branch-drift state.
 - [ ] Report a finding only when the mismatch has concrete impact; otherwise record an alignment gap or `Not verified` evidence.
-- [ ] Keep the review read-only and route repo-map repairs to repository map.
+- [ ] Keep the review read-only. Report stale mappings to the owner of the repository map.
 
 ## 4. Specialist Delegation
 
@@ -117,7 +117,7 @@ When docs or commands reference a missing path:
 ## 5. Standards and Spec Axes
 
 - [ ] Build the Standards source set from effective repository guidance, architecture/contribution docs, selected domain conventions, and non-mutating tool evidence.
-- [ ] When code quality applies, load `code-quality.md`; distinguish a signal
+- [ ] When code quality applies, read the [shared checklist](../../shared/code-quality.md). Distinguish a signal
       from a finding and record basis attribution, concrete impact, owner, and
       verification.
 - [ ] Locate the originating requirement, issue, PRD, decisions, and acceptance criteria without inferring intent from the diff.
@@ -155,7 +155,7 @@ For every proposed finding:
 - [ ] No formatter or fixer write mode.
 - [ ] No staging, commit, checkout, branch, ref, PR, issue, or remote mutation.
 - [ ] No PR comments without separate authorization.
-- [ ] Accepted fixes are handed to the matching implementation skill.
+- [ ] Record accepted fixes for the project implementer. Editing requires separate authorization.
 - [ ] Delivery is handed to the Git delivery profile only after explicit authorization.
 
 ## 9. Final Report

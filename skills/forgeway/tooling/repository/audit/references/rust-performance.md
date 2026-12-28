@@ -8,7 +8,7 @@ define workload
 → profile
 → identify hot path
 → define a one-factor experiment
-→ route code/config changes to dev-rust
+→ hand off code or configuration changes for separately authorized Rust implementation
 → verify comparable rerun evidence
 → record trade-offs
 ```

@@ -101,7 +101,7 @@ the exact result basis.
 - Requiring Forgeway before an independent Skill can be used.
 - Automatically rewriting every PRD, `DESIGN.md`, `AGENTS.md`, map or test suite on
   every run.
-- Using repo-map output as source authority or claiming general AI productivity from
+- Using repository map output as source authority or claiming general AI productivity from
   one controlled fixture.
 
 ## Readiness

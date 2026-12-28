@@ -24,7 +24,9 @@ Review the rendered control and its call chain, including nested text and icons.
 
 ## Regression and completion
 
-When a row reveals a regression, put the smallest discriminating assertion in the normal project test entry. Run it against the prior faulty component or a labeled, isolated reconstruction and the corrected candidate with the same harness and inputs. Require the intended assertion to fail on the control and pass on the candidate. A setup error, skipped test or updated expected output does not qualify. For a single Node TAP test the bundled [replay tool](../scripts/replay-ui-regression.py) checks both outcomes. Run from the test workspace with its own root variable, test name and assertion message. Other runners can use their native equivalent. Existing verified checks can be reused on a matching basis.
+During a read-only review, check the available regression evidence and record any gaps.
+
+When authorized to implement and test a fix, put the smallest discriminating assertion in the normal project test entry. Run it against the prior faulty component or a labeled, isolated reconstruction and the corrected candidate with the same harness and inputs. Require the intended assertion to fail on the control and pass on the candidate. A setup error, skipped test or updated expected output does not qualify. For a single Node TAP test the bundled [replay tool](../scripts/replay-ui-regression.py) checks both outcomes. Run from the test workspace with its own root variable, test name and assertion message. Other runners can use their native equivalent. Existing verified checks can be reused on a matching basis.
 
 Report each affected row with its source, observed result and evidence location. A confirmed unauthorized addition, design mismatch or unjustified second owner prevents a pass. Missing decisive evidence leaves the affected row unverified. A matching no-op needs no new component, text, test or specification. Pure internal changes with no affected UI contract use their existing checks.
 

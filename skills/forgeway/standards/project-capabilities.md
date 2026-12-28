@@ -182,8 +182,9 @@ or infer participation from plans or Run links. Missing efficiency evidence MUST
 remain unknown without calculated savings. Trusted usage/import are separate work.
 
 Producer: existing inspect CLI; non-LLM consumer/validator: the capability CLI
-acceptance entrypoint and `fixtures/capability/test-directory.mjs`, using canonical
-Registry/adapter validation and resolver plus bounded view validation. Version:
+uses the Registry and adapter validators, resolver and bounded view validation.
+The maintenance test `tests/workspace/test-cli-boundaries.mjs` covers directory
+output restrictions and registry inspection. Version:
 `forgeway-capability-inspection/1`, opt-in `view:directory`; existing default inspect,
 resolve and check outputs keep their semantics. Drift: registry/adapter byte hashes
 pin each disposable view; changed snapshots require regeneration, reference targets
@@ -234,7 +235,7 @@ implicit freshness guarantee or measured benefit.
 | Lookup lifecycle | Owner and boundary |
 | --- | --- |
 | Source owner / producer | Handbook `registry/references.json` and its existing registry validator; full content stays at the original source paths |
-| Consumer / validator | Forgeway `reference lookup`, `tooling/reference-lookup.mjs` and `fixtures/reference/test-lookup.mjs` |
+| Consumer / validator | Forgeway `reference lookup` and its validator in `tooling/reference-lookup.mjs` |
 | Versions | Source `handbook-reference-index/1`; disposable result `forgeway-reference-lookup/1` |
 | Drift | Input bytes are hashed; caller's expected revision must match the declared source basis. Metadata does not authenticate source bytes or installed state |
 | Retirement | Discard/recompute results; support a successor explicitly, never rewrite Handbook or historical evidence |

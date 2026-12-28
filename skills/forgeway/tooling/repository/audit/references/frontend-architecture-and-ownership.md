@@ -2,7 +2,7 @@
 
 Evidence basis: Twenty feature modules and UI packages; Outline's documented
 `scenes/components/stores/shared` split; Appwrite Console's route co-location;
-GitButler's app/package/API boundaries. See `frontend-reference-corpus.md`.
+GitButler's app/package/API boundaries.
 
 ## Discovery Gate
 
