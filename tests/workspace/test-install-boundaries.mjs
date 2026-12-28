@@ -381,6 +381,7 @@ async function sessionFixture(t) {
     const report = JSON.parse(run.stdout);
     assert.equal(report.authorizes_execution, false);
     assert.ok(report.gaps.includes("loaded-unverified"));
+    assert.equal(report.maintenance.native_observer, "absent");
     assert.equal(report.verification.native_load.status, "Not verified");
     assert.equal(await readFile(filename, "utf8"), data);
     return report.verification;
@@ -420,6 +421,27 @@ test("desktop session records independent observations, never a native receipt",
     assert.equal(result.capability.status, "Not verified");
   }
   await unchanged();
+});
+
+test("identical catalog fingerprints cannot bind two different installed snapshots", posix, async t => {
+  const { check, source, target, key } = await sessionFixture(t);
+  const sameCatalog = rows => { rows[2].payload.state.host_skills.entries[key].fingerprint = "a".repeat(64); };
+  const first = await check(sameCatalog);
+  await writeFile(path.join(source, "product/foundation.md"), "different distribution, identical entry\n");
+  await installSkill(source, target);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const second = await check(rows => {
+    sameCatalog(rows);
+    const now = Date.now();
+    rows[0].payload.timestamp = new Date(now).toISOString();
+    for (const { payload } of rows.slice(5)) payload.started_at_ms = payload.completed_at_ms = now;
+  });
+  assert.notEqual(first.installation.snapshot_sha256, second.installation.snapshot_sha256);
+  for (const result of [first, second]) {
+    assert.equal(result.discovery.status, "recorded");
+    assert.equal(result.entry_read.status, "recorded");
+    assert.equal(result.native_load.reason, "loaded-reader-unavailable");
+  }
 });
 
 test("desktop session fails closed on stale, unrelated, partial and redirected inputs", posix, async t => {
@@ -462,6 +484,7 @@ test("doctor binds a fresh host observation without granting activation, ownersh
   assert.ok(request.request_id);
   response.evidence_ref = "later-edit";
   assert.equal(report.local_readback.loaded.status, "observed");
+  assert.equal(report.local_readback.maintenance.native_observer, "connected");
   assert.deepEqual(report.verification.native_load, report.local_readback.loaded);
   assert.equal(report.verification.capability.status, "Not verified");
   assert.equal(report.local_readback.loaded.collector, f.captured.collector);
@@ -494,6 +517,7 @@ test("doctor rejects unrelated or malformed host observations and contains reade
   ]) unverified(await f.doctor(f.observer(({ request_id }) => ({ ...f.captured, request_id, ...changes }))), reason);
   const failed = await f.doctor(f.observer(async () => { throw new Error("private callback details"); }));
   unverified(failed, "loaded-reader-failed");
+  assert.equal(failed.local_readback.maintenance.native_observer, "connected");
   assert.ok(!JSON.stringify(failed).includes("private callback details"));
   await f.unchanged();
 });
@@ -502,7 +526,9 @@ test("doctor accepts no self-attestation, source-only observer or mismatched led
   const f = await loadFixture(t);
   let calls = 0;
   const host = f.observer(({ request_id }) => { calls++; return { ...f.captured, request_id }; });
-  unverified(await f.doctor(f.captured), "loaded-reader-unavailable");
+  const incomplete = await f.doctor(f.captured);
+  unverified(incomplete, "loaded-reader-unavailable");
+  assert.equal(incomplete.local_readback.maintenance.native_observer, "unavailable");
   unverified(await f.inspectLocalForgeway({ installedRoot: f.target, loadObserver: host }), "loaded-reader-unavailable");
   await assert.rejects(f.doctor(host, { ...f.flags, loaded: [JSON.stringify(f.captured)] }), /MAINTENANCE_INPUT_INVALID/);
   unverified(await f.doctor(host, { "source-root": [f.source] }), "loaded-installation-required");
@@ -560,7 +586,9 @@ for (const entry of ["command", "local"]) test(`${entry} binds the observer befo
     const pending = entry === "command" ? f.doctor(host)
       : f.inspectLocalForgeway({ installedRoot: f.target }, { loadObserver: host });
     host[key] = key === "observeLoaded" ? read.bind(null) : "other";
-    unverified(await pending, reason);
+    const report = await pending;
+    unverified(report, reason);
+    assert.equal(report.local_readback.maintenance.native_observer, "unavailable");
     assert.equal(calls, 0, "never request evidence from the replacement host");
   }
   await f.unchanged();

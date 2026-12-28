@@ -212,6 +212,7 @@ export function bindLocalInspector(observer, host) {
       const { id, session_id, observeLoaded } = observer;
       if (identifier(id) && identifier(session_id) && typeof observeLoaded === "function")
         port = { observer, id, session_id, observeLoaded };
+      else port = { error: "loaded-reader-unavailable" };
     } catch { port = { error: "loaded-reader-failed" }; }
   }
   return options => inspectBoundInstallation(options, { port, sessionId, host, verifier, reader });
@@ -329,8 +330,10 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
       try { stable = verifier.verifySource === host.verifySource; } catch { /* Host was disconnected. */ }
       if (!stable) publisher = { status: "Not verified", reason: "source-verifier-changed" };
     }
-    const stale = loaded.status === "observed" && portError(port);
-    if (stale) loaded = unverifiedLoad(stale);
+    const stale = port && portError(port);
+    if (stale && loaded.status === "observed") loaded = unverifiedLoad(stale);
+    // The observer is independent of the activation writer and of its receipt.
+    readback.maintenance.native_observer = !port ? "absent" : stale ? "unavailable" : "connected";
     readback.provenance = { git, remote, publisher };
     if (source) readback.source.authentication = publisher.status;
     readback.loaded = loaded;

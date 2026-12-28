@@ -90,7 +90,10 @@ the overall status, gaps, dependency and invocation results. `installation` repo
 ledger agreement and a separate content/mode comparison with the selected package
 root (`source_match` is null when omitted). `discovery`, `entry_read` and
 `capability` require session evidence. Only `native_load` mirrors
-`local_readback.loaded`. This display never fills diagnosis gaps or changes exit codes.
+`local_readback.loaded`. `maintenance.native_observer` reports a separate read
+port (absent, unavailable or connected). Even a connected port requires a valid
+receipt. A catalog fingerprint can survive distribution changes. Neither it nor
+a tool hook identifies a loaded snapshot. These signals never change exit codes.
 
 A trusted embedding host can call `inspectLocalForgeway({ installedRoot },
 { loadObserver })` or `maintenanceCommand("doctor", flags, positionals,
