@@ -302,13 +302,14 @@
     image.src=source;button.append(image);button.addEventListener("click",()=>openImage(source,item,button));
     figure.append(button,caption);return figure;
   }
+  const verifiedPass = result => result.status==="pass"&&!bindingGap(result);
   function renderSummary() {
     const body=$("summary").tBodies[0];
     for(const target of report.targets) {
       const rows=report.cases.map(row=>row.results.find(result=>result.target===target.id));
       const count=predicate=>rows.filter(predicate).length;
       const plan=rows.length,excluded=count(row=>row.status==="excluded"),applicable=plan-excluded;
-      const ran=count(row=>executed(row.status)),completed=count(row=>["pass","fail"].includes(row.status)),passed=count(row=>row.status==="pass"&&!bindingGap(row));
+      const ran=count(row=>executed(row.status)),completed=count(row=>["pass","fail"].includes(row.status)),passed=count(verifiedPass);
       const values=[target.label,plan,excluded,applicable,ran,`${count(row=>executed(row.status)&&row.origin==="current")} / ${count(row=>executed(row.status)&&row.origin==="reused")}`,passed,count(row=>row.status==="partial"),`${count(row=>row.status==="blocked")} / ${count(row=>row.status==="not-run")}`,count(row=>row.issue==="open"),percent(completed,applicable),percent(passed,completed)];
       const tr=element("tr");tr.dataset.target=target.id;
       values.forEach((value,index)=>{const cell=element(index===0?"th":"td",String(value));if(index===0) cell.scope="row";tr.append(cell);});body.append(tr);
@@ -316,6 +317,7 @@
   }
   function resultCard(result) {
     const target=report.targets.find(item=>item.id===result.target), card=element("article",undefined,"target"); card.dataset.target=result.target;card.dataset.status=result.status;card.dataset.issue=result.issue;
+    if(verifiedPass(result)) card.dataset.verifiedPass="true";
     const gap=result.status==="pass"?bindingGap(result):"";
     const head=element("div",undefined,"target-head");head.append(element("h4",target.label),element("span",gap?"通过待核验 · Not verified":`${report.demo?"示例 · ":""}${statuses[result.status]}`,`badge ${gap?"partial":result.status}`));card.append(head,element("p",`问题：${issues[result.issue]}`,"issue"),element("p",result.actual));
     if(gap) card.append(element("p",`原记录为通过，但${gap}；当前不计入通过数。`,"comparison-note"));
@@ -348,7 +350,8 @@
     for(const card of $("cases").children) {
       const matches=!query||card.dataset.search.includes(query);let any=false;
       for(const row of card.querySelectorAll(".target")) {
-        row.hidden=!(matches&&(status==="all"||row.dataset.status===status)&&(issue==="all"||row.dataset.issue===issue)&&(target==="all"||row.dataset.target===target));
+        const statusMatches=status==="pass"?row.dataset.verifiedPass==="true":status==="all"||row.dataset.status===status;
+        row.hidden=!(matches&&statusMatches&&(issue==="all"||row.dataset.issue===issue)&&(target==="all"||row.dataset.target===target));
         if(!row.hidden) {any=true;results++;}
       }
       card.hidden=!any;if(any) shown++;

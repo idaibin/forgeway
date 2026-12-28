@@ -322,6 +322,24 @@ try {
     assert.equal((await summary())[0][5], "0 / 1");
     assert.equal((await summary())[0][6], "0");
     assert.equal((await summary())[0][11], "0/1 · 0.0%");
+    const before = await summary();
+    const original = await visibleResults();
+    assert.equal(original.length, 1);
+    assert.equal(original[0][1], "pass");
+    const status = page.locator("#status-filter");
+    for (const [choice, expected] of [["pass", []], ["partial", []], ["all", original]]) {
+      await status.selectOption(choice);
+      assert.deepEqual(await visibleResults(), expected);
+      assert.deepEqual(await summary(), before);
+    }
+
+    result.reuseReason = "Same fixed environment and relevant implementation as recorded.";
+    await load(data); await valid();
+    const verified = await summary();
+    assert.equal(verified[0][6], "1");
+    await status.selectOption("pass");
+    assert.deepEqual(await visibleResults(), original);
+    assert.deepEqual(await summary(), verified);
   });
 
   await check("long multiline copy remains readable on desktop and a 390px viewport", async () => {
