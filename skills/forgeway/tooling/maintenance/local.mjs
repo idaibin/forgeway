@@ -9,6 +9,7 @@ import { buildPackageManifest } from "../delivery/package-manifest.mjs";
 import { artifactRepositoryMap, artifactTaskScope } from "../context/index.mjs";
 import { repositoryIdentity } from "../repository-identity.mjs";
 import { inspectMaintenance } from "./inspect.mjs";
+import { noSession, readCodexSession, validateSessionLog } from "./codex-session.mjs";
 import { assert, digest, exactKeys, fail, hash, relative, text, VERSION } from "./common.mjs";
 import { verifyRuntimeLock } from "../../scripts/install-skill.mjs";
 
@@ -38,7 +39,9 @@ async function bytes(root, filename, budget) {
     const data = await handle.readFile();
     const after = await lstat(await safePath(selected));
     assert(data.length === stat.size && same(stat, await handle.stat()) && same(stat, after) && await realpath(selected) === selected, "MAINTENANCE_LOCAL_DRIFT");
-    return { data, mode: stat.mode & 0o777 };
+    const changed = Math.max(stat.mtimeMs, stat.ctimeMs);
+    budget.latest = Math.max(budget.latest ?? 0, changed);
+    return { data, mode: stat.mode & 0o777, changed };
   } finally { await handle.close(); }
 }
 function excluded(root, filename, rules) {
@@ -74,7 +77,7 @@ async function distribution(root, exclude = []) {
     try { await lstat(path.join(root, name)); await visit(name); } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
   const entries = [...files].sort(([a], [b]) => a.localeCompare(b));
-  return { root, manifest, files: Object.fromEntries(entries), sha256: hash(entries), bytes_read: budget.bytes };
+  return { root, manifest, files: Object.fromEntries(entries), sha256: hash(entries), bytes_read: budget.bytes, latest: budget.latest };
 }
 function revision(root, version) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
@@ -87,15 +90,14 @@ const unverifiedLoad = reason => ({ status: "Not verified", reason });
 const identifier = value => text(value) && value.trim() === value;
 
 // Display only. No local usage signal feeds the native collector or its gaps.
-function verification({ installed, source, loaded }) {
-  const missing = { status: "Not verified", reason: "session-not-selected" };
+function verification({ installed, source, loaded }, usage) {
   return {
     installation: installed ? {
       status: installed.status, files: Object.keys(installed.files).length,
       snapshot_sha256: installed.snapshot_sha256,
       source_match: source ? source.snapshot_sha256 === installed.snapshot_sha256 : null
     } : { status: "Not verified", reason: "installation-not-selected" },
-    discovery: missing, entry_read: missing, capability: missing,
+    ...usage,
     native_load: loaded
   };
 }
@@ -103,6 +105,7 @@ function verification({ installed, source, loaded }) {
 // Both SDK entry points bind the port before their first asynchronous read.
 // Keep live identity checks separate from the captured call target.
 export function bindLocalInspector(observer) {
+  const sessionId = process.env.CODEX_THREAD_ID;
   let port;
   if (observer) {
     try {
@@ -111,7 +114,7 @@ export function bindLocalInspector(observer) {
         port = { observer, id, session_id, observeLoaded };
     } catch { port = { error: "loaded-reader-failed" }; }
   }
-  return options => inspectBoundInstallation(options, port);
+  return options => inspectBoundInstallation(options, port, sessionId);
 }
 
 function portError(port) {
@@ -152,6 +155,13 @@ async function readLoaded({ observer, id, session_id, observeLoaded }, installed
   } catch { return unverifiedLoad("loaded-evidence-invalid"); }
 }
 
+async function recheckInstallation(installed, ledger, exclude) {
+  const current = await distribution(installed.root, exclude);
+  const raw = await bytes(installed.root, ".forgeway-install.json", { count: 0, bytes: 0 });
+  assert(current.sha256 === installed.sha256 && digest(raw.data) === ledger.ledger_sha256, "MAINTENANCE_LOCAL_DRIFT");
+  return Math.max(current.latest, raw.changed);
+}
+
 async function installationLoad(port, installed, ledger, exclude, subjectId) {
   if (!installed) return unverifiedLoad("loaded-installation-required");
   if (ledger.status !== "observed-matching-ledger") return unverifiedLoad("loaded-ledger-unverified");
@@ -160,9 +170,7 @@ async function installationLoad(port, installed, ledger, exclude, subjectId) {
   if (changed) return unverifiedLoad(changed);
   const loaded = await readLoaded(port, installed, subjectId);
   // A late reply must still describe the selected installation and session.
-  const current = await distribution(installed.root, exclude);
-  const raw = await bytes(installed.root, ".forgeway-install.json", { count: 0, bytes: 0 });
-  assert(current.sha256 === installed.sha256 && digest(raw.data) === ledger.ledger_sha256, "MAINTENANCE_LOCAL_DRIFT");
+  await recheckInstallation(installed, ledger, exclude);
   const stale = loaded.status === "observed" && portError(port);
   return stale ? unverifiedLoad(stale) : loaded;
 }
@@ -173,22 +181,33 @@ export async function inspectLocalForgeway(options = {}, { loadObserver } = {}) 
   return bindLocalInspector(options.installedRoot ? loadObserver : null)(options);
 }
 
-async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256 }, port) {
+async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, config, configSha256, sessionLog }, port, sessionId) {
   assert(sourceRoot || installedRoot, "MAINTENANCE_LOCAL_ROOT_REQUIRED");
+  if (sessionLog !== undefined) validateSessionLog(sessionLog, installedRoot);
   config = validateUserConfig(config ?? emptyUserConfig());
   const source = sourceRoot ? await distribution(sourceRoot, config.exclude) : null;
   const installed = installedRoot ? await distribution(installedRoot, config.exclude) : null;
   const readback = { source: source ? { status: "observed", root: source.root, files: source.files, snapshot_sha256: source.sha256, authentication: "Not verified" } : null, installed: null, dependencies: { status: "Not verified" }, invocation: { status: "Not verified" } };
-  let ledgerMatches = false;
+  let ledgerMatches = false, since;
+  let usage = noSession("session-not-selected");
   if (installed) {
     try {
       assert(!excluded(installed.root, ".forgeway-install.json", config.exclude), "MAINTENANCE_LOCAL_EXCLUDED");
       const raw = await bytes(installed.root, ".forgeway-install.json", { count: 0, bytes: 0 });
+      since = Math.max(installed.latest, raw.changed);
       const ledger = JSON.parse(raw.data);
       assert(["forgeway-install/1", "forgeway-install/2"].includes(ledger.schema_version) && ledger.files && typeof ledger.files === "object", "MAINTENANCE_LOCAL_LEDGER_INVALID");
       ledgerMatches = Object.keys(installed.files).every(filename => ledger.files[filename] === installed.files[filename].sha256) && Object.keys(ledger.files).every(filename => installed.files[filename] && ledger.files[filename] === installed.files[filename].sha256);
       readback.installed = { status: ledgerMatches ? "observed-matching-ledger" : "observed-drift", root: installed.root, snapshot_sha256: installed.sha256, ledger_sha256: digest(raw.data), files: installed.files };
     } catch { readback.installed = { status: "observed-ledger-unverified", root: installed.root, snapshot_sha256: installed.sha256, files: installed.files }; }
+    if (sessionLog) {
+      if (!ledgerMatches) usage = noSession("session-ledger-unverified");
+      else if (config.exclude.length) usage = noSession("session-exclusions-present");
+      else {
+        usage = await readCodexSession(sessionLog, sessionId, installed, since, bytes);
+        assert(await recheckInstallation(installed, readback.installed, config.exclude) === since, "MAINTENANCE_LOCAL_DRIFT");
+      }
+    }
     try {
       // Dependency evidence must bind a lock captured in this distribution.
       assert(Object.hasOwn(installed.files, "package-lock.json"), "MAINTENANCE_LOCAL_LOCK_UNBOUND");
@@ -223,7 +242,7 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
     };
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });
-  return { ...diagnosis, local_readback: readback, verification: verification(readback), execution: { status: "blocked", reason: "trusted-writer-not-connected" } };
+  return { ...diagnosis, local_readback: readback, verification: verification(readback, usage), execution: { status: "blocked", reason: "trusted-writer-not-connected" } };
 }
 
 function captureHandoffInput(kind, value, code) {

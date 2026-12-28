@@ -146,6 +146,7 @@ source and installed-file readback, **not** host activation/loading or behavior.
 Apply the [effect/window standard](../standards/maintenance.md#select-the-effect-and-its-consumer-window)
 to target consumers, unknown windows and separate loaded claims. Read the returned
 backup, phase and Git/install evidence before any retry.
+For post-update verification follow the [fresh session check](maintenance/README.md#fresh-session-check).
 This command does not publish remote refs, integrate divergent branches, push,
 delete branches or manage other products; its source change is only the local
 fast-forward described above.

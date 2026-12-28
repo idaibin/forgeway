@@ -79,7 +79,7 @@ function help() {
       "forgeway frontend report [--input <run.json>] [--expect-source-head <full-git-sha>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",
       "forgeway maintenance doctor --source-root <package-root>",
-      "forgeway maintenance doctor --installed-root <installation> [--source-root <package-root>] [--summary]",
+      "forgeway maintenance doctor --installed-root <installation> [--source-root <package-root>] [--session-log <absolute-rollout.jsonl>] [--summary]",
       "forgeway maintenance doctor --config <private-config.json> --source-id <registered-id>",
       "forgeway maintenance plan --task <existing-task.json> --source-root <checkout>",
       "forgeway maintenance config-template",

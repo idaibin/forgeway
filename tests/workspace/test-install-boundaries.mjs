@@ -5,18 +5,24 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { applyInstall, distributionFiles, installSkill, prepareInstall, recoverInstall } from "../../skills/forgeway/scripts/install-skill.mjs";
 
 const installer = new URL("../../skills/forgeway/scripts/install-skill.mjs", import.meta.url).href;
 const local = new URL("../../skills/forgeway/tooling/maintenance/local.mjs", import.meta.url).href;
 const cli = new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url);
 const posix = { skip: process.platform === "win32" };
-async function fixture(t) {
+async function fixture(t, { validator = false } = {}) {
   const root = await mkdtemp(path.join(await realpath(tmpdir()), "fwib-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = path.join(root, "source"), target = path.join(root, "target");
   await mkdir(path.join(source, "product"), { recursive: true });
   const manifest = { name: "forgeway", version: "1.0.0", files: ["SKILL.md", "product/foundation.md"] };
+  if (validator) {
+    manifest.files.push("tooling/validate.mjs");
+    await mkdir(path.join(source, "tooling"));
+    await writeFile(path.join(source, "tooling/validate.mjs"), "fixture only");
+  }
   await writeFile(path.join(source, "package.json"), JSON.stringify(manifest));
   await writeFile(path.join(source, "SKILL.md"), "managed entry\n");
   await writeFile(path.join(source, "product/foundation.md"), "foundation\n");
@@ -324,6 +330,108 @@ test("local doctor separates installation, session evidence and native load in b
   await assert.rejects(f.doctor(null, { "source-root": [f.source], summary: true }), /MAINTENANCE_INPUT_INVALID/);
   await assert.rejects(f.doctor(null, { ...flags, summary: ["yes"] }), /MAINTENANCE_INPUT_INVALID/);
   await f.unchanged();
+});
+
+async function sessionFixture(t) {
+  const f = await fixture(t, { validator: true });
+  const id = "11111111-1111-1111-1111-111111111111", turn = "22222222-2222-2222-2222-222222222222";
+  const filename = path.join(f.root, "rollout-fixture-" + id + ".jsonl");
+  const entry = path.join(f.target, "SKILL.md"), validator = path.join(f.target, "tooling/validate.mjs");
+  const key = JSON.stringify(["host", "host", entry]);
+  // The host timestamps have millisecond precision. Start after the installer's final write.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const now = Date.now(), timestamp = new Date(now).toISOString();
+  const event = payload => ({ type: "event_msg", payload });
+  const command = (cmd, output) => event({ type: "item_completed", thread_id: id, turn_id: turn,
+    started_at_ms: now, completed_at_ms: now, item: { type: "CommandExecution", command: ["/bin/zsh", "-lc", cmd],
+      status: "completed", exit_code: 0, aggregated_output: output } });
+  const records = [
+    { type: "session_meta", payload: { id, session_id: id, originator: "Codex Desktop", source: "vscode", timestamp } },
+    event({ type: "task_started", turn_id: turn }),
+    { type: "world_state", payload: { full: true, state: { host_skills: { version: 1, instructionsSent: true,
+      entries: { [key]: { shown: true, fingerprint: "catalog-only" } } } } } },
+    { type: "turn_context", payload: { turn_id: turn } },
+    { type: "response_item", payload: { text: "private fixture body" } },
+    command('cat "' + entry + '"', "managed entry\n"),
+    command('node "' + validator + '" --all', JSON.stringify({ ok: true, schemas: 2, validated_cases: 3, errors: [] }))
+  ];
+  async function check(edit = () => {}, { file = filename, thread = id, tail = "" } = {}) {
+    const rows = structuredClone(records);
+    edit(rows);
+    const data = rows.map(row => JSON.stringify(row)).join("\n") + "\n" + tail;
+    await writeFile(filename, data);
+    const run = spawnSync(process.execPath, [fileURLToPath(cli), "maintenance", "doctor", "--installed-root", f.target,
+      "--session-log", file, "--summary"], { env: { ...process.env, CODEX_THREAD_ID: thread }, encoding: "utf8", timeout: 8000 });
+    assert.equal(run.status, 3, run.stderr || run.stdout);
+    assert.equal(run.stderr, "");
+    assert.doesNotMatch(run.stdout, /private fixture body|catalog-only|managed entry|rollout-fixture/);
+    assert.ok(!run.stdout.includes(id));
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.authorizes_execution, false);
+    assert.ok(report.gaps.includes("loaded-unverified"));
+    assert.equal(report.verification.native_load.status, "Not verified");
+    assert.equal(await readFile(filename, "utf8"), data);
+    return report.verification;
+  }
+  return { ...f, check, event, key, filename, turn };
+}
+
+test("desktop session records independent observations, never a native receipt", posix, async t => {
+  const { check, unchanged, key, turn, event } = await sessionFixture(t);
+  const verified = await check();
+  assert.equal(verified.installation.status, "observed-matching-ledger");
+  assert.equal(verified.discovery.status, "recorded");
+  assert.equal(verified.entry_read.status, "recorded");
+  assert.deepEqual(verified.capability, { status: "recorded", schemas: 2, validated_cases: 3 });
+  assert.match(verified.session_ref, /^[a-f0-9]{64}$/u);
+  assert.equal(verified.native_load.reason, "loaded-reader-unavailable");
+  const hidden = await check(rows => { rows[2].payload.state.host_skills.entries[key].shown = false; });
+  assert.equal(hidden.discovery.status, "Not verified");
+  assert.equal(hidden.entry_read.status, "recorded");
+  const split = await check(rows => {
+    rows[5].payload.item.aggregated_output = "managed entry";
+    rows[6].payload.item.exit_code = 1;
+  });
+  assert.equal(split.discovery.status, "recorded");
+  assert.equal(split.entry_read.status, "Not verified");
+  assert.equal(split.capability.status, "Not verified");
+  for (const change of [
+    rows => { rows[5].payload.turn_id = "other"; rows[6].payload.thread_id = "other"; },
+    rows => { rows[5].payload.item.command[2] += " | cat"; rows[6].payload.item.aggregated_output = '{"ok":true}'; },
+    rows => { rows[5].payload.item.command[2] = "cat /other/SKILL.md"; rows[6].payload.item.status = "failed"; },
+    rows => { rows[5].payload.started_at_ms = 0; rows[6].payload.item.command[2] += " --extra"; },
+    rows => { rows.push(event({ type: "task_complete", turn_id: turn })); },
+    rows => { rows.push(event({ type: "task_started", turn_id: turn }), rows[3]); }
+  ]) {
+    const result = await check(change);
+    assert.equal(result.entry_read.status, "Not verified");
+    assert.equal(result.capability.status, "Not verified");
+  }
+  await unchanged();
+});
+
+test("desktop session fails closed on stale, unrelated, partial and redirected inputs", posix, async t => {
+  const { check, filename, root, target, unchanged } = await sessionFixture(t);
+  const link = path.join(root, path.basename(filename).replace("fixture", "linked"));
+  await symlink(filename, link);
+  for (const result of [
+    await check(rows => { rows[0].payload.timestamp = "2000-01-01T00:00:00Z"; }),
+    await check(rows => { rows[0].payload.session_id = "other"; }),
+    await check(rows => { rows[3].payload.turn_id = "other"; }),
+    await check(rows => { rows[0].payload.originator = "Other"; }),
+    await check(undefined, { thread: "" }), await check(undefined, { file: link }),
+    await check(undefined, { tail: '{"private fixture body"' })
+  ]) {
+    for (const key of ["discovery", "entry_read", "capability"]) assert.equal(result[key].status, "Not verified");
+  }
+  const { maintenanceCommand } = await import("../../skills/forgeway/tooling/maintenance/index.mjs");
+  for (const flags of [{ "source-root": [root], "session-log": [filename] },
+    { "installed-root": [target], "session-log": ["relative.jsonl"] },
+    { "installed-root": [target], "session-log": [filename, filename] }])
+    await assert.rejects(maintenanceCommand("doctor", flags, ["maintenance", "doctor"]), /MAINTENANCE_INPUT_INVALID/);
+  await unchanged();
+  await writeFile(path.join(target, "SKILL.md"), "changed");
+  assert.equal((await check()).discovery.reason, "session-ledger-unverified");
 });
 
 test("doctor binds a fresh host observation without granting activation, ownership or source trust", async t => {

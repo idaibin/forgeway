@@ -93,9 +93,36 @@ cooperative deadline cannot interrupt synchronous host code.
 
 Matching observations establish loaded identity only. Behavior, source
 authentication, ownership and activation require independent evidence.
-No production Codex loading adapter is bundled. Run
+No production Codex native receipt reader is bundled. Run
 `node --test tests/workspace/test-install-boundaries.mjs` at the repository
 root for the synthetic host and standalone controls.
+
+### Fresh session check
+
+After an authorized update, use a new Codex Desktop session without restarting
+the client. Check the actual model, effort, workspace and host-listed entry.
+In that session's active turn, run these as **three separate commands**, replacing
+each placeholder with a literal absolute path (the source is the package root).
+
+```sh
+cat "<installation>/SKILL.md"
+node "<installation>/tooling/validate.mjs" --all
+node "<installation>/tooling/forgeway.mjs" maintenance doctor --installed-root "<installation>" --source-root "<checkout>/skills/forgeway" --session-log "<current-rollout.jsonl>" --summary
+```
+
+The optional reader selects only the named `rollout-…-<thread>.jsonl` matching
+the host's `CODEX_THREAD_ID` and Desktop metadata. It never scans history or
+prints log text. Select only an authorized current file. Symlinks, unstable or
+incomplete reads, files over 32 MiB, more than 100,000 records, configured
+exclusions and sessions predating installed files or ledger leave usage unverified.
+
+`recorded` means a local record for this turn (`session_ref` hashes thread and
+turn). Check the host catalog's exact shown path, a successful full entry read
+matching installed bytes and a successful nonempty built-in validation separately.
+Only literal POSIX shell commands above qualify. Run any feature-specific cases
+separately. Local transcripts and identifiers can be edited. They never establish
+native loading, even if all three checks pass. On a missing record check the
+selected turn and completed commands before retrying the read-only diagnosis.
 
 ## Periodic version review
 
