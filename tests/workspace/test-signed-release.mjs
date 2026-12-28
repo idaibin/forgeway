@@ -39,7 +39,10 @@ test("release requires a pinned SSH signer and exact repository, snapshot, tag a
   const name = "forgeway-" + revision;
   const ref = "refs/tags/" + name;
   const body = `Forgeway release v1\nrepository ${repository}\nsnapshot-sha256 ${snapshot_sha256}\n`;
-  run("tag", "-s", name, "-m", body);
+  assert.throws(() => verify());
+  run("tag", "-a", name, "-m", body);
+  assert.throws(() => verify());
+  run("tag", "-fs", name, "-m", body);
   const oid = run("rev-parse", ref);
   run("config", "gpg.ssh.program", "/usr/bin/false");
   assert.deepEqual(verify(), { verified: true, identity: repository, revision, snapshot_sha256, evidence_ref: "git-tag:" + oid });

@@ -249,6 +249,7 @@ try {
     assert.equal(inspect().installation_status, "Not verified");
     runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.before);
     assert.equal(inspect().tracking_status, "Not verified");
+    runGit(f.checkout, "update-ref", "refs/remotes/origin/main", f.fixed);
     const name = "scripts/install-skill.mjs";
     dist.files[name].mode ^= 0o100;
     assert.equal(inspect().status, "Not verified");
@@ -265,9 +266,14 @@ try {
         return Response.json({ ref: "refs/heads/main", object: { type: "commit", sha: f.fixed } });
       };
       assert.equal((await checkRemoteMain(local)).status, "observed");
+      assert.equal(runGit(f.checkout, "tag", "--list"), "");
       const online = await doctor(null, { "check-remote": true, summary: true });
+      assert.equal(online.provenance.git.tracking_status, "observed");
+      assert.equal(online.provenance.git.installation_status, "observed");
       assert.equal(online.provenance.remote.status, "observed");
+      assert.equal(online.verification.installation.source_match, true);
       assert.equal(online.provenance.publisher.status, "Not verified");
+      assert.equal(online.authorizes_execution, false);
       assert.ok(online.gaps.includes("source-unverified"));
       assert.equal((await checkRemoteMain({ ...local, revision: f.before })).reason, "remote-main-mismatch");
       globalThis.fetch = async () => { throw new Error("offline"); };
@@ -296,6 +302,7 @@ try {
     assert.equal(lock.packages[""].version, "1.0.1");
     assert.ok(!(await readdir(f.target)).includes("obsolete.md"));
     const ledger = JSON.parse(await readFile(path.join(f.target, ".forgeway-install.json")));
+    assert.equal(ledger.source.authentication, "host-verification-required");
     assert.equal(ledger.source.declared_identity.commit_sha, f.fixed);
     assert.equal(ledger.source.declared_identity.package_path, f.prefix);
     const receipt = JSON.parse(await readFile(path.join(f.backupDirectory, "receipt.json")));
@@ -313,10 +320,14 @@ try {
     await updated(f, await sync(f, selectRoot ? f.checkout : f.source));
   }
   const cliFixture = await fixture("nested-default-cli");
+  // A remote tag must neither be fetched by branch sync nor become publisher proof.
+  const releaseRef = "forgeway-" + cliFixture.fixed;
+  runGit(cliFixture.remote, "tag", releaseRef, cliFixture.fixed);
   const cli = spawnSync(process.execPath, [path.join(cliFixture.source, "scripts/install-skill.mjs"), "--sync", "--target", cliFixture.target, "--backup-dir", cliFixture.backupDirectory], { encoding: "utf8", timeout: 20000 });
   assert.ifError(cli.error);
   assert.equal(cli.status, 0, cli.stderr);
   await updated(cliFixture, JSON.parse(cli.stdout));
+  assert.equal(runGit(cliFixture.checkout, "tag", "--list", releaseRef), "");
 
   const dirty = await fixture("dirty-outside-package");
   await writeFile(path.join(dirty.checkout, "repository-note.txt"), "preserve local change\n");
