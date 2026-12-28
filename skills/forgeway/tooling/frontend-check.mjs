@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { catalog, inside, localProfiles, requireInput } from "./frontend-catalog.mjs";
+import { catalog, group, inside, localProfiles, requireInput } from "./frontend-catalog.mjs";
 import { syncWorkspaceGuidance } from "./workspace.mjs";
 
 function regular(file) {
@@ -26,11 +26,45 @@ export function missingTest(workspace, check) {
 }
 
 function visible(text) {
-  return text.replace(/<!--[\s\S]*?-->/g, "").replace(/^```[^\n]*\n[\s\S]*?^```.*$/gm, "");
+  return text.replace(/^<!-- forgeway:rules sha256=.*?-->[\s\S]*?^<!-- forgeway:rules:end -->/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, "").replace(/^ *(```|~~~)[^\n]*\n[\s\S]*?^ *\1.*$/gm, "");
+}
+
+// Only direct mandates and the old sequence of inline commands. Leave
+// conditional prose, negations and bare command lists to human review.
+function forcedReview(text) {
+  const mandate = /^(?:[-*]\s+)?(?:前端|代码|纯?静态)?审查时?(?:必须|一律|默认|自动)?(?:执行|运行|跑)\s*$/;
+  const run = /`?(?:forgeway\s+)?frontend\s+(test|review)(?:\s+--[\w-]+(?:[ =][\w./-]+(?:,[\w./-]+)*)?)*`?$/;
+  for (const sentence of text.split(/[。；;\n]/)) {
+    // Split only the prose preceding the command. Selectors can contain commas.
+    const match = run.exec(sentence.trimEnd());
+    if (!match) continue;
+    const clauses = sentence.slice(0, match.index).split(/[,，]/).map(s => s.trim());
+    const last = clauses.pop();
+    if (clauses.every(c => c.endsWith("`")) && mandate.test(last)) return match[1];
+  }
 }
 
 function links(text) {
   return [...text.matchAll(/\[[^\]\n]*\]\(([^)#\n]+)(?:#[^)]*)?\)/g)].map(m => m[1]);
+}
+
+// A sibling suite or a mapping in another app cannot cover the selected case.
+export function missingRequired(app, rows = app.rows, checks = app.checks, requested = () => true) {
+  const issues = [];
+  for (const [id, files] of Object.entries(app.requiredChecks ?? {})) {
+    if (!requested(id)) continue;
+    if (!rows.some(row => row.id === id)) {
+      if (!app.rows.some(row => row.id === id))
+        issues.push(app.app + ": unknown required case " + id);
+      continue;
+    }
+    for (const file of files) {
+      if (!checks.some(check => check.groups.includes(group(id)) && check.files.includes(file)))
+        issues.push(`${app.app}: --id ${id} does not select ${file}`);
+    }
+  }
+  return issues;
 }
 
 export function projectCheck(workspace) {
@@ -56,13 +90,14 @@ export function projectCheck(workspace) {
       rules.push({ path: name, status });
       if (status !== "current") issues.push(name + ": " + status);
     }
-    if (!reachable.has(agent)) continue;
     const text = visible(raw);
+    const command = forcedReview(text);
+    if (command) issues.push(name + ": exclude static reviews from frontend " + command);
+    if (!reachable.has(agent)) continue;
     const targets = links(text).map(link => resolve(path, link));
     for (const target of targets) reachable.add(target);
     if (!targets.includes(file)) continue;
     entries.push(name);
-
   }
   if (!rules.some(rule => reachable.has(resolve(top, rule.path)))) issues.push("Missing reachable managed rules");
   if (!entries.length) issues.push("No AGENTS.md link from repository root to " + relative(top, file));
@@ -72,6 +107,7 @@ export function projectCheck(workspace) {
       const missing = missingTest(workspace, check);
       if (missing) issues.push(app.app + ": missing or non-local test " + missing);
     }
+    issues.push(...missingRequired(app));
     return { app: app.app, templates: app.rows.length, checks: app.checks.length };
   });
   return { valid: !issues.length, issues, rules, entries, profile: relative(top, file), selection };
@@ -102,6 +138,8 @@ function parentCheck(root, member) {
       if (member && !children.some(link => dirname(resolve(root, link)) === member)) return;
       const issues = [], projects = [];
       if (existsSync(resolve(root, "AGENTS.override.md"))) issues.push("Parent guidance overridden");
+      const command = forcedReview(text);
+      if (command) issues.push("Parent AGENTS.md: exclude static reviews from frontend " + command);
       for (const link of new Set(children)) {
         const path = dirname(resolve(root, link));
         if (path === root || !inside(root, path) || !regular(resolve(root, link)) || !existsSync(resolve(path, ".git"))) {

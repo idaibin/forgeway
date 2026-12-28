@@ -2,9 +2,9 @@
 
 ## 回归范围
 
-由 AI 按任务范围选择项目原生命令或宿主工具；以下 Forgeway 命令为显式选用的辅助入口。以实际加载的 Skill 根目录下的 `node tooling/forgeway.mjs` 为入口，工作目录为目标项目。以下用 `forgeway` 简写。
+按任务范围选择项目原生命令或宿主工具。以下辅助命令以目标项目为工作目录，用 `forgeway` 简写实际加载的 Skill 下的 `node tooling/forgeway.mjs`。**纯静态审查不跑测试**，可用 `check` 和 `plan` 只读核对。`test` 和 `review` 都会运行测试，须已获运行授权。
 
-点名原生测试文件时，计划和执行都用 `--file` 跑完整文件。涉及关联回归时显式选用此入口时，两步都加 `--related`，由 CLI 展开包含该文件的已登记套件。核对两步的 `scope` 和 `checks[].files`，若误跑单文件，按 `excludedRelatedFiles` 复核并补齐。未限定用例名时不按标题截选。要求不改项目文件时，可运行仅在系统临时目录创建并清理样例的测试，明确禁止临时写入时遵从限制并报告缺口。
+点名原生测试文件时，计划和执行都用 `--file` 选完整文件。涉及关联回归时，两步都加 `--related`，展开包含该文件的已登记套件。核对两步的 `scope` 和 `checks[].files`，若误跑单文件，按 `excludedRelatedFiles` 复核并补齐。未限定用例名时不按标题截选。已授权测试但要求不改项目文件时，可在系统临时目录创建并清理样例，明确禁止临时写入时遵从限制并报告缺口。
 
 1. 可先运行 `frontend plan`，默认按改动选例。核对目标版本、调用方、触发分组和可执行文件。未动代码用 `--file` 预选，已提交的范围用 `--base <ref>` 指定任务基线。补上同角色副本、运行端与间接依赖。工作区干净时按任务改用 `--file`、`--group` 或指定基线。只有[分级验证](../standards/evidence.md#incremental-verification-and-stopping)要求全量时才用 `--all`；正式发版前还须核对项目原生全量回归和产物验收。零匹配须复核，不能算通过。
 2. 收尾按相同范围核对实际结果，直接复用已有且仍有效的证据，仅补未覆盖、已失效或上轮失败的范围。优先复用项目原生测试或获准的宿主工具；如显式选用 `frontend test` 或 `frontend review`，它们会重新选例并执行已登记的 Node 脚本。浏览器映射需另行显式加 `--browser`，不因读到映射就启动浏览器、服务或真实账号流程。执行前核对可信来源、授权与环境；缺少证据就单列。
@@ -38,9 +38,9 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
 
 `forgeway frontend check` 只读核对受管规则版本、仓库入口到项目用例的链接、各应用用例数及测试文件，不运行项目脚本。接入不完整时返回 3。已配置项目的 `plan`、`test`、`review` 自动附带 `registration`，问题列入 `gaps`，结合实际选例和执行结果核实。
 
-将项目用例的相对链接放在可达 `AGENTS.md` 的受管段外，不要求写入工具命令。子目录维护时，从仓库入口链接过去。对含项目配置的目录执行 `workspace guidance --apply --expect <sha256>` 会回读写入内容并返回 `frontend` 校验结果。校验失败时规则可能已写入，先检查 `applied` 和 `frontend.issues`。
+将项目用例的相对链接放在可达 `AGENTS.md` 的受管段外，不要求写入工具命令。子目录维护时，从仓库入口链接过去。检查会提示“审查跑 `forgeway frontend review`”这类无条件执行指令，其他表述仍需人工核对。对含项目配置的目录执行 `workspace guidance --apply --expect <sha256>` 会回读写入内容并返回 `frontend` 校验结果。校验失败时规则可能已写入，先检查 `applied` 和 `frontend.issues`。
 
-非 Git 父目录在 `AGENTS.md` 中写入 `forgeway frontend check`，用 Markdown 相对链接指向各直接子仓的 `AGENTS.md`。在已链接子仓内选例或执行时，CLI 自动只读检查这些仓库，结果见 `parent`，问题列入 `gaps`。也可在父目录用 `--file` 指向同一子仓内的文件。每次只执行目标仓的测试。
+非 Git 父目录在 `AGENTS.md` 中写入 `forgeway frontend check`，用 Markdown 相对链接指向各直接子仓的 `AGENTS.md`。父目录的审查指令也接受上述检查。在已链接子仓内选例或执行时，CLI 自动只读检查这些仓库，结果见 `parent`，问题列入 `gaps`。也可在父目录用 `--file` 指向同一子仓内的文件。每次只执行目标仓的测试。
 
 ## 选例范围
 
@@ -52,7 +52,9 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
 
 `--file` 可重复，接受仓库相对路径、源码根相对路径或源码内绝对路径，与 `--changed` 同用时追加影响。源码根为 `apps/web` 时，`apps/web/src/Card.vue` 和 `src/Card.vue` 在 `basis.changed` 中合并为 `src/Card.vue`。用 `--summary --compact` 核对路径、`selection` 和 `checks`。用 `--app` 限定应用。指定 ID、分组或全量时单独使用，逗号分隔。跨应用共用的文件须覆盖全部调用方。
 
-增量计划若因未知影响或间接推断而扩到某应用的全部原生套件（两套及以上），会标明范围，`test` / `review` 不会直接运行该应用的套件。先核对变更文件和既有证据，用项目原生入口或显式 `--file`、`--group`、`--id` 收窄；确认确需全量才用 `--all`。共享变更仍列出全部候选，不静默丢用例。共用前置脚本或部分测试文件的变更，不能当作全部测试文件都直接变更。
+按实际选中的套件判断范围。若间接选中某应用的全部原生套件（去重后至少两套），`plan` 标出 `native_scope: full`，`test` 和 `review` 跳过该应用并保留缺口。共享前置脚本变化、`--id`、`--group` 和 `--related` 同样适用。先核对影响与可复用证据，按需缩小范围。全部直接点名或直接变更的测试文件可按原范围执行。
+
+确认需要全量回归时用 `--all`。仅需保留指定业务用例但确需全部原生套件时，可对上述三种显式选例加 `--confirm-full-native`，按应用核对 `confirmed-full`。此参数不接受按源码改动自动推断的范围，不授予执行或浏览器权限。
 
 ## 项目配置
 
@@ -69,6 +71,7 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
       "cases": [
         {"id":"LOCAL-01","title":"入口","steps":"首次进入再返回","expect":"入口可达且返回一次","evidence":"录态"}
       ],
+      "requiredChecks": {"CAR-16":["unit/carousel.test.mjs"]},
       "checks": [
         {"groups":["CAR","LOCAL"],"files":["unit/carousel.test.mjs"]}
       ]
@@ -79,7 +82,9 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
 
 - `sourceRoot` 是测试目录的祖先。应用 `paths` 为相对该根的专属目录前缀，其他路径共享。通用项默认加入，能力项由 `include` 引用，`notes` 补项目合同，`cases` 只放专属编号。将需要随本应用每次改动检查的专属组列入 `always`，例如 `["LOCAL"]`。共用编号只能补充，不能覆盖通用断言。
 - `checks` 只登记测试目录内的 Node 原生测试文件。按组触发，保持项目 Node 版本和原依赖。默认工作目录是配置所在目录，`runFromRoot: true` 改为源码根。`sourceRootEnv` 可指定以 `_SOURCE_ROOT` 结尾的源码绑定变量名。浏览器套件标 `browser: true`，可通过 `browserSetup` 指向本测试目录的 `scripts/*.mjs` 初始化文件。新入口先在可信项目中审查。未经验证的远端脚本和命令字符串不属于配置。
+- 可选的 `requiredChecks` 只列关键用例和必选文件。`check` 核对同一应用的 `--id` 是否逐一命中。按编号或分组选例时，在指定应用内分别核对所选编号或组的必选项，其他应用的同名用例不能代替。缺失用例或其必选文件会随选例进入 `basis.missing_required_checks`，其余套件通过时 `test`、`review` 和 `report` 仍返回 3。点名测试文件只核该范围。新报告通过 `basis.scope_sha256` 核对 `scope` 内容及字段是否存在，旧报告另查原始命令。用 `plan --file <源码路径>` 另核实际触发和原故障断言。
 - CLI 只向标准输出返回 JSON。`--summary` 仅供浏览。完整结果中的 `checks` 按套件记录退出码与 TAP 统计，`results` 初始均为 `NOT RUN`。逐例替换默认行，保留 `app`、`id`，将 `variant` 改为可区分端、入口和样本的值，多个变体分别列行。PASS、FAIL 需 `actual` 及非空 `evidence` 引用数组，BLOCKED、N/A 需 `reason`。report 读完整 JSON 文件或标准输入，校验编号、分母和必填字段，证据真实性仍需回读。没有额外常驻进程或结果账本。
 - `basis.native_inputs_sha256` 只绑定本次选中的原生测试和浏览器前置脚本在计划或执行前的文件内容。同一提交下修改这些文件也要重新核对；未选文件、间接依赖和业务代码另查。缺失、不可读或非本地文件列入 `unavailable_native_inputs`，不等同于空文件。
 - 只编辑产品实例 `results`。原生检查不得手填 N/A 或替换成其他轮次的结果。`report` 核对应用、运行方式、文件及登记组的清单摘要，并将原生命令、基线和实际回执一并校验。摘要用于检出误改和错配，不是签名。缺其中一项返回 2；两项均无的旧版仍检查计数和执行信息，标记 `native_plan: legacy-unbound`，保留失败，不能确认原生通过。
+- `report` 从现有结果逐次计算 `summary.first_outstanding`，分别给出首个未跑、失败和受阻实例的应用、编号和变体。回到原记录核对依赖，继续能独立运行的获准项。缺少某个实例状态不代表原生套件已通过。
 - 退出码 0 表示命令完成，1 表示有失败，2 表示参数、配置或输入错误，3 表示执行受阻或没有可运行的映射。`report` 对空计划、未执行的实例或套件也返回 3。无原生映射的 `plan` 可单独汇总手工验收；`test` 和 `review` 无原生执行时补手工通过仍返回 3。

@@ -4,7 +4,7 @@ import { closeSync, constants, openSync, readFileSync, readSync } from "node:fs"
 import { resolve, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { changes, affected, filesOnly, group, requireInput } from "./frontend-catalog.mjs";
-import { frontendCheck, inspectNativeFile, missingTest, nativeInputs, prepareFrontend, projectCheck } from "./frontend-check.mjs";
+import { frontendCheck, inspectNativeFile, missingRequired, missingTest, nativeInputs, prepareFrontend, projectCheck } from "./frontend-check.mjs";
 
 const schema = "forgeway-frontend/1";
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -12,6 +12,8 @@ const statuses = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "N/A"];
 const list = str => str === undefined ? [] : str.split(",").map(x => x.trim());
 const key = c => c.app + "/" + c.id;
 const suiteIdentity = (browser, files) => JSON.stringify([!!browser, [...new Set(files)].sort()]);
+// Empty input cannot be the JSON encoding of an explicitly supplied scope.
+const scopeDigest = scope => digest(scope === undefined ? "" : JSON.stringify(scope));
 const checksDigest = checks => digest(JSON.stringify(checks.map(({ app, browser, files, groups }) =>
   [app, browser, files, groups])));
 const resultDigest = ({ action, basis, checks }) => digest(JSON.stringify([action, basis, checks]));
@@ -45,7 +47,8 @@ function select(workspace, options, paths) {
   const ids = list(options.id);
   const apps = list(options.app);
   const explicit = options.all || groups.length || ids.length;
-  const cases = [], checks = [], selection = [];
+  const cases = [], checks = [], selection = [], missing = [];
+  const requested = id => ids.length ? ids.includes(id) : !groups.length || groups.includes(group(id));
   const targets = nativeTargets(workspace, options, paths, apps);
   const excludedRelatedFiles = new Set();
   // A profile can change shared checks and callers even alongside an app-only diff.
@@ -69,11 +72,6 @@ function select(workspace, options, paths) {
       ? options.all || groups.includes(group(c.id)) || ids.includes(c.id)
       : !impact || impact.has(group(c.id)));
     const selected = new Set(picked.map(c => group(c.id)));
-    if (!picked.length) continue;
-    const entry = { app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
-      groups: [...selected], count: picked.length };
-    selection.push(entry);
-    cases.push(...picked);
     const suites = new Map();
     for (const check of mapped) {
       const match = check.groups.filter(g => selected.has(g));
@@ -91,10 +89,19 @@ function select(workspace, options, paths) {
       if (prior) prior.groups = [...new Set([...prior.groups, ...match])];
       else suites.set(identity, { app: app.app, files, groups: match, browser });
     }
-    // Shared setup identifies affected suites, but is not a direct change to each test suite.
-    if (!explicit && !targets && suites.size > 1 &&
+    // A requested case can be absent here even if another app has the same ID.
+    // File targets only claim the named files or their registered suites.
+    if (!targets) missing.push(...missingRequired(app, picked, [...suites.values()], requested));
+    if (!picked.length) continue;
+    const entry = { app: app.app, mode: explicit ? "requested" : impact ? "changed" : "conservative",
+      groups: [...selected], count: picked.length };
+    selection.push(entry);
+    cases.push(...picked);
+    // Direct changes are determined by file path, even when impact is unknown.
+    if (!options.all && suites.size > 1 &&
       app.checks.every(check => suites.has(suiteIdentity(check.browser, check.files))) &&
-      (!impact || !app.checks.every(check => check.files.every(changedNative)))) entry.native_scope = "full";
+      !app.checks.every(check => check.files.every(changedNative)))
+      entry.native_scope = options["confirm-full-native"] ? "confirmed-full" : "full";
     checks.push(...suites.values());
   }
   for (const app of apps) requireInput(workspace.apps.some(a => a.app === app), "Unknown app: " + app);
@@ -102,7 +109,7 @@ function select(workspace, options, paths) {
   for (const g of groups) requireInput(cases.some(c => group(c.id) === g), "Unavailable group: " + g);
   const scope = targets && (options.related ? { mode: "related" }
     : { mode: "test-files", excludedRelatedFiles: [...excludedRelatedFiles], forRelatedRegression: "--related" });
-  return { cases, checks, selection, scope };
+  return { cases, checks, selection, scope, missing };
 }
 
 // Explicit selectors can skip Git diff entirely. Fingerprint the selected
@@ -175,6 +182,8 @@ function validateNativeReport(report, native) {
     Object.keys(recorded).length === Object.keys(native).length &&
     Object.entries(native).every(([status, count]) => recorded[status] === count), "Native counts changed");
   if (basis.checks_sha256 !== undefined || native_result_sha256 !== undefined) {
+    if (basis.scope_sha256 !== undefined)
+      requireInput(scopeDigest(report.scope) === basis.scope_sha256, "Native file scope changed");
     requireInput(basis.checks_sha256 === checksDigest(checks), "Native selection changed");
     requireInput(native_result_sha256 === resultDigest(report), "Native result does not match this run");
   }
@@ -259,7 +268,7 @@ export function frontendCommand(action, args) {
   const { values: options } = parseArgs({ args, options: {
     ...action === "report" ? { input: value, "expect-source-head": { ...value, multiple: true } } : {
       changed: flag, all: flag, group: value, id: value, app: value, base: value,
-      profile: value, file: { ...value, multiple: true }, related: flag, browser: flag
+      profile: value, file: { ...value, multiple: true }, related: flag, browser: flag, "confirm-full-native": flag
     }, compact: flag, summary: flag
   } });
   if (action === "report") {
@@ -269,38 +278,50 @@ export function frontendCommand(action, args) {
     const input = JSON.parse(readFileSync(options.input ?? 0, "utf8"));
     const summary = summarize(input);
     validateNativeReport(input, summary.native);
+    // Keep each status independently addressable, even if a blocked variant
+    // comes first. Recompute from the existing rows, never from a saved hint.
+    for (const { app, id, variant, status } of input.results) {
+      if (["NOT RUN", "FAIL", "BLOCKED"].includes(status))
+        (summary.first_outstanding ??= {})[status] ??= { app, id, variant };
+    }
     if (input.basis.checks_sha256 === undefined) summary.native_plan = "legacy-unbound";
     if (heads) summary.source_head = sourceHeadBinding(input, heads[0].toLowerCase());
     if (summary.source_head && summary.source_head.status !== "match") process.exitCode = 3;
     else if (summary.counts.FAIL || summary.native.FAIL) process.exitCode = 1;
     else if (!summary.templates || (input.action !== "plan" && (!input.checks.length || summary.native_plan)) ||
       summary.counts.BLOCKED || summary.counts["NOT RUN"] ||
-      summary.native.BLOCKED || summary.native["NOT RUN"]) process.exitCode = 3;
+      summary.native.BLOCKED || summary.native["NOT RUN"] || input.basis.missing_required_checks?.length) process.exitCode = 3;
     return { schema_version: schema, scope: input.scope, parent: input.parent, basis: input.basis, summary };
   }
   const filters = [options.all, options.group !== undefined, options.id !== undefined].filter(Boolean);
   requireInput(filters.length <= 1 && !(filters.length && (options.changed || options.base || options.file)),
     "Choose one of --all, --group, --id or change detection");
+  requireInput(!options["confirm-full-native"] || options.id || options.group || options.related,
+    "--confirm-full-native requires --id, --group or --related");
   for (const k of ["group", "id", "base", "profile", "app"]) {
     if (options[k] !== undefined) requireInput(options[k].trim(), "Empty --" + k);
   }
   const { workspace, options: inputs, parent } = prepareFrontend(process.cwd(), options);
   const { paths, revisions } = changes(workspace, inputs);
-  const { cases, checks, selection, scope } = select(workspace, options, paths);
+  const { cases, checks, selection, scope, missing } = select(workspace, options, paths);
   const registration = workspace.file ? projectCheck(workspace) : undefined;
   const gaps = [...(registration?.issues ?? [])];
+  for (const issue of missing) if (!gaps.includes(issue)) gaps.push(issue);
   if (parent) gaps.push(...parent.issues.map(issue => "Parent check: " + issue));
   if (!workspace.file) gaps.push("Generic catalog only. Verify project-specific tests and expectations.");
   if (!cases.length) gaps.push("No matching changes. Check the review base, --file, --group or --all.");
   const basis = {
     revisions, profile: workspace.file ? relative(workspace.root, workspace.file) : null,
+    scope_sha256: scopeDigest(scope),
+    ...(missing.length ? { missing_required_checks: missing } : {}),
     profile_sha256: workspace.file ? digest(readFileSync(workspace.file)) : null,
     cases_sha256: digest(JSON.stringify(cases)), checks_sha256: checksDigest(checks),
     ...nativeBasis(workspace, checks), changed: [...paths.keys()].sort(),
     changes_sha256: digest(JSON.stringify([...paths].sort(([a], [b]) => a.localeCompare(b))))
   };
   const broad = new Map(selection.filter(entry => entry.native_scope === "full").map(({ app }) =>
-    [app, `${app}: inferred scope selects all ${checks.filter(check => check.app === app).length} native suites; review the plan, narrow with --file, --group or --id, or use --all for intentional full regression`]));
+    [app, `${app}: inferred scope selects all ${checks.filter(check => check.app === app).length} native suites; narrow the selection or use --all for intentional full regression` +
+      (options.id || options.group || options.related ? "; use --confirm-full-native to keep these cases after checking the full native scope" : "")]));
   gaps.push(...broad.values());
   for (const check of checks) {
     if (action === "plan") check.status = "NOT RUN";
@@ -319,7 +340,7 @@ export function frontendCommand(action, args) {
   report.native_result_sha256 = resultDigest(report);
   report.summary = summarize(report);
   if (report.summary.native.FAIL) process.exitCode = 1;
-  else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED)) process.exitCode = 3;
+  else if (action !== "plan" && (!checks.length || report.summary.native.BLOCKED || missing.length)) process.exitCode = 3;
   if (options.summary) {
     delete report.results;
     delete report.cases;
