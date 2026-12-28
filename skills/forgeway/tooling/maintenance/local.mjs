@@ -86,6 +86,20 @@ const LOAD_TIMEOUT_MS = 2000;
 const unverifiedLoad = reason => ({ status: "Not verified", reason });
 const identifier = value => text(value) && value.trim() === value;
 
+// Display only. No local usage signal feeds the native collector or its gaps.
+function verification({ installed, source, loaded }) {
+  const missing = { status: "Not verified", reason: "session-not-selected" };
+  return {
+    installation: installed ? {
+      status: installed.status, files: Object.keys(installed.files).length,
+      snapshot_sha256: installed.snapshot_sha256,
+      source_match: source ? source.snapshot_sha256 === installed.snapshot_sha256 : null
+    } : { status: "Not verified", reason: "installation-not-selected" },
+    discovery: missing, entry_read: missing, capability: missing,
+    native_load: loaded
+  };
+}
+
 // Both SDK entry points bind the port before their first asynchronous read.
 // Keep live identity checks separate from the captured call target.
 export function bindLocalInspector(observer) {
@@ -209,7 +223,7 @@ async function inspectBoundInstallation({ sourceRoot, installedRoot, entryPath, 
     };
   } };
   const diagnosis = await inspectMaintenance({ schema_version: VERSION, operation: "diagnose", problem: "Inspect explicitly selected local Forgeway source/installation", scope: ["explicit-local-distribution"], subjects: [{ id: "forgeway", kind: "component", profile: "forgeway-distribution", name: "Forgeway" }] }, { collector, config, configSha256 });
-  return { ...diagnosis, local_readback: readback, execution: { status: "blocked", reason: "trusted-writer-not-connected" } };
+  return { ...diagnosis, local_readback: readback, verification: verification(readback), execution: { status: "blocked", reason: "trusted-writer-not-connected" } };
 }
 
 function captureHandoffInput(kind, value, code) {

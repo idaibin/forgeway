@@ -56,6 +56,14 @@ there is no new generic execution adapter, queue or automatic activation.
 
 ## Read-only host loading evidence
 
+Local distribution reports expose five separate outcomes under `verification`.
+With `--installed-root`, add `--summary` to omit per-file inventories and retain
+the overall status, gaps, dependency and invocation results. `installation` reports
+ledger agreement and a separate content/mode comparison with the selected package
+root (`source_match` is null when omitted). `discovery`, `entry_read` and
+`capability` require session evidence. Only `native_load` mirrors
+`local_readback.loaded`. This display never fills diagnosis gaps or changes exit codes.
+
 A trusted embedding host can call `inspectLocalForgeway({ installedRoot },
 { loadObserver })` or `maintenanceCommand("doctor", flags, positionals,
 { loadObserver })` from `index.mjs`. Only a local distribution diagnosis with

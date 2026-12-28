@@ -297,11 +297,34 @@ async function loadFixture(t) {
 
 function unverified(report, reason) {
   assert.deepEqual(report.local_readback.loaded, { status: "Not verified", reason });
+  assert.deepEqual(report.verification.native_load, report.local_readback.loaded);
   assert.equal(report.subjects[0].loaded.status, "Not verified");
   assert.ok(report.subjects[0].gaps.includes("loaded-unverified"));
   assert.equal(report.authorizes_execution, false);
   assert.equal(report.execution.status, "blocked");
 }
+
+test("local doctor separates installation, session evidence and native load in both views", async t => {
+  const f = await loadFixture(t);
+  const flags = { ...f.flags, "source-root": [f.source] };
+  const report = await f.doctor(null, flags);
+  const summary = await f.doctor(null, { ...flags, summary: true });
+  assert.deepEqual(summary.verification, report.verification);
+  assert.equal(summary.output_view, "summary");
+  assert.equal(summary.local_readback, undefined);
+  assert.equal(summary.status, "partial");
+  assert.equal(summary.authorizes_execution, false);
+  assert.deepEqual(summary.gaps, report.subjects[0].gaps);
+  assert.equal(summary.verification.installation.source_match, true);
+  assert.equal(summary.verification.installation.files, 3);
+  for (const layer of ["discovery", "entry_read", "capability", "native_load"])
+    assert.equal(summary.verification[layer].status, "Not verified");
+  await writeFile(path.join(f.source, "SKILL.md"), "different source");
+  assert.equal((await f.doctor(null, flags)).verification.installation.source_match, false);
+  await assert.rejects(f.doctor(null, { "source-root": [f.source], summary: true }), /MAINTENANCE_INPUT_INVALID/);
+  await assert.rejects(f.doctor(null, { ...flags, summary: ["yes"] }), /MAINTENANCE_INPUT_INVALID/);
+  await f.unchanged();
+});
 
 test("doctor binds a fresh host observation without granting activation, ownership or source trust", async t => {
   const f = await loadFixture(t);
@@ -319,6 +342,8 @@ test("doctor binds a fresh host observation without granting activation, ownersh
   assert.ok(request.request_id);
   response.evidence_ref = "later-edit";
   assert.equal(report.local_readback.loaded.status, "observed");
+  assert.deepEqual(report.verification.native_load, report.local_readback.loaded);
+  assert.equal(report.verification.capability.status, "Not verified");
   assert.equal(report.local_readback.loaded.collector, f.captured.collector);
   assert.equal(subject.loaded.status, "observed");
   assert.equal(subject.loaded.session_id, f.captured.session_id);
