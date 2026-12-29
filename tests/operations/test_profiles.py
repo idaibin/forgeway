@@ -52,6 +52,33 @@ class OperationProfiles(unittest.TestCase):
                     target = (source.parent / link.split("#")[0]).resolve()
                     self.assertTrue(target.is_relative_to(ROOT) and target.is_file(), (source, link))
 
+    def test_simulator_reuse_order(self):
+        device = OPERATIONS / "device"
+        guide = "references/simulator-operations.md"
+        self.assertIn(f"({guide})", (device / "README.md").read_text())
+        evidence = (ROOT / "standards/evidence.md").read_text()
+        self.assertIn(f"../tooling/operations/device/{guide}#reuse-existing-simulators", evidence)
+        text = (device / guide).read_text()
+        section = text.partition("## Reuse existing simulators\n")[2].partition("\n## ")[0]
+        steps = re.findall(r"^\d+\. (.*)", section, re.MULTILINE)
+        self.assertEqual(len(steps), 3)
+        self.assertIn("matching running instance", steps[0])
+        self.assertIn("matching stopped instance", steps[1])
+        self.assertIn("new instance only when authorized", steps[2])
+
+    def test_ios_runtime_filter_before_reuse(self):
+        refs = OPERATIONS / "device/references"
+        guide = (refs / "simulator-operations.md").read_text()
+        policy = " ".join(guide.split("## Reuse existing simulators", 1)[1]
+                          .split("1. Reuse a matching running instance", 1)[0].split())
+        for rule in ("prefer iOS 27.2 (24B114) over iOS 26.5 (23F73)",
+                     "Honor an explicit runtime or compatibility matrix",
+                     "do not silently fall back", "Leave in-progress acceptance on its bound UDID"):
+            self.assertIn(rule, policy)
+        cases = (refs / "eval-cases.md").read_text()
+        self.assertIn("running 26.5 and compatible stopped 27.2", cases)
+        self.assertIn("Explicit iOS 26.5 compatibility case", cases)
+
     def test_workspace_contract(self):
         browser = OPERATIONS / "browser"
         text = " ".join((browser / "references/local-browser-workspaces.md").read_text().split())

@@ -7,6 +7,7 @@ separate product or proof of physical-device, vendor-ROM or long-duration covera
 ## Contents
 
 - [Target and authority](#target-and-authority)
+- [Reuse existing simulators](#reuse-existing-simulators)
 - [Android readiness and artifact identity](#android-readiness-and-artifact-identity)
 - [Background and focus contract](#background-and-focus-contract)
 - [Device operation loop](#device-operation-loop)
@@ -18,13 +19,6 @@ separate product or proof of physical-device, vendor-ROM or long-duration covera
 
 ## Target and authority
 
-Resolve the SDK/tool executable and version, host architecture, AVD name, emulator
-process/port, exact ADB serial, Android API/image variant/ABI and device state.
-Inventory connected devices before mutation. Use `adb -s "$task_serial"` for every
-targeted operation, including capture, pull and shutdown. Never use the first device,
-an unqualified `adb`, or `-e` when multiple emulators could match. A remembered serial
-or port is not ownership proof; rebind after restart, reconnect or target drift.
-
 A linked conversation supplies evidence to inspect, not permission to operate its
 device. Reuse only a currently authorized task-owned device. Provisioning SDKs,
 accepting licenses, creating/starting/replacing AVDs, installing APKs, changing accounts,
@@ -33,7 +27,41 @@ Do not reuse a phone, stop another emulator, run `adb kill-server`, wipe data or
 shared images merely to unblock this task. Existing authorization for the exact
 operation remains valid; do not ask again at a skill handoff.
 
+## Reuse existing simulators
+
+For Android, iOS and HarmonyOS, inventory running and stopped instances before
+starting or creating one. Respect the requested target and check ownership,
+current use, device profile, runtime and account isolation. Leave other tasks'
+devices, sessions and data intact.
+
+For new iOS Simulator tasks, filter by runtime before applying the reuse order.
+Honor an explicit runtime or compatibility matrix. Otherwise, when supported by
+the project and device profile, prefer iOS 27.2 (24B114) over iOS 26.5 (23F73).
+The latter repeatedly crashed Apple's Family app at `+[SpringBoardUI load]` on
+the affected host. A running 26.5 device does not outrank a suitable stopped
+27.2 device. If 27.2 is unavailable, use another verified compatible runtime
+or report the gap; do not silently fall back to the affected build, install a
+runtime or change the requested device model. Leave in-progress acceptance on
+its bound UDID. Reassess this preference after runtime changes using actual
+Family launch and crash evidence. Do not suppress crash reports.
+
+1. Reuse a matching running instance across cases and retries. If it is still
+   booting, wait for readiness with a deadline. An app cold start alone does
+   not require a simulator reboot.
+2. If none is usable, start a matching stopped instance once when authorized.
+   Recheck its identity and readiness before testing.
+3. Create a new instance only when authorized and no existing instance meets
+   the requirements. Record the reason, such as an incompatible runtime or
+   required parallel isolation. A retry alone is not a reason to recreate it.
+
 ## Android readiness and artifact identity
+
+Resolve the SDK/tool executable and version, host architecture, AVD name, emulator
+process/port, exact ADB serial, Android API/image variant/ABI and device state.
+Inventory connected devices before mutation. Use `adb -s "$task_serial"` for every
+targeted operation, including capture, pull and shutdown. Never use the first device,
+an unqualified `adb`, or `-e` when multiple emulators could match. A remembered serial
+or port is not ownership proof; rebind after restart, reconnect or target drift.
 
 Check the current tool's help and the project's supported runtime before using flags.
 List AVDs and inspect actual image/configuration files: an SDK installed-package entry
