@@ -20,6 +20,14 @@ test("only approved layout sections for a layout correction; no frontend catalog
   assert.match(readRules(["ui-layout"]), /父级 SHOULD 使用/u);
   assert.doesNotMatch(readRules(["ui-layout"]), /## Rendered wrapper gate|## BASE ·/u);
 });
+test("implementation and review expose simplicity and component styling requirements", () => {
+  assert.match(readRules(["service"]), /最简实现.*禁止过度封装/su);
+  for (const key of ["ui-component", "ui-layout"]) {
+    const rules = readRules([key]);
+    assert.match(rules, /默认样式.*公开参数.*待用户确认/su);
+    assert.match(rules, /页面覆盖组件样式即使外观相同也不得通过/u);
+  }
+});
 for (const lang of ["rust", "java"]) test("service changes with confirmed " + lang + " profile", () => {
   assert.deepEqual(references(["service", lang]), [
     "standards/code-design.md#service-and-code-boundaries",

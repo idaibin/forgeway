@@ -7,10 +7,8 @@ contracts remain authoritative; these rules do not authorize restructuring a pro
 
 - MUST keep one owner for each business rule, API/data contract and generated output.
   Validate untrusted input at the real boundary; static types are not runtime checks.
-- SHOULD prefer the existing public seam, cohesive modules, small explicit interfaces
-  and dependency direction toward domain rules. Introduce abstraction only for real
-  repeated behavior or variation, not hypothetical reuse. Avoid duplicated contracts,
-  pass-through layers and unrelated cleanup in a bounded change.
+- **最简实现。** 所有业务逻辑和代码逻辑必须用满足已确认需求的最简单、清晰易懂的写法。优先直接复用现有入口，保持模块内聚、接口小而明确、依赖指向业务规则。只为真实重复或实际差异抽象，不复制合同，不顺带清理无关代码。禁止过度封装、纯转发层、重复判断、为假想复用预设扩展点，或为缩短代码堆叠难读的表达式。
+- **不擅加行为。** 禁止自行添加兜底、猜测性兼容、重试、替代数据或额外情形。保留合同要求的错误处理、权限校验和数据保护。审查时逐一核对新增分支和封装解决的实际问题。去掉后仍满足全部要求且更易读的，必须简化后才能通过。
 - MUST make errors and resource ownership explicit: acquisition/release, timeout,
   cancellation and shutdown. Do not swallow failures or blindly retry non-idempotent
   effects; identify the idempotency/transaction boundary when retries are needed.

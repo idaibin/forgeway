@@ -13,6 +13,8 @@ UI 规范和前端开发按[前端任务](tooling/frontend/README.md)选读。�
 
 ## 每次研发任务的执行检查
 
+开发与审查都必须遵守[最简实现](standards/code-design.md#service-and-code-boundaries)。业务和代码逻辑只保留必要步骤，禁止过度封装、擅加兜底和假设分支。涉及统一 UI 组件时，逐处按[组件复用红线](standards/ui-components-and-tokens.md#component-reuse-red-lines)核对默认样式和公开参数。参数不支持时标注“待用户确认”，不得自行改样式。
+
 1. **开工核对。** 从原请求固定目标、验收条件和不可改项。续办先读原任务与证据。核对实际路径生效的 `AGENTS.md`、实现与调用方，有 Git 时核对根目录、工作树、分支、提交及暂存、未暂存和未跟踪改动。只读任务不改文件、Git 或宿主状态。
 2. **运行前核对。** 首次写入、切换对象及每项[交付动作](standards/evidence.md#delivery-readiness-and-recovery)前，将实际目标和影响逐项对回用户授权。提问、计划和上一步成功不授予下一步权限。提交、推送、合并和部署分别核权。依项目合同[复用环境和产物](standards/evidence.md#reuse-one-build-project)，先定[输出位置、限额和替换方式](standards/evidence.md#evidence-volume-and-retention)。补项目规范沿用[项目 AGENTS.md](standards/project-capabilities.md#project-agentsmd)。
 3. **收尾回读。** 日常修改按影响范围[增量验证](standards/evidence.md#incremental-verification-and-stopping)，正式发版前对候选版本做全量回归，已有有效结果直接复用。修复先复验[原失败操作](standards/evidence.md#reported-defect-closure)及相邻反例。按[实际证据](standards/evidence.md)分层说明结果和缺口，核对输出与替换项。按原目标[接续](standards/tasks-and-implementation.md#task-continuity)其余可做项，交回或受阻只更新相应验收项。
