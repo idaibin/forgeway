@@ -56,7 +56,8 @@ class OperationProfiles(unittest.TestCase):
         guide = OPERATIONS / "device/references/simulator-operations.md"
         section = guide.read_text().split("## Device ownership and Mock packages")[1].split("## ")[0]
         for marker in ("Android, HarmonyOS and iOS", "exclusive", "cleanup", "APK", "HAP",
-                       "resource hashes", "fresh route acknowledgement"):
+                       "resource hashes", "fresh route acknowledgement", "linked libraries",
+                       "Invoke the actual API", "pause, resume and natural end"):
             self.assertIn(marker, section)
 
     def test_ios_mock_acceptance(self):

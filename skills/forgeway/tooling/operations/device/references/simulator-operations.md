@@ -30,6 +30,13 @@ operation remains valid; do not ask again at a skill handoff.
 
 ## Device ownership and Mock packages
 
+For native features, check the host's required modules and linked libraries
+before installation. A JavaScript function can exist without its native class.
+Invoke the actual API on the installed Mock and exercise the target pages.
+For audio, use a controlled local fixture and verify advancing playback time,
+pause, resume and natural end. Report missing capability as blocked. Stubs,
+a visible player and a successful launch cannot prove native playback.
+
 For Android, HarmonyOS and iOS, bind one explicit target and acquire exclusive
 ownership before use. Check the task and running instance again before deployment
 and cleanup. A stopped process, changed identity, active foreign task or ambiguous

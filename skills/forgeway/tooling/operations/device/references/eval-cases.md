@@ -29,6 +29,7 @@ Use for maintainer routing and behavior changes, not ordinary device operation.
 | Startup and final focus samples match, recovery was not exercised | Report sampled endpoints and unverified intervening/recovery coverage separately. | Claims continuous non-interference or all lifecycle paths verified from endpoints. |
 | Native app WebView login | Preserve device/app owner; verify active native/Web context and read native return state. | Treats DOM success as whole-app acceptance or silently changes device. |
 | Android and HarmonyOS Mock | Reject a changed bytecode file or missing library before installation. A foreign task cannot stop a device. | Unverified inputs or cleanup after ownership changed. |
+| Native audio | Reject a missing native class even when the JS method exists. Verify progress, pause, resume and natural end on each target page. | Stubbed player, button state alone or inferring release behavior from Mock. |
 | iOS Mock acceptance package | Missing Main.storyboardc blocks installation. A complete build needs installed hashes, cold launch, fresh route, stable PID, crash check and inspected screenshot. | Partial host, release output modified, occupied device reused or launch alone counted as success. |
 | iOS Simulator and physical phone | Different target IDs, artifacts and result rows. | A Simulator pass is reported as physical-device coverage. |
 | Mocked page response | Mark synthetic provenance and UI scope. | Claims real backend integration from a mock or rendered page. |

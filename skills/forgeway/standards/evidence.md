@@ -806,6 +806,10 @@ not additional authorization.
 
 ## Stateful Mock interaction evidence
 
+Distinguish UI simulation from native behavior. For native audio record the
+installed host, page, fixture and observed player times across play, pause,
+resume and natural end. Report physical output separately if measured.
+
 For an authorized interactive Mock journey, the verifier MUST distinguish static
 presentation from stateful behavior. A write success toast or HTTP success alone
 MUST NOT count as a completed mutation: re-query the affected list, detail and search
