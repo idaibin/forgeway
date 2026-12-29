@@ -28,6 +28,22 @@ Do not reuse a phone, stop another emulator, run `adb kill-server`, wipe data or
 shared images merely to unblock this task. Existing authorization for the exact
 operation remains valid; do not ask again at a skill handoff.
 
+## Device ownership and Mock packages
+
+For Android, HarmonyOS and iOS, bind one explicit target and acquire exclusive
+ownership before use. Check the task and running instance again before deployment
+and cleanup. A stopped process, changed identity, active foreign task or ambiguous
+state blocks further mutations. Wait for guest readiness. Never implicitly stop
+all devices. Restore only this task's installs, forwarding rules and startup state.
+
+Use the project Mock checker before installation. Match a trusted build receipt
+against the full APK and staged resources, HAP or Simulator bundle. Check the
+intended entry point, platform, native libraries, manifest, bytecode, Mock guard,
+loopback endpoint and complete resource hashes. Reject missing or changed files.
+Keep release paths untouched. Verify installed identity and active resources,
+cold launch, require a fresh route acknowledgement, stable PID, crash check and
+inspected screenshot before batch work. Record limitations of guest readback.
+
 ## Reuse existing simulators
 
 For Android, iOS and HarmonyOS, inventory running and stopped instances before

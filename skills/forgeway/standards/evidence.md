@@ -425,7 +425,7 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 - 先核对仓库、工作树、分支、目标提交和在途改动。基线匹配时复用原工作树，同一工作树只允许一个写入者。已有写入者时由其续办，确认其停止后才能接手。只读复审不默认新开分支。
 - 仅在基线冲突、并行写入冲突或确需独立验证时，经授权用同仓分支或 worktree 隔离，不覆盖在途改动。开发、诊断、验收和构建 MUST 复用选定的项目及原生入口。MUST NOT 因版本、平台、环境、轮次、重试或执行者变化复制工程、新建构建项目或重复导入、打开、注册项目。分轮输出放在项目规定位置，不作为项目打开。
 - 先复用有效证据。仍需执行时，只核对任务涉及的依赖目录，按清单、锁文件、工具链和安装配置确认所需依赖可用，必要时核对本地归档和原生模块。仅在依赖缺失、失效、不兼容或明确要求干净安装时重装对应目录。优先用缓存，允许联网时按需补缺，避免先强制离线试装再重装。不同工作树不得共用可写的安装目录。
-- iOS Mock 验收包统一走[项目专用入口](../tooling/operations/device/references/simulator-operations.md#ios-simulator)。安装前校验完整基座和资源，批量验收前核对安装内容、冷启动、页面回执、截图与崩溃记录，隔离正式构建和在途验收。
+- 三端验收先核对[设备占用与 Mock 包完整性](../tooling/operations/device/references/simulator-operations.md#device-ownership-and-mock-packages)，只清理本任务创建的资源。iOS Mock 验收包统一走[项目专用入口](../tooling/operations/device/references/simulator-operations.md#ios-simulator)。安装前校验完整基座和资源，批量验收前核对安装内容、冷启动、页面回执、截图与崩溃记录，隔离正式构建和在途验收。
 - Android、iOS 和 HarmonyOS 测试按[模拟器复用顺序](../tooling/operations/device/references/simulator-operations.md#reuse-existing-simulators)选择实例。优先沿用已启动且符合要求的设备，不因切换用例或重试而重复创建或启停模拟器。 新 iOS 任务先按上述运行时规则筛选，再复用实例。保留指定版本、兼容性矩阵和进行中的验收设备。
 - 复验记录 MUST 能追溯到原项目、实际工作树和提交。构建工具无法复用项目时，只暂停受影响的构建并记录具体限制，禁止另建工程绕过。
 - 前端、后端和客户端在构建、生成、打包或重验前 MUST 检查同一目标的现有输出和回执。按实际源码及相关未提交输入、依赖锁、工具链、影响结果的配置、构建目标和所需验收覆盖核对身份。现有产物或证据完整且适用时直接复用；仅在输入、目标或所需证据变化、缺失或失效时执行受影响部分。一次正式构建的已核验输出应供后续打包、验包和装机验收复用。

@@ -52,6 +52,13 @@ class OperationProfiles(unittest.TestCase):
                     target = (source.parent / link.split("#")[0]).resolve()
                     self.assertTrue(target.is_relative_to(ROOT) and target.is_file(), (source, link))
 
+    def test_mobile_mock_ownership(self):
+        guide = OPERATIONS / "device/references/simulator-operations.md"
+        section = guide.read_text().split("## Device ownership and Mock packages")[1].split("## ")[0]
+        for marker in ("Android, HarmonyOS and iOS", "exclusive", "cleanup", "APK", "HAP",
+                       "resource hashes", "fresh route acknowledgement"):
+            self.assertIn(marker, section)
+
     def test_ios_mock_acceptance(self):
         refs = OPERATIONS / "device/references"
         section = (refs / "simulator-operations.md").read_text().split("## iOS Simulator")[1].split("## ")[0]
