@@ -79,6 +79,19 @@ class OperationProfiles(unittest.TestCase):
         self.assertIn("running 26.5 and compatible stopped 27.2", cases)
         self.assertIn("Explicit iOS 26.5 compatibility case", cases)
 
+    def test_android_comparison_navigation(self):
+        guide = "tooling/operations/device/references/simulator-operations.md"
+        section = "Android navigation for comparison screenshots"
+        evidence = (ROOT / "standards/evidence.md").read_text()
+        self.assertIn(f"../{guide}#{section.lower().replace(' ', '-')}", evidence)
+        self.assertIn("全面屏手势", evidence)
+        body = (ROOT / guide).read_text().partition(f"## {section}\n")[2].partition("\n## ")[0]
+        body = " ".join(body.split())
+        for requirement in ("full-screen gesture navigation", "prod and Vapor",
+                            "read back the effective system navigation mode",
+                            "bottom inset", "three-button navigation cases as a separate baseline"):
+            self.assertIn(requirement, body)
+
     def test_workspace_contract(self):
         browser = OPERATIONS / "browser"
         text = " ".join((browser / "references/local-browser-workspaces.md").read_text().split())

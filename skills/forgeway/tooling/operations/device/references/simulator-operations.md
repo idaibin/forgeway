@@ -9,6 +9,7 @@ separate product or proof of physical-device, vendor-ROM or long-duration covera
 - [Target and authority](#target-and-authority)
 - [Reuse existing simulators](#reuse-existing-simulators)
 - [Android readiness and artifact identity](#android-readiness-and-artifact-identity)
+- [Android navigation for comparison screenshots](#android-navigation-for-comparison-screenshots)
 - [Background and focus contract](#background-and-focus-contract)
 - [Device operation loop](#device-operation-loop)
 - [Host lock and sleep](#host-lock-and-sleep)
@@ -85,6 +86,21 @@ identity back. Keep source commit, APK/WGT contents, native plugins and installe
 runtime as separate facts. An older APK may prove the operation chain but not a new
 feature; an absent plugin or unavailable account keeps its acceptance unverified.
 Builds belong to separately authorized artifact production, not an implicit test step.
+
+## Android navigation for comparison screenshots
+
+Use full-screen gesture navigation by default on the authorized Android emulator.
+Keep the same navigation mode, display size and density across versions (for
+example, prod and Vapor). Before each capture batch and after a device change,
+read back the effective system navigation mode on the bound emulator and check
+a full-screen sample. Record the mode and device with the screenshots. Retain
+the status bar, navigation area and bottom inset when comparing with HarmonyOS
+and iOS. Do not crop or hide system UI to align content.
+
+If gesture navigation is unavailable or the mode cannot be confirmed, flag the
+affected comparison and keep mismatched captures separate. Record explicit
+three-button navigation cases as a separate baseline. Only adjust settings on
+an authorized test instance, never on a personal phone for this comparison.
 
 ## Background and focus contract
 
