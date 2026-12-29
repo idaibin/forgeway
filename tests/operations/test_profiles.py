@@ -52,6 +52,15 @@ class OperationProfiles(unittest.TestCase):
                     target = (source.parent / link.split("#")[0]).resolve()
                     self.assertTrue(target.is_relative_to(ROOT) and target.is_file(), (source, link))
 
+    def test_ios_mock_acceptance(self):
+        refs = OPERATIONS / "device/references"
+        section = (refs / "simulator-operations.md").read_text().split("## iOS Simulator")[1].split("## ")[0]
+        for marker in ("single Mock-only builder", "Main.storyboardc", "occupied devices",
+                       "same PID", "crash reports", "route acknowledgement", "screenshot"):
+            self.assertIn(marker, section)
+        self.assertIn("iOS Mock acceptance package", (refs / "eval-cases.md").read_text())
+        self.assertIn("simulator-operations.md#ios-simulator", (ROOT / "standards/evidence.md").read_text())
+
     def test_simulator_reuse_order(self):
         device = OPERATIONS / "device"
         guide = "references/simulator-operations.md"

@@ -252,6 +252,18 @@ Official references: [emulator CLI](https://developer.android.com/studio/run/emu
 
 ## iOS Simulator
 
+For iOS Mock acceptance packages, use the project's single Mock-only builder.
+Copy the complete compatible Simulator host. Never assemble a partial bundle or
+patch an installed app. Keep release builds, identifiers and outputs separate.
+Before installation verify Info.plist, executable architecture and platform,
+embedded dependencies, signature, required storyboards (including Main.storyboardc
+and nested nibs when used), runtime assets and the Mock resource manifest and hashes.
+Stop on any mismatch. Wait for occupied devices or services without disturbing them.
+Read back the installed bundle and active resources. Before batch acceptance, cold
+launch the exact package, verify the same PID survives, check new crash reports,
+match a fresh guest route acknowledgement and inspect a screenshot of the expected
+page. Record UDID, runtime, build identity and evidence. A launch PID alone is insufficient.
+
 Bind the requested Simulator by current device ID/UDID, runtime and boot state;
 `booted` alone may identify more than one target. Verify a simulator-compatible
 artifact, bundle ID, installed version and target environment before launch.
