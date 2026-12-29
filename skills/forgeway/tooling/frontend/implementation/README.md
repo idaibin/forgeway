@@ -32,7 +32,8 @@ is required. Record conflicts and continue independent checks without changing b
 
 ## Invariants
 
-- Preserve approved copy, controls, layout, feedback and independent actions.
+- Preserve [approved copy and feedback](../../../standards/ui-components-and-tokens.md#accepted-product-feedback),
+  controls, layout and independent actions. Use the same UI with test data.
   Product/UI approval is not supplied by candidate specs or tests. Keep unknown-result
   locks on the originating action and target; never block unrelated actions.
 - Reuse the closest accepted page and the public component/style owner. For a new

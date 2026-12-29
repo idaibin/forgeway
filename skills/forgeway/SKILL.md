@@ -5,7 +5,7 @@ description: 按项目规范直接开发、测试、审查和交付。用于采�
 
 # Forgeway
 
-UI 规范和前端开发按[前端任务](tooling/frontend/README.md)选读。独立任务保留原有范围和权限，不要求完整项目流程。
+UI 规范和前端开发按[前端任务](tooling/frontend/README.md)选读。所有项目沿用[正式界面文案和反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，不得擅加文案或提示。测试只替换数据，界面不增加说明。独立任务保留原有范围和权限，不要求完整项目流程。
 
 操作应用先读[后台操作与分流](tooling/operations/README.md)，按验证目标只加载所需流程。独立操作无需进入研发检查。
 
@@ -32,7 +32,7 @@ Forgeway 定义研发规范、验收判据和证据校验，不替代执行工�
 按[仓库任务](tooling/repository/README.md)区分存量审计、变更审查和 Git 交付。只要求审计、审查或询问可行性时保持只读。
 
 - 构建、诊断和装机复验先按[构建项目复用](standards/evidence.md#reuse-one-build-project)核对原项目及 Git 分支或 worktree。同一应用的各轮构建禁止复制或重复注册项目。
-- 默认[增量审查](standards/evidence.md#test-and-review-intent)，固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对异常读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。
+- 默认[增量审查](standards/evidence.md#test-and-review-intent)，固定改动和证据，定位可达问题，按[审查流程](workflows/09-review.md#procedure)给结论；对提交资格、禁用、提前返回或共享写入状态读[状态与操作规则](standards/business-scenarios.md#state-and-action-rules)，对界面文案和反馈读[已确认反馈](standards/ui-components-and-tokens.md#accepted-product-feedback)，两者适用就都读。异常直显、前端替服务端决定资格等可达违规不能因为测试绿而放行。
 - 疑难问题一次有效尝试后没有新假设、或两次仍未解决时，停止重复，改换方法取证。符合条件按需使用[独立反证](workflows/09-review.md#independent-challenge-redblue)。要求独立审查时，仅使用宿主已有且获准的独立只读方式，缺失则标未做独审，不让实现者自批。
 
 ## 需要时才用工具

@@ -40,8 +40,9 @@ For the selected change basis, use the [review checklists](../tooling/repository
    For affected submission or failure paths, trace the trigger through the request
    and rendered feedback. Apply [state and action rules](../standards/business-scenarios.md#state-and-action-rules)
    to client guards and [accepted product feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
-   to error sources and display sinks. Trace each visible delta to its accepted
-   decision, including error-only elements. If write state is shared, inspect its
+   to every affected UI state. Check initial and successful renders for redundant
+   guidance and status messages. Test data must use the same product UI. Trace
+   each visible delta to its accepted decision, including error-only elements. If write state is shared, inspect its
    scope and the evidence from an unresolved write to the next independent action.
    Return `change-required` for reachable violations even when automated checks
    pass. Record missing transition or rendered-state evidence as an acceptance gap.

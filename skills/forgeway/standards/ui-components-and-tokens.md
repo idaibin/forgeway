@@ -13,10 +13,14 @@
 
 ## Accepted product feedback
 
-Performance, loading, refresh and recovery changes MUST preserve accepted product
-copy, layout and interaction. A real error or a test finding is diagnostic evidence,
-not approval to add inline warning text, banners, toasts, retry controls, disabled
-states or submission guards. Use the existing feature's accepted failure behavior.
+所有项目按正式界面验收，覆盖初始、正常、成功、空数据和失败状态。沿用已确认的同类页面和公共组件，不得自行添加文案、操作教学或实现说明。表格、字段或状态已表达结果时，禁止再用横幅、气泡、轻提示或弹窗重复解释。保留项目约定的业务状态、必要校验、风险确认和无障碍名称。
+
+测试只替换数据，页面不增加说明。测试进度、模拟条件、调试信息和验收结论留在外部记录。按审查范围核对页面及操作前后的反馈。未经确认的新提示或空占位不能通过审查。获准修复时一并移除，不得换位置或组件继续展示。
+
+Preserve the accepted copy, layout and interaction during performance,
+loading, refresh and recovery changes. Use the existing feature's approved
+failure behavior. A test finding does not authorize new retry controls,
+disabled states or submission guards.
 Before changing source, each addition or change to visible copy, controls,
 feedback type/timing or its placement MUST trace to the original user request
 or an explicitly accepted Product/UI decision in the existing task or authority.
@@ -24,11 +28,8 @@ This applies to failure-only paths and shared feedback components. A candidate
 spec, implementation or test supplies no approval. A reachable change with no
 such authority MUST be corrected before review can pass.
 
-Diagnostic text, test progress, fixture labels and temporary failure notices MUST
-stay in external verification evidence rather than the product interface. A synthetic
-record, debug control or demonstration notification MUST NOT become application code
-or a product interaction. Verification must observe the real accepted failure state,
-not alter that state merely to make a test result visible.
+Keep synthetic records and debug controls in the test setup. Verify the actual
+product response to each case.
 
 Product surfaces MUST NOT render raw exception messages, stack traces, transport
 errors, response bodies or internal state as user feedback. This applies to inline
