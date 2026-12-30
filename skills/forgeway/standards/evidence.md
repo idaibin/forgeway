@@ -157,7 +157,7 @@ Timeout resolves optional scope preferences only. A required decision, missing a
 - 本地构建、打包、普通提交或工作区干净本身不触发全量。候选版本变化后，重新判断证据适用性，补齐失效或缺失的覆盖。项目要求整套结果绑定同一版本时，遵守该门禁。
 - 续作、交接或修复后，先回读现有用例与证据。只验变更影响、上轮失败及必要证据缺口。大任务分批验，局部改动定向验；禁止每批或每处修改后默认全量复验；同一验收项的预期、目标与运行条件仍等价，且有依据确认未受变更影响时，直接引用已有通过证据。记录原基线与本轮适用理由，不把旧结果记作本轮实跑。
 - 影响判断覆盖共享组件、配置、依赖和受影响调用方；不能证明等价，就定向复验该项。路由可达不等于业务通过、Mock 不补真实环境证据。除正式发版前外，仅在用户明确要求、到达项目必选门禁，或影响确实覆盖全范围时做全量，并说明依据；不提前在每批重复跑正式门禁。
-- 所需结论有证据就停止；同一尝试没有新信息时，先诊断或换获准的方法，不按页面、新会话或截图数量重复同一轮执行，也不重复搭建仍可用的隔离环境或保存相同证据。
+- 按实际执行的用例判断范围。选例推及全部套件时，先核对全量条件。条件不成立就缩小到受影响项，直接调用原生命令也适用。证据足够即停，同一尝试没有新信息时换方法，不重复搭建环境或保存相同证据。
 
 ### Verification levels
 
@@ -173,7 +173,8 @@ Timeout resolves optional scope preferences only. A required decision, missing a
 - 沿用已有计划或验收记录，只保留当前主目标、通过条件、已验基线、阻断和下一项，不另建平行台账。先定本批要交付的主结果，按变更与风险组织验收、测试及对照：页面看展示和交互，接口看受影响契约及调用方，业务模块看关键流程及结果回读。共用改动合并验证，不把三层都机械跑全。优先关闭影响关键流程或交付的差异；不阻断的细小差异集中处理，不因一个视觉微调重跑未受影响的提交、回读或完整双端流程。
 - 每批开始前定一个可核查的产出和复查点（时间、尝试次数或执行额度均可）。用同一合成夹具、隔离环境和已固定的对照基线合并同类检查；每批结束只记录新增通过、修复、仍缺证据或具体阻塞，不用命令、截图、提交数代替进展，也不以汇报频次代替推进。
 - 相同失败再次出现却没有新信息，不再原样尝试。先区分产品、夹具与工具故障，再用单个代表用例或最小检查证伪新假设；没有获准的等价路线就标明这项受阻，继续同一主线内可独立完成的工作。入口、业务断言和真实目标分开计数；仅采集对当前判定必要的日志片段或图像，不重复回读整段历史。
-- 交接或长上下文续作时，记住已完成项、源与产物身份、未完成项及下一条可执行验证。若有失败后撤回的方案，简记方案、失败原因和重试条件。先读这份记录再补必要上下文。不为刷新上下文换会话、重扫已验范围或另起竞争执行者。必选验收不因为分批而省略。
+- 输入按当前目标、影响范围和证据缺口读取；已有有效记录直接引用。日志优先返回错误、必要前后文及原件位置，批量操作向主任务回传结果、失败项与证据位置，原始材料按既有证据规则保存；按用户要求完整交付文件。需要原件判定时定向读取，不因限额截掉关键反例。
+- 交接或长上下文续作时，沿用当前目标、已验基线、产物身份、失败原因、未完成项和下一项。若有失败后撤回的方案，简记方案、失败原因和重试条件。先读此记录再补必要上下文。独立交付切片可用新的执行上下文；同一未闭合切片因上下文不足换会话时，确认原执行者已停止并按现有交接规则续接，不重扫已验范围或另起竞争执行者。必选验收不因为分批而省略。
 
 ## Native test execution
 
@@ -352,6 +353,11 @@ valid counterexample to each proposed shortcut; absence of child objects, for
 example, does not establish absence of directly attached records. An accepted
 missing parameter is not a defect merely because another branch requires it.
 
+Compare the original object and expected outcome against an independent readback
+on the candidate. A changed total or a new event cannot establish that the original
+record changed. If the expected behavior changed, identify the accepted decision
+before changing the assertion. A matching edit to code and test proves no such decision.
+
 Closure MUST reconcile each affected consumer's actual journey and distinguish
 list/detail, selection, confirmation and required persistence. A selector pass
 MUST NOT close its parent list or a saved-result assertion. A newly observed
@@ -420,6 +426,8 @@ changed authority, rule or relevant source invalidates the dependent verdict.
 - 先核对仓库、工作树、分支、目标提交和在途改动。基线匹配时复用原工作树，同一工作树只允许一个写入者。已有写入者时由其续办，确认其停止后才能接手。只读复审不默认新开分支。
 - 仅在基线冲突、并行写入冲突或确需独立验证时，经授权用同仓分支或 worktree 隔离，不覆盖在途改动。开发、诊断、验收和构建 MUST 复用选定的项目及原生入口。MUST NOT 因版本、平台、环境、轮次、重试或执行者变化复制工程、新建构建项目或重复导入、打开、注册项目。分轮输出放在项目规定位置，不作为项目打开。
 - 先复用有效证据。仍需执行时，只核对任务涉及的依赖目录，按清单、锁文件、工具链和安装配置确认所需依赖可用，必要时核对本地归档和原生模块。仅在依赖缺失、失效、不兼容或明确要求干净安装时重装对应目录。优先用缓存，允许联网时按需补缺，避免先强制离线试装再重装。不同工作树不得共用可写的安装目录。
+- 三端验收先核对[设备占用与 Mock 包完整性](../tooling/operations/device/references/simulator-operations.md#device-ownership-and-mock-packages)，只清理本任务创建的资源。iOS Mock 验收包统一走[项目专用入口](../tooling/operations/device/references/simulator-operations.md#ios-simulator)。安装前校验完整基座和资源，批量验收前核对安装内容、冷启动、页面回执、截图与崩溃记录，隔离正式构建和在途验收。
+- Android、iOS 和 HarmonyOS 测试按[模拟器复用顺序](../tooling/operations/device/references/simulator-operations.md#reuse-existing-simulators)选择实例。优先沿用已启动且符合要求的设备，不因切换用例或重试而重复创建或启停模拟器。 新 iOS 任务先按上述运行时规则筛选，再复用实例。保留指定版本、兼容性矩阵和进行中的验收设备。
 - 复验记录 MUST 能追溯到原项目、实际工作树和提交。构建工具无法复用项目时，只暂停受影响的构建并记录具体限制，禁止另建工程绕过。
 - 前端、后端和客户端在构建、生成、打包或重验前 MUST 检查同一目标的现有输出和回执。按实际源码及相关未提交输入、依赖锁、工具链、影响结果的配置、构建目标和所需验收覆盖核对身份。现有产物或证据完整且适用时直接复用；仅在输入、目标或所需证据变化、缺失或失效时执行受影响部分。一次正式构建的已核验输出应供后续打包、验包和装机验收复用。
 
@@ -448,6 +456,8 @@ changed authority, rule or relevant source invalidates the dependent verdict.
   项目明确需要和相应授权时适用。
 
 ## Browser testing without foreground interruption
+
+For browser actions, start with the [operation profiles](../tooling/operations/README.md).
 
 Choose an available, authorized route that can verify the required target and
 state without interrupting the user. Prefer a task-owned background surface for
@@ -514,6 +524,8 @@ clients, routing, state stores or backend code to make a test pass. A necessary 
 outside that boundary requires a separate user decision before implementation.
 
 ## Native-client background evidence
+
+Use the [operation profiles](../tooling/operations/README.md) to distinguish desktop, physical device and simulator controls.
 
 Client task delegation, submission, progress queries, waiting and result readback
 MUST preserve the user's foreground and input state by default. Naming a client as
@@ -596,6 +608,7 @@ or environment changes; independently authorized checks continue.
 
 ### Android emulator comparison and defect retest
 
+- **导航与安全区。** Android 模拟器对照截图默认使用全面屏手势。同一组版本（如 prod 和 Vapor）保持[相同的系统导航设置](../tooling/operations/device/references/simulator-operations.md#android-navigation-for-comparison-screenshots)，逐版回读并保留完整系统栏，便于与 HarmonyOS、iOS 核对底部安全区。三键导航专项单列，禁止混作同组基线。
 - **定向视觉与交互复验。** Android 模拟器对照默认使用当前宿主可用的最新 Terra 系列模型，在目标模拟器上实际进入页面并完成相关点击、输入、滚动或状态切换。规范和模板使用系列名，执行记录写明实际使用的模型。宿主无可用 Terra 时，记录受影响的复验项及原因，继续可独立执行的 ADB 对照。
 - **全量页面对照。** 全量页面继续用 ADB 自动化。逐条按项目路由清单导航，在固定设备与构建、相同视口及相同账号或夹具状态下，回读实际路由，等待与用例对应的内容状态后再采集页面。同一台模拟器被两类操作使用时顺序执行，避免互相改变页面状态。
 - **逐项修复和闭环。** 发现差异时先在原入口和相同状态复现。涉及数据时同时核对实际请求、响应和夹具命中。逐项修复后，在实际加载修复产物的模拟器上重复原操作，将前后证据与结论更新到原逐页记录。ADB 到页和截图覆盖可证明采集范围，交互通过须有实际操作与结果回读。
@@ -793,6 +806,10 @@ browser extension or writing to real services. A default choice supplies method,
 not additional authorization.
 
 ## Stateful Mock interaction evidence
+
+Distinguish UI simulation from native behavior. For native audio record the
+installed host, page, fixture and observed player times across play, pause,
+resume and natural end. Report physical output separately if measured.
 
 For an authorized interactive Mock journey, the verifier MUST distinguish static
 presentation from stateful behavior. A write success toast or HTTP success alone

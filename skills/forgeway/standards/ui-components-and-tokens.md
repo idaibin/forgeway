@@ -13,10 +13,14 @@
 
 ## Accepted product feedback
 
-Performance, loading, refresh and recovery changes MUST preserve accepted product
-copy, layout and interaction. A real error or a test finding is diagnostic evidence,
-not approval to add inline warning text, banners, toasts, retry controls, disabled
-states or submission guards. Use the existing feature's accepted failure behavior.
+所有项目按正式界面验收，覆盖初始、正常、成功、空数据和失败状态。沿用已确认的同类页面和公共组件，不得自行添加文案、操作教学或实现说明。表格、字段或状态已表达结果时，禁止再用横幅、气泡、轻提示或弹窗重复解释。保留项目约定的业务状态、必要校验、风险确认和无障碍名称。
+
+测试只替换数据，页面不增加说明。测试进度、模拟条件、调试信息和验收结论留在外部记录。按审查范围核对页面及操作前后的反馈。未经确认的新提示或空占位不能通过审查。获准修复时一并移除，不得换位置或组件继续展示。
+
+Preserve the accepted copy, layout and interaction during performance,
+loading, refresh and recovery changes. Use the existing feature's approved
+failure behavior. A test finding does not authorize new retry controls,
+disabled states or submission guards.
 Before changing source, each addition or change to visible copy, controls,
 feedback type/timing or its placement MUST trace to the original user request
 or an explicitly accepted Product/UI decision in the existing task or authority.
@@ -24,11 +28,8 @@ This applies to failure-only paths and shared feedback components. A candidate
 spec, implementation or test supplies no approval. A reachable change with no
 such authority MUST be corrected before review can pass.
 
-Diagnostic text, test progress, fixture labels and temporary failure notices MUST
-stay in external verification evidence rather than the product interface. A synthetic
-record, debug control or demonstration notification MUST NOT become application code
-or a product interaction. Verification must observe the real accepted failure state,
-not alter that state merely to make a test result visible.
+Keep synthetic records and debug controls in the test setup. Verify the actual
+product response to each case.
 
 Product surfaces MUST NOT render raw exception messages, stack traces, transport
 errors, response bodies or internal state as user feedback. This applies to inline
@@ -60,11 +61,13 @@ separately from success and successful empty results.
 
 ## Component reuse red lines
 
-1. **禁止私自实现。** 涉及项目受控控件时，先核公开入口、实际调用方和组件能力；已有适用实现，业务代码必须复用。没有适用实现时，由公共组件 owner 按项目流程决定扩展或批准明确例外；未确认前不得私造替代控件。审查追到真正处理交互的 DOM；只套公共外壳、里面另写同类控件，不算复用。
+1. **禁止私自实现。** 涉及项目受控控件时，先核公开入口、实际调用方和组件能力；已有适用实现，业务代码必须复用。没有适用实现时，先向用户说明缺口并确认处理方式，再按项目流程处理；不得私造替代控件。审查追到真正处理交互的 DOM；只套公共外壳、里面另写同类控件，不算复用。
 2. **禁止重复实现。** 同一控件语义与交互合同由一个公共实现负责；不得因调用方、页面、主题或状态不同而复制组件、长期保留平行实现，或借本地 fallback 悄悄接管同一行为。可有公开变体和有明确业务职责的组合；审查核实际调用链是否仍回到同一个实现，不按文件名或入口数量推断。同一角色控件在两个及以上仓库或互不相认的目录副本中出现可互认实现时，MUST 登记 Gap 并由公共组件 owner 评估抽取共享包；共享包 MUST 声明 owner、semantic version 和消费仓同步验证，消费仓按每个受影响应用实际解析的包版本复验受影响组件。
 3. **禁止绕过导入边界。** 业务代码只从项目声明的 public import 使用受控控件；不得直引第三方 primitive、跨边界深引内部路径，或让各调用方重复接入受控基础 UI 依赖。第三方 UI 直引仅限项目约定的 adapter roots 或已批准的有界例外。审查核项目公开路径、依赖声明和真实 import；合法的逐组件公开路径不算绕过。
+4. **禁止页面改写组件样式。** 统一组件必须使用默认样式。已确认的定制只能通过当前版本明确支持的公开参数（如 `size`、`variant`）设置。页面只负责外部布局，例如父容器的排列和间距。不得借 `class`、`style`、深度选择器、全局规则、变量覆盖、插槽或包裹层改写组件外观。能透传样式不代表支持该定制。
+5. **参数不支持时必须反馈。** 暂停该项，标注“待用户确认”，说明页面、组件、期望效果、现有参数的限制，请用户确认保留默认样式、调整需求或扩展组件参数。确认前不得自行修改页面、公共组件或主题，也不得另写替代实现。
 
-复用检查还须沿公开变体、组合、页面样式和最终渲染逐层核对。页面覆盖由共享组件负责的表面、阴影或焦点时，即使导入正确，也要按重复实现处理。静态检查应以实际违规样例和合法布局样例验证边界，明确未覆盖的动态样式和例外。
+严格审查每个受影响的调用点。核对实际解析版本、默认值、传入参数和最终生效的样式来源，包括动态样式和浮层。页面覆盖组件样式即使外观相同也不得通过。静态检查用实际违规和合法父级布局样例验证边界，说明未覆盖的动态样式。仅核实导入不能判定复用合规，未观察到的渲染结果标为未验证。
 
 ### 同一角色的判定与验收
 

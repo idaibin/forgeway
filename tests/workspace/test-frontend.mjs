@@ -30,7 +30,12 @@ function fixture(t) {
     assert.equal(result.status, code, result.stderr + result.stdout.slice(0, 600));
     return JSON.parse(result.stdout || result.stderr);
   }
-  return { cwd, git, put, profile, runAt, run: (...args) => runAt(cwd, ...args) };
+  function guidance(code, ...args) {
+    const out = spawnSync(process.execPath, [cli, "workspace", "guidance", ".", ...args], { cwd, encoding: "utf8" });
+    assert.equal(out.status, code, out.stderr);
+    return JSON.parse(out.stdout);
+  }
+  return { cwd, git, put, profile, guidance, runAt, run: (...args) => runAt(cwd, ...args) };
 }
 
 test("generic catalog and clean scope, exact selection, invalid flags and read-only output", t => {
@@ -400,7 +405,8 @@ test("app-specific paths, common changes, notes and duplicate or escaping config
   assert.equal(run(0, "plan", "--file", "shared/session.js").selection.length, 2);
   run(2, "plan", "--app", "two", "--id", "CAR-16");
   for (const bad of [{ include: ["INVALID"] }, { always: ["UNKNOWN"] }, { notes: { "ZZ-88": "unused" } },
-    { cases: [single.cases[0]] }, { checks: [{ groups: ["COMP"], files: ["../outside.test.mjs"] }] }]) {
+    { cases: [single.cases[0]] }, { checks: [{ groups: ["COMP"], files: ["../outside.test.mjs"] }] },
+    { requiredChecks: [] }, { requiredChecks: { "COMP-01": [] } }, { requiredChecks: { "COMP-01": ["../outside.test.mjs"] } }]) {
     profile({ one: bad });
     run(2, "plan", "--all");
   }
@@ -656,19 +662,170 @@ test("trusted native tests run only for matching groups, browser is gated and sk
   run(3, "test", "--group", "FORM");
 });
 
+test("named cases, groups and related files cannot silently expand to every native suite", t => {
+  const { cwd, put, profile, run } = fixture(t);
+  const shared = "common.test.mjs";
+  const files = [shared, "left.test.mjs", "right.test.mjs"];
+  const test = 'import test from "node:test"; import fs from "node:fs"; test("ok", () => fs.writeFileSync("ran", "1"))';
+  for (const file of files) put("tests/" + file, test);
+  profile({ web: { checks: files.slice(1).map(file => ({ groups: ["FORM"], files: [shared, file] })) } });
+  for (const args of [["--id", "FORM-01"], ["--group", "FORM"], ["--file", "tests/" + shared, "--related"]]) {
+    const result = run(3, "test", ...args);
+    assert.equal(result.selection[0].native_scope, "full");
+    assert.deepEqual(result.summary.native, { BLOCKED: 2 });
+    assert.ok(!existsSync(join(cwd, "tests/ran")));
+  }
+  const approved = run(0, "test", "--id", "FORM-01", "--confirm-full-native");
+  assert.equal(approved.summary.templates, 1);
+  assert.deepEqual(approved.summary.native, { PASS: 2 });
+  assert.equal(approved.selection[0].native_scope, "confirmed-full");
+  assert.deepEqual(run(0, "test", ...files.flatMap(file => ["--file", "tests/" + file])).summary.native, { PASS: 2 });
+  run(2, "plan", "--changed", "--confirm-full-native");
+});
+
+test("direct changes to every registered test remain direct even with unknown impact", t => {
+  const { git, put, profile, run } = fixture(t);
+  const files = ["a.test.mjs", "b.test.mjs"];
+  profile({ web: { checks: files.map(file => ({ groups: ["FORM"], files: [file] })) } });
+  const body = 'import test from "node:test"; test("ok", () => {})';
+  for (const file of files) put("tests/" + file, body);
+  git("add", "tests");
+  git("commit", "-qm", "register");
+  put("tests/" + files[0], body + "; // v2");
+  assert.deepEqual(run(3, "test", "--changed").summary.native, { BLOCKED: 2 });
+  put("tests/" + files[1], body + "; // v2");
+  const result = run(0, "test", "--changed");
+  assert.equal(result.selection[0].mode, "conservative");
+  assert.deepEqual(result.summary.native, { PASS: 2 });
+});
+
+test("a second app cannot satisfy an explicitly requested missing case", t => {
+  const { profile, put, run } = fixture(t);
+  const file = "banner.test.mjs";
+  put("tests/" + file, 'import test from "node:test"; test("ok", () => {})');
+  profile({
+    one: { checks: [{ groups: ["COMP"], files: [file] }], requiredChecks: { "CAR-16": [file] } },
+    two: { include: ["CAR-16"], checks: [{ groups: ["CAR"], files: [file] }] }
+  });
+  for (const args of [["--id", "CAR-16"], ["--group", "CAR"], ["--id", "COMP-01,CAR-16"]]) {
+    const result = run(3, "test", "--app", "one,two", ...args);
+    assert.deepEqual(result.basis.missing_required_checks, ["one: unknown required case CAR-16"]);
+    for (const row of result.results) Object.assign(row, { status: "PASS", actual: "seen", evidence: ["view"] });
+    put("result.json", JSON.stringify(result));
+    run(3, "report", "--input", "result.json");
+  }
+  run(0, "test", "--app", "two", "--id", "CAR-16");
+  run(0, "test", "--app", "one", "--id", "COMP-01");
+});
+
+test("unknown required cases survive full and inferred reports without blocking a different app", t => {
+  const { put, profile, run } = fixture(t);
+  const file = "component.test.mjs";
+  const checks = [{ groups: ["COMP"], files: [file] }];
+  put("tests/" + file, 'import test from "node:test"; test("ok", () => {})');
+  profile({ web: { requiredChecks: { "CAR-16": [file] }, checks }, other: { checks } });
+  for (const args of [["--all"], ["--file", "src/banner.js"]]) {
+    const result = run(3, "test", "--app", "web", ...args);
+    assert.match(result.basis.missing_required_checks.join(), /web.*unknown.*CAR-16/);
+    for (const row of result.results) Object.assign(row, { status: "PASS", actual: "seen", evidence: ["view"] });
+    put("result.json", JSON.stringify(result));
+    run(3, "report", "--input", "result.json");
+  }
+  run(0, "test", "--app", "other", "--all");
+  run(0, "test", "--app", "web", "--id", "COMP-01");
+  run(0, "test", "--app", "web", "--file", "tests/" + file);
+});
+
+test("a named test cannot lose its exact scope in a report", t => {
+  const { put, profile, run } = fixture(t);
+  const files = ["input.test.mjs", "next.test.mjs"];
+  for (const file of files) put("tests/" + file, 'import test from "node:test"; test("ok", () => {})');
+  profile({ web: { checks: [{ groups: ["FORM"], files }], requiredChecks: { "FORM-01": files } } });
+  const result = run(0, "test", "--file", "tests/" + files[0]);
+  for (const row of result.results) Object.assign(row, { status: "PASS", actual: "seen", evidence: ["view"] });
+  put("result.json", JSON.stringify(result));
+  assert.equal(run(0, "report", "--input", "result.json").scope.mode, "test-files");
+  for (const scope of [undefined, { mode: "related" }, { ...result.scope, excludedRelatedFiles: [] }]) {
+    put("result.json", JSON.stringify({ ...result, scope }));
+    run(2, "report", "--input", "result.json");
+  }
+});
+
+test("case reports bind the absence of file scope while older reports remain readable", t => {
+  const { put, run } = fixture(t);
+  const report = run(0, "plan", "--id", "FORM-01");
+  Object.assign(report.results[0], { status: "PASS", actual: "seen", evidence: ["view"] });
+  const inspect = (code, value) => {
+    put("case.json", JSON.stringify(value));
+    return run(code, "report", "--input", "case.json");
+  };
+  inspect(0, report);
+  for (const scope of [null, { mode: "related" }, { mode: "test-files" }]) inspect(2, { ...report, scope });
+  delete report.basis.scope_sha256;
+  report.native_result_sha256 = createHash("sha256").update(JSON.stringify([report.action, report.basis, report.checks])).digest("hex");
+  inspect(0, report);
+});
+
+test("a required case must reach each named test in its own app and group without expanding selection", t => {
+  const { cwd, profile, put, run, guidance } = fixture(t);
+  const unit = "fields.test.mjs", browser = "focus.test.mjs";
+  const web = { requiredChecks: { "FORM-01": [unit, browser] }, checks: [
+    { groups: ["FORM"], files: [unit] }, { groups: ["FORM"], files: [browser], browser: true }
+  ] };
+  const save = () => profile({ web, other: { checks: [{ groups: ["FORM"], files: [browser] }] } });
+  for (const name of [unit, browser, "unrelated.test.mjs"])
+    put("tests/" + name, 'import fs from "node:fs"; fs.writeFileSync("ran","yes")');
+  put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + guidance(0).managed_rules);
+  save();
+  assert.equal(run(0, "check").valid, true);
+  const byCase = () => run(0, "plan", "--app", "web", "--id", "FORM-01");
+  assert.deepEqual(byCase().checks.map(c => [c.files, c.browser]), [[[unit], false], [[browser], true]]);
+  const single = run(0, "plan", "--file", "tests/" + unit);
+  assert.equal(single.registration.valid, true);
+  assert.deepEqual(single.checks.map(c => c.files), [[unit]]);
+  const removed = web.checks.pop();
+  save();
+  const missing = run(3, "check").issues;
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /web.*FORM-01.*focus\.test\.mjs/);
+  assert.deepEqual(byCase().gaps, missing);
+  web.checks.push({ ...removed, groups: ["COMP"] });
+  save();
+  assert.deepEqual(run(3, "check").issues, missing);
+  web.requiredChecks = { "FORM-99": [unit] };
+  save();
+  assert.match(run(3, "check").issues.join(), /web.*FORM-99/);
+  assert.ok(!existsSync(join(cwd, "tests/ran")));
+});
+
+test("a passing sibling cannot close a selected case with a missing required test", t => {
+  const { profile, put, run, guidance } = fixture(t);
+  put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + guidance(0).managed_rules);
+  const file = "form.test.mjs";
+  put("tests/" + file, 'import test from "node:test"; test("adjacent", () => {})');
+  profile({ web: { checks: [{ groups: ["FORM", "COMP"], files: [file] }],
+    requiredChecks: { "FORM-01": ["missing.test.mjs"] } } });
+  const report = run(3, "review", "--id", "FORM-01");
+  assert.equal(report.summary.native.PASS, 1);
+  assert.match(report.basis.missing_required_checks.join(), /FORM-01.*missing\.test/);
+  Object.assign(report.results[0], { status: "PASS", actual: "form visible", evidence: ["view"] });
+  put("result.json", JSON.stringify(report));
+  run(3, "report", "--input", "result.json");
+  delete report.basis.missing_required_checks;
+  put("result.json", JSON.stringify(report));
+  run(2, "report", "--input", "result.json");
+  run(0, "test", "--file", "tests/" + file);
+  run(0, "test", "--id", "COMP-01");
+});
+
 test("upgrades preserve project links, check all entry points, and never start suites", t => {
-  const { cwd, profile, put, run } = fixture(t);
+  const { cwd, profile, put, run, guidance } = fixture(t);
   const entry = "[cases](tests/forgeway.frontend.json) `forgeway frontend plan` " +
     "`forgeway frontend test` `forgeway frontend review`\n";
   put("AGENTS.md", entry);
   profile({ web: { checks: [{ groups: ["FORM"], files: ["fields.test.mjs"] }] } });
   put("tests/fields.test.mjs", 'import fs from "node:fs"; fs.writeFileSync("ran","yes")');
   assert.equal(run(3, "check").valid, false);
-  const guidance = (code, ...args) => {
-    const out = spawnSync(process.execPath, [cli, "workspace", "guidance", ".", ...args], { cwd, encoding: "utf8" });
-    assert.equal(out.status, code, out.stderr);
-    return JSON.parse(out.stdout);
-  };
   const applied = guidance(0, "--apply", "--expect", guidance(0).current_sha256);
   assert.equal(applied.frontend.valid, true);
   assert.equal(guidance(0).changed, false);
@@ -683,6 +840,20 @@ test("upgrades preserve project links, check all entry points, and never start s
   assert.equal(run(0, "plan", "--file", "src/form.ts").registration.valid, true);
   assert.ok(!existsSync(join(cwd, "tests/ran")));
   const rules = applied.managed_rules;
+  const automatic = "先用 `forgeway frontend plan`，开发后跑 `forgeway frontend test`，审查跑 `forgeway frontend review`。";
+  put("AGENTS.md", entry + rules + automatic);
+  assert.match(run(3, "check").issues.join(), /AGENTS.md.*frontend review/);
+  put("AGENTS.md", entry + "纯静态审查必须执行 `forgeway frontend test --changed`。\n" + rules);
+  assert.match(run(3, "check").issues.join(), /AGENTS.md.*frontend test/);
+  put("AGENTS.md", entry + "纯静态审查必须执行 `forgeway frontend test --group FORM,COMP`。\n" + rules);
+  assert.match(run(3, "check").issues.join(), /AGENTS.md.*frontend test/);
+  put("AGENTS.md", entry + "审查不跑 `forgeway frontend review`。审查需要运行时可用 `forgeway frontend test`。\n" +
+    "审查执行 `forgeway frontend review --id FORM-01,FORM-02`，仅限已获运行授权时。\n" +
+    "审查执行 `forgeway frontend review` 前须取得运行授权。\n" +
+    "审查执行 forgeway frontend review --changed 前须取得运行授权。\n" +
+    "审查执行 `forgeway frontend review`，仅限已获运行授权时。\n" +
+    "已获运行授权时，" + automatic + "\n<!-- " + automatic + " -->\n```md\n" + automatic + "\n```\n" + rules);
+  assert.equal(run(0, "check").valid, true);
   put("AGENTS.md", entry.replace("frontend review", "review") + "\n" + rules);
   assert.equal(run(0, "check").valid, true);
   put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + rules);
@@ -744,6 +915,8 @@ test("parent checks only named repositories and follows linked Web guidance", t 
     assert.deepEqual(result.basis, fromRepo.basis);
     assert.equal(result.summary.native.PASS, 1);
   }
+  put("AGENTS.md", parent + "审查默认跑 `forgeway frontend review`。");
+  assert.match(run(3, "check").issues.join(), /AGENTS.md.*frontend review/);
   put("AGENTS.md", parent + "[missing](missing/AGENTS.md)");
   assert.match(run(3, "check").issues.join(), /missing/);
   const stale = runAt(site, 0, "plan", "--group", "FORM");
@@ -823,10 +996,19 @@ test("reports preserve the selected denominator, split variants and require evid
   report(2, [{ ...row, status: "PASS" }]);
   report(2, [{ ...row, status: "BLOCKED" }]);
   const pass = { ...row, status: "PASS", actual: "once", evidence: ["fixture"] };
-  report(0, [pass]);
+  assert.equal(report(0, [pass]).summary.first_outstanding, undefined);
   const result = report(3, [pass, { ...row, variant: "no action" }]);
   assert.equal(result.summary.instances, 2);
   assert.equal(result.summary.counts.PASS, 1);
+  const blocked = { ...row, variant: "A", status: "BLOCKED", reason: "no device" };
+  const middle = { ...pass, variant: "B" };
+  const last = { ...row, variant: "C" };
+  const identity = ({ app, id, variant }) => ({ app, id, variant });
+  assert.deepEqual(report(3, [blocked, middle, last]).summary.first_outstanding,
+    { BLOCKED: identity(blocked), "NOT RUN": identity(last) });
+  const partial = report(3, [blocked, middle, { ...pass, variant: "C" }]).summary;
+  assert.deepEqual(partial.first_outstanding, { BLOCKED: identity(blocked) });
+  assert.equal(partial.counts.PASS, 2);
   report(1, [{ ...pass, status: "FAIL" }]);
   report(3, [{ ...row, status: "BLOCKED", reason: "device missing" }]);
   input.cases.length = 0;
@@ -895,7 +1077,7 @@ test("reports preserve native checks independently of manual product results", t
     put("run.json", JSON.stringify({ ...input, results, checks, summary: { ...input.summary, native } }));
     return run(code, "report", "--input", "run.json");
   };
-  const args = ["--id", "FORM-01"];
+  const args = ["--id", "FORM-01", "--confirm-full-native"];
   git("add", "tests");
   git("commit", "-qm", "failure control");
   const plan = run(0, "plan", ...args);

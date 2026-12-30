@@ -11,7 +11,7 @@
 ## Confirmed decisions and rationale
 
 - 核心合同语言、框架、宿主、Provider、模型和 CLI 中立。
-- 仓库根目录作为 Forgeway Skill 包，随包保留 Forgeway 自有规范、CLI 与合同；显式入口负责路由和交接，不维护外部 Skill 清单或安装状态。
+- 维护仓的 `skills/forgeway/` 是 Skill 包根目录，随包保留 Forgeway 自有规范、CLI 与合同；显式入口负责路由和交接，不维护外部 Skill 清单或安装状态。
 - 找不到能力时返回 `capability-unavailable` 和能力描述；宿主有可信来源及安装授权时按需下载后重新解析，否则由用户通过当前宿主安装或启用。
 - 真实项目与外部审查记录只属于运行时忽略证据，不进入 portable source、模板或 fixtures。
 - 客户端后台验收按目标、操作与窗口/会话状态分别取证；宿主选择操作能力，Forgeway 传递不抢前台与输入约束，并分别消费能力发现、实际结果、非干扰和恢复证据，不内置平台操作器。

@@ -14,8 +14,8 @@
 
 | 现状 | 冲突与处理方向 |
 | --- | --- |
-| Forgeway 仓库根目录同时是 Skill 包；安装器按 `package.json.files` 分发，记录安装文件哈希并拒绝覆盖不同内容。 | 安装副本可运行，却不是天然可写的维护源。自我迭代须先定位可信源码，再经测试与安装更新；更新激活应是最后一步。保留现有哈希冲突保护。 |
-| `product/iteration-readiness.md`、`iteration-plan.md`、`iteration-tasks.md` 是源码仓维护资料，安装器明确排除。 | 不能把源仓任务账当成所有安装用户的个人维护账；本提案文档在 `product/features/`，安装时可随包提供规则。 |
+| Forgeway 维护仓的 Skill 包位于 `skills/forgeway/`。安装器按包内 `package.json` 的 `files` 分发，记录文件哈希并保护本地改动。 | 安装副本可运行，却不是天然可写的维护源。自我迭代须先定位可信源码，再经测试与安装更新；更新激活应是最后一步。保留现有哈希冲突保护。 |
+| 安装器的 `MAINTENANCE_FILES` 列出不随包分发的旧迭代记录。 | 不能把源仓任务账当成所有安装用户的个人维护账；本提案文档在 `product/features/`，安装时可随包提供规则。 |
 | Skills catalog 和专业能力由 Skills 仓及宿主持有；宿主加载证据不等于目录或缓存存在。 | Forgeway 可查当前宿主元数据并建议 owner，不能维护第二份完整清单、推断已加载或私自安装。 |
 | Plugin 的安装、启用、权限、更新由具体宿主持有；独立 CLI 可能由包管理器、项目或另一个仓库持有。 | 必须先证明维护源、安装渠道、实际调用链和权限。Forgeway 的 `forgeway` CLI 属于自身；同名外部 CLI 不因此变为自身。 |
 | 现有 `project-docs/collaboration/profile.local.json` 只存项目角色与表达偏好。 | 它不能承载全局维护源、安装身份或凭据。需要独立、可选的用户级维护配置，且不能把配置当授权。 |

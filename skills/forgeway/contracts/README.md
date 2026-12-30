@@ -18,16 +18,16 @@
 | GateProjection v1 | GatePolicy projector | `delivery project` CLI/host gate consumer | 仅由固定 policy + immutable eligible observations 重算 | policy/event successor 可完整重算后退役 |
 | ContextProjection v1 | `tooling/context` project projector | `context project` CLI、validator 与 Markdown/DOT renderer | graph scan、delivery event、result package、typed artifact hash 或 Observation artifact binding 变化必须重算；Observation 的 artifact hash 必须闭合到其绑定 Result Package | CLI 与全部 renderer 切换到可完整重算的 successor 后退役 |
 
-Schema validator 和 `fixtures/delivery-v2/test-core.mjs` 是格式与语义 validator；Markdown
-报告只是投影视图，不是消费者或状态 authority。
+Schema validator 检查格式。维护仓的 `tests/workspace/test-delivery-package-manifest.mjs` 和
+`tests/workspace/test-delivery-receipts.mjs` 分别检查包清单和回执语义。Markdown 报告只呈现投影结果。
 
 `tooling/delivery/design-completeness.mjs` 是现有 Observation v1、PackageManifest v1 与
 GatePolicy v1 的 UI shared-authority semantic consumer；它不新增 DESIGN schema。owner 为
 Forgeway Delivery Graph；仅在项目采用额外 `ui-spec-design-completeness/1` policy 时适用，
 项目自身共享 UI 规范不自动要求 Google DESIGN.md 或该 policy。producer contract 为
 `ui.contract.specify@1.3.0`，非 LLM consumer
-为 GatePolicy projector，consumer version 为 `forgeway-ui-design-completeness/1`，validator/eval
-为 `fixtures/delivery-v2/test-design-completeness.mjs`。DESIGN/result/source/approval bytes 或
+为 GatePolicy projector，consumer version 为 `forgeway-ui-design-completeness/1`，由同一模块的
+`evaluateDesignCompletenessObservation` 进行语义校验。DESIGN/result/source/approval bytes 或
 Result Package 改变会拒绝或投影 stale；当 UI Gate 不再消费该 claim ref 且相关 Run 全部迁移后退役。
 
 These JSON Schemas validate delivery metadata. They do not define a target project's API, database, domain model, or UI component contract.

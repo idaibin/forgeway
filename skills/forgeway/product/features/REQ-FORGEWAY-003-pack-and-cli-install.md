@@ -19,4 +19,4 @@ Forgeway 在 Skill 运行包内提供 CLI 和开发产物 ZIP 打包能力。宿
 
 ## Contract lifecycle and verification
 
-`forgeway-pack/1` 由 Forgeway CLI 生产，非 LLM consumer 是调用该 CLI 的脚本或宿主；`tooling/pack.mjs` 验证输入与实际 ZIP，`fixtures/pack/test-core.mjs` 验证只读路径。格式版本或语义改变须升级版本并更新消费者；旧版仅在明确保留消费能力时继续有效，移除前确认无调用方。实际 ZIP 及已安装命令的行为须分别回读；dry-run 不证明压缩成功。
+`forgeway-pack/1` 由 Forgeway CLI 生产，非 LLM consumer 是调用该 CLI 的脚本或宿主；`tooling/pack.mjs` 验证输入与实际 ZIP。只读预检使用 `forgeway pack create <directory> --dry-run`，参数按当前项目的打包配置提供。格式版本或语义改变须升级版本并更新消费者；旧版仅在明确保留消费能力时继续有效，移除前确认无调用方。实际 ZIP 及已安装命令的行为须分别回读；dry-run 不证明压缩成功。

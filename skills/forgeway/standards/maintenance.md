@@ -15,6 +15,26 @@ It does not grant host, repository, installation, or activation permission.
   Each observation MUST identify its collector, evidence reference and scope.
   An observed hash does not authenticate a source. No loaded observation means
   `Not verified`, even when installed bytes match.
+- Publish Forgeway from the authorized Git branch by default. Signing, tagging
+  and pushing tags are optional, separately authorized actions. Respect stricter
+  repository and host policies.
+- Report the repository, commit, tracking ref, live remote and installed files
+  separately. Match content and modes against the commit and installation ledger.
+  Only a trusted host can authenticate the publisher independently for that
+  repository, revision and snapshot. When required, missing or invalid proof
+  blocks the operation. Repository, ledger and session claims cannot replace it.
+- A host may check the repository owner, current account permissions and installer
+  identity independently of signing. Keep personal policy outside the distribution.
+  These observations cannot satisfy version-specific owner binding. Distinguish
+  omitted checks, failed checks and an absent native observer in the display
+  without changing evidence gaps, exit codes or execution rights.
+- Identify the route for each effect independently of host interfaces, writer
+  identity and current authorization. Only execution requests can acquire a lease
+  or ask for a grant. Read-only checks MUST NOT call writers or repair dependencies.
+  A host may identify exactly one owner for one effect on the verified revision,
+  installation and snapshot. Keep that identity separate from execution rights.
+  A tool guard's silence, a scope check, an installer path, and repository access
+  cannot independently establish this binding. Never infer activation authority.
 - Related owners are diagnosed together but receive separate existing Tasks,
   Runs and Result Packages. Cross-owner sequencing MUST use explicit dependency
   results; a consumer cannot weaken the producer's contract.

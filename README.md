@@ -1,8 +1,18 @@
 # Forgeway
 
+[前端任务](skills/forgeway/tooling/frontend/README.md)覆盖 UI 规范、设计还原、框架与组件实现、Playwright 用例编写和视觉证据校验。`ui-spec` 与 `dev-frontend` 沿用原路由名称，共用一个 Forgeway 安装。
+
 Forgeway 是一份研发入口、按需参考的规范和本地 CLI。日常由当前 AI 直接读取项目规则、改动并运行原生检查，不需要安装或调用其他 Skills。已有工作流或交付记录仍可通过 CLI 核查，不是日常开发前置。
 
+[应用操作](skills/forgeway/tooling/operations/README.md)可独立使用。例如“在后台检查已打开的网页”“读取桌面客户端任务进度”“在指定模拟器上验证已安装的应用”。按目标加载对应流程，沿用本机浏览器配置。路由和预检脚本使用 Python 3，Android 辅助脚本使用 Bun 1.4+ 和 adb。其他流程不要求这些工具。维护时运行 `npm run test:operations` 检查三个流程，使用合成设备和页面数据。
+
+[操作验收用例](tests/operations/cases.json)保留路由场景和行为判据。离线测试检查覆盖范围和约束。验证宿主行为时，用每条 `prompt` 与配套合成输入独立执行，再核对实际选用的流程、目标、允许的动作、停止原因和结果。
+
+[仓库任务](skills/forgeway/tooling/repository/README.md)支持独立的存量审计、变更审查和 Git 交付。可以直接要求“只读审计 Java 服务”“审查暂存区并建议提交分组”或“只提交已审文件，不推送”。维护时运行 `npm run test:repository` 复核入口、共享引用、路由用例和回放工具。行为用例在 [tests/repository](tests/repository)，使用合成输入，离线检查不代表实际执行或授权。
+
 ## 安装到 Codex
+
+常规安装和更新直接使用 GitHub 仓库，无需签名标签或配置签名密钥。需要独立核实发布者时，见[可选验签](skills/forgeway/tooling/maintenance/README.md#optional-publisher-verification)。
 
 安装前先确认是否已有可用的 Forgeway。希望多个项目共用一份时，新装一次即可：
 
@@ -37,16 +47,20 @@ forgeway version
 
 ## 维护与回归
 
+UI 规范和前端实现共用[前端任务入口](skills/forgeway/tooling/frontend/README.md)。维护时在具备 `tests/frontend/requirements.txt` 所列 Python 依赖的环境中，将 `DESIGN_MD_PACKAGE_ROOT` 指向已安装的 `@google/design.md@0.4.0` 包目录，运行 `npm run test:frontend:profiles`。该项覆盖规范、实现、视觉证据和 Google 格式，合成提示与样例位于 `tests/frontend/`。常规开发不要求项目采用该格式。
+
 [前端回归](skills/forgeway/tooling/frontend.md)按改动选择通用与项目用例。测试项目维护自己的 `forgeway.frontend.json`，已有测试继续使用原生入口。
 
 本仓库是 Forgeway 的维护入口。运行规范和 CLI 位于 `skills/forgeway/`，可重跑的项目测试位于 `tests/`。在同一提交中更新实现和相应测试。历史评测、录屏和原始日志按项目归档。
 
-根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断使用替身进程，不替代真实浏览器或宿主加载验收。
+根级维护测试使用仓库根 `package.json` 声明的 Node 范围和兼容 npm。先按包内锁文件安装依赖，再运行测试。当前入口执行内置契约校验、分发和只读源码包回归，固定版本的只读入口与审查重开回归，以及 HTTP、SQLite 两份基准。浏览器启动诊断和 Android 操作使用替身进程。运行下列两项专项回归还需要 Python 3，Android 脚本集成测试需要 Bun。
 
 ```sh
 npm --prefix skills/forgeway ci --include=dev --ignore-scripts
 node skills/forgeway/tooling/validate.mjs --all
 npm test
+npm run test:repository
+npm run test:operations
 ```
 
 真实 Chrome MV3 扩展与 Native Messaging 验收在仓库根目录运行 `npm run test:browser:native`。依赖安装、必填参数和结果文件位置见 [真实运行验证](skills/forgeway/tooling/browser/mock/NATIVE.md#真实运行验证)。

@@ -206,10 +206,10 @@ after completion/stable checkpoint and is never triggered by this migration.
 
 ## Synthetic task-loop acceptance boundary
 
-`fixtures/workflow-stage/test-contact-loop.mjs` exercises one disposable contact
+The historical synthetic scenario used one disposable contact
 search/clear/restore Task through existing Brownfield admission, dispatch, immutable
 Attempts, typed-artifact qualification and Delivery predicates. Its four platform
-labels and host owner are fixture CODE, not real devices or an HQ bridge. No second
+labels and host owner were simulated. This scenario is not shipped as a runnable test. No second
 Task ledger, execution service, runtime binding or persistent handoff format is added.
 
 The fixture checks exact Task/Run/input Package/hash/basis reception, re-entry of the

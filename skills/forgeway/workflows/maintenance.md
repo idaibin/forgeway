@@ -60,7 +60,8 @@ execution authority from a handoff file.
    source snapshot, installed bytes and locked production dependencies. Keep the
    old entry running until the native host can perform a separately authorized,
    atomically fenced compare-and-switch. Without that API return prepared.
-7. Read the new host session's loaded identity and actual behavior separately.
+7. After a managed update, use the [fresh session check](../tooling/maintenance/README.md#fresh-session-check)
+   where supported. Read native identity and actual behavior separately.
    Installation alone does not establish loading. Record evidence in the existing
    Run/Attempt/Observation chain, never as a Git/deployment Delivery Receipt.
 8. On an uncertain submission retain the writer fence. Ask the actual owner to

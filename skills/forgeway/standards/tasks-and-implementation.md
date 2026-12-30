@@ -29,6 +29,7 @@
 - Task dispatch MUST 以当前 Stage 所需的语义能力、已接受输入、预期输出、mutation boundary、authorization needs、evidence class 和 terminal contract 进行匹配；不得按 provider/model/CLI 品牌或固定顺序选择 owner。
 - 每次 dispatch MUST 只有一个 owner。无法解析唯一 owner 时必须返回 `capability-unavailable` 或 `capability-ambiguous`，不得静默 fallback。
 - 日常任务由当前宿主按授权和项目规则直接执行，不需要外部 Skills、Run 或全套阶段。
+- 能力和授权满足时，按工作复杂度选足够的推理与执行成本：简单操作、批量重复采集（如截图、文档/图片生成与设备操作）优先原生批处理或获准的轻量子代理，复杂决策、高风险验证和独立反证按需提高推理强度。仅在输入输出边界清楚、可独立核验且确有收益时委派；共享写入或同一设备按原 owner 串行。子代理返回有界结果及证据位置，主任务负责验收与归并。不绑定模型品牌，不绕过授权或降低门禁。
 - Handoff 只传递最小 Artifact package 和有界上下文，不传递另一 owner 的权限。静态 Registry、历史选择或安装记忆不能授权调用。
 
 ## Project and Task 1.2 coordinates

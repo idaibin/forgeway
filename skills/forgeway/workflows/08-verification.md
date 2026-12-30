@@ -34,6 +34,9 @@ Resolve requested test scope and any optional choice using [test and review inte
    For applicable business scenarios, consume the same project decisions and acceptance
    refs using [scenario acceptance and handoff](../standards/business-scenarios.md#acceptance-and-handoff);
    do not regenerate product requirements from the testing checklist.
+   For every affected UI state, use the standard product interface with test
+   data. Check [visible copy and feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
+   before and after the action. Keep test instructions and explanations outside the UI.
    For affected write recovery, verify the [scope of action guards](../standards/business-scenarios.md#state-and-action-rules)
    and the [accepted rendered feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
    in the original failure state and the next independent action when reachable.

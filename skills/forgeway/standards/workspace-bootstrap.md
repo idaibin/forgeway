@@ -96,16 +96,14 @@ renamed. Runtime auth, database migrations, frontend behavior, review and delive
 
 The optional HTTP fixture is deliberately not a production authentication framework.
 Its native server/migration and browser client are governed by its README acceptance
-contract. `tooling/demo-run.mjs` is an explicit local service launcher;
-`tooling/demo-verify.mjs` runs the fixed real-HTTP integration test, preserves each
-attempt's log and emits existing PackageManifest/DeliveryEvent/Observation formats
-under ignored `.codex/`. It includes exact example source paths despite `/apps/`
-being ignored by the governance Git root. It checks source drift around execution,
-retains failures, and does not infer browser/review/delivery success or promote gates.
+contract. From the package root,
+`node tooling/demo-run.mjs <workspace-root>` starts the
+[generated example](../templates/starters/http-demo/README.md) on loopback.
+From the maintenance repository root, `node tests/workspace/test-system-benchmark.mjs`
+checks HTTP responses in a disposable workspace. It produces no browser, review,
+delivery or gate approval.
 
-Collector owner/producer: Forgeway local HTTP example runner, version 1.0.0. Non-LLM
-consumers/validators: existing DeliveryStore/PackageManifest validators and the
-workspace integration fixture. Evidence is bound to the actual result package;
-changes require a new attempt. Retire this example collector only once its consumers
-can read the existing immutable events without depending on it. It is not a general
-Skill runner or a replacement for host authorization.
+For records from the previous Forgeway local HTTP example collector (v1.0.0),
+retain the DeliveryStore and PackageManifest validators while consumers still
+read the immutable events. Evidence stays bound to the actual result package.
+Changes require a new attempt. The benchmark does not generate these records.

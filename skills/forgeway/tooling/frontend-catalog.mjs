@@ -15,6 +15,9 @@ function repository(dir) {
 }
 const profileName = "forgeway.frontend.json";
 const validName = s => typeof s === "string" && /^[a-z][\w-]*$/i.test(s);
+const nativeFiles = files => Array.isArray(files) && files.length && files.every(f =>
+  typeof f === "string" && /^[\w./-]+\.test\.(?:[mc]?js|ts)$/.test(f) && !isAbsolute(f) &&
+  !f.split("/").some(x => ["", ".", "..", "node_modules"].includes(x)));
 export const inside = (root, path) => path === root || path.startsWith(root + sep);
 export const group = id => id.split("-")[0];
 
@@ -78,7 +81,7 @@ export function catalog(cwd, explicit) {
   const common = commonCases();
   const optional = new Set(common.filter(c => c.optional).map(c => c.id));
   const apps = Object.entries(data.apps).map(([app, entry]) => {
-    const { include = [], cases = [], notes = {}, paths = [], checks = [], always = [] } = entry;
+    const { include = [], cases = [], notes = {}, paths = [], checks = [], requiredChecks = {}, always = [] } = entry;
     requireInput(validName(app) && Array.isArray(include) && Array.isArray(cases) && Array.isArray(checks) &&
       Array.isArray(paths) && paths.every(p => typeof p === "string" && p.endsWith("/") && !p.includes("..")) &&
       new Set(include).size === include.length && include.every(id => optional.has(id)), "Invalid profile: " + app);
@@ -90,14 +93,13 @@ export function catalog(cwd, explicit) {
     for (const [id, note] of Object.entries(notes)) {
       requireInput(ids.has(id) && typeof note === "string" && note.trim(), "Unknown or empty case note: " + id);
     }
+    requireInput(requiredChecks && typeof requiredChecks === "object" && !Array.isArray(requiredChecks) &&
+      Object.values(requiredChecks).every(nativeFiles), "Invalid required checks: " + app);
     for (const check of checks) {
       requireInput(Array.isArray(check.groups) && check.groups.length && check.groups.every(g => groups.has(g)) &&
-        Array.isArray(check.files) && check.files.length && check.files.every(f =>
-          typeof f === "string" && /^[\w./-]+\.test\.(?:[mc]?js|ts)$/.test(f) && !isAbsolute(f) &&
-          !f.split("/").some(x => ["", ".", "..", "node_modules"].includes(x))) &&
-        (check.browser === undefined || typeof check.browser === "boolean"), "Invalid native check: " + app);
+        nativeFiles(check.files) && (check.browser === undefined || typeof check.browser === "boolean"), "Invalid native check: " + app);
     }
-    return { app, paths, checks, always, rows: rows.map(({ id, title, steps, expect, evidence }) =>
+    return { app, paths, checks, requiredChecks, always, rows: rows.map(({ id, title, steps, expect, evidence }) =>
       ({ app, id, title, steps, expect, evidence, note: notes[id] })) };
   });
   const testRepo = repository(dir);

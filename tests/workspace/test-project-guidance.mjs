@@ -17,6 +17,9 @@ try {
   const rulePath = "templates/project-agents-rules.md";
   const rules = readFileSync(new URL(`../../skills/forgeway/${rulePath}`, import.meta.url), "utf8");
   assert.doesNotMatch(rules, /Forgeway|Skills?|Agents?|Codex|AI|调度|会话|内置浏览器|标签/u);
+  assert.match(rules, /业务逻辑和代码逻辑.*过度封装.*擅加兜底/u);
+  assert.match(rules, /默认样式.*页面不得覆盖.*公开参数.*待用户确认/u);
+  assert.match(rules, /沿用正式项目.*不得擅加文案.*测试只替换数据.*不增加说明/u);
   assert.match(rules, /公开变体.*可访问名称.*正反操作.*禁用后恢复/u);
   assert.match(rules, /按受影响的应用和运行端分别核对.*零匹配.*缺失断言/u);
   assert.match(rules, /低配.*内存.*弱网.*重连.*最低支持版本/u);

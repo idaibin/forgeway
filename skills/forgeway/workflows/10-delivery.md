@@ -23,6 +23,8 @@ Execute only separately authorized Git, publication, deployment, or Production-r
 
 ## Procedure
 
+For Git actions, use the [delivery checklist](../tooling/repository/delivery/README.md) within the current grant. A feasibility question is read-only.
+
 1. Reconfirm reviewed basis, branch/protection state, remotes, target environment, dirty exclusions, required gates, and authorization boundaries. Apply [delivery readiness and recovery](../standards/evidence.md#delivery-readiness-and-recovery) to the requested delivery effects, including the native post-release checks and data/configuration recovery boundary when deployment is in scope.
 2. Resolve history strategy through effective project/host guidance and the selected delivery capability before Git mutation. A default strategy does not grant integration authority. Stop for a choice when sharing state, policy, conflict or sensitive overlap makes the applicable default unsafe.
 3. Execute one authorized action through its semantic owner. Commit, push, PR, merge, release, deployment, and Production readback are separate operations even when one host automates several.

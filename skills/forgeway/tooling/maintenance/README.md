@@ -5,12 +5,18 @@ The [standard](../../standards/maintenance.md) owns rules; the
 
 ## User entry points
 
-- `forgeway maintenance doctor --source-root /explicit/checkout --installed-root /explicit/install`
+- `forgeway maintenance doctor --source-root /checkout/skills/forgeway --installed-root /explicit/install`
   reads bounded actual Forgeway distribution files and the selected install ledger.
-  Either root can be used alone. Lock inventory and required exact/file specs are
-  read back; unsupported dependency ranges/aliases/peer/optional semantics keep the overall dependency
-  claim Not verified even when inventory matches. No repo scripts are executed. Source authenticity,
-  the actual writer and host loaded-session remain separate unverified claims.
+  Either root can be used alone. `provenance.git` checks the canonical repository,
+  package path, HEAD blobs and executable bits, local `origin/main` tracking ref
+  and installation binding separately. Only explicit `--check-remote` with a source
+  root checks live `main` via the fixed public GitHub API. No Git refs change.
+  A match establishes consistency only. No publisher or writer is inferred.
+- Installed runtime checks compare the lock, installed inventory and declarations
+  with offline `npm ls --omit=dev --all --json --long` without running scripts.
+  Equivalent specifications share one row retaining each dependency kind.
+  Missing or ambiguous coverage remains unverified. Inventory and tree checks
+  do not authenticate module bytes or behavior. Doctor never repairs dependencies.
 - `forgeway maintenance doctor --config /private/config.json --source-id registered-id`
   explicitly selects a configured `sources.local_path`. Exclusions are honored;
   locator/host/channel hints never authenticate the source or select a writer.
@@ -43,15 +49,130 @@ The [standard](../../standards/maintenance.md) owns rules; the
 Doctor/plan emit stdout only. Exit 0 means complete bounded diagnosis, 3 means
 unresolved evidence or a proposed host handoff, and 2 means invalid input. No
 approval flag, grant file, executable manifest or automatic host management exists.
-The built-in local collector is read-only and cannot supply authenticated source
-or executable-owner claims. `local_readback` reports actual observations separately
-from the compatibility diagnosis's `Declared` source-authenticity status.
 
-For an explicitly approved native update, use the existing installer's
-[one-command Git sync and install](../README.md#repeat-a-managed-forgeway-update)
-from an independent source checkout. This is not a portable maintenance SDK plan
-or a config-supplied grant. Doctor, plan and metadata profiles remain read-only;
-there is no new generic execution adapter, queue or automatic activation.
+### Reading a local diagnosis
+
+After an [authorized native update](../README.md#repeat-a-managed-forgeway-update),
+read `assessment` in the full report or `--summary`. This view explains a partial
+diagnosis without changing its gaps, exit code or blocked execution.
+
+| Field | Meaning |
+| --- | --- |
+| `github_delivery` | `matched` requires both roots, canonical Git tree, matching tracking ref, live GitHub main (`--check-remote`), installation ledger, revision, file contents and modes. Check dependencies and invocation separately. |
+| `publisher` | `verified` requires independent evidence for this repository, revision and snapshot. |
+| `owner_binding` | `verified` requires the authenticated distribution and a unique owner for the selected action. |
+| `native_load` | `observer-absent` means no native reader was supplied for an eligible installation. Only an independently matched load receipt yields `verified`. |
+
+`not-requested` means the relevant scope or optional check was omitted.
+`unverified` means a requested check lacks valid evidence. Inspect `provenance`,
+`maintenance` and `verification` for the cause. A host may separately check
+repository ownership and account permissions, and compare the Git-bound
+`maintenance.install.artifact_sha256` with an independently reviewed installer.
+Keep those facts out of the execution and owner-binding decisions.
+
+## Optional publisher verification
+
+Without an independent verifier, `provenance.publisher` stays `Not verified`
+and source authenticity stays `Declared`. The native installer syncs the selected
+branch with `--no-tags`. For a signed release, obtain the exact tag separately
+and follow the [evidence rules](../../standards/maintenance.md#evidence-and-authority).
+
+The SDK's `inspectLocalForgeway(options, { host })` and local
+`maintenanceCommand("doctor", flags, positionals, { host })` reuse the installer
+contract `host.verifySource({ source, snapshot_sha256 }, { signal })`. Independently
+authenticate the publisher (e.g. against approved signing identities). Return
+`verified: true`, canonical repository `identity`, exact commit `revision`,
+installer `snapshot_sha256` and non-sensitive `evidence_ref`. The reader requires
+a matching Git tree and rechecks the input and verifier after the call. A missing,
+changed or late verifier cannot authenticate anything. CLI flags cannot supply it.
+
+For SSH releases a host can pin the standalone [verifier](release.mjs) outside
+the checkout. Supply canonical root, repository, revision, installer digest,
+trusted executables and an independently approved, repository-specific single-key
+allowed signers file. Verify the annotated `forgeway-<full revision>` tag before
+importing the inspected distribution. Never trust a key supplied by that package.
+
+For one authenticated distribution the SDK accepts `host.ownerEffect` (one of
+`source-write`, `install`, `activate`) and `host.observeOwner(binding, { signal })`.
+Return the exact request ID, effect, source, target, repository, revision and
+snapshot from the binding plus `owners: [{ id, binding, effects: [effect], evidence_ref }]`
+after independent owner checks. Missing or ambiguous results stay unverified.
+`maintenance.owner_binding` covers only that action. Route and port presence,
+actual owner identity and execution grants stay separate. Doctor never requests
+permission. Hosts can use `maintenanceSummary(result)` for the same read-only view.
+
+## Read-only host loading evidence
+
+Local distribution reports expose five separate outcomes under `verification`.
+With `--installed-root`, add `--summary` to omit per-file inventories and retain
+the overall status, gaps, dependency and invocation results. `installation` reports
+ledger agreement and a separate content/mode comparison with the selected package
+root (`source_match` is null when omitted). `discovery`, `entry_read` and
+`capability` require session evidence. Only `native_load` mirrors
+`local_readback.loaded`. `maintenance.native_observer` reports a separate read
+port (absent, unavailable or connected). Even a connected port requires a valid
+receipt. A catalog fingerprint can survive distribution changes. Neither it nor
+a tool hook identifies a loaded snapshot. These signals never change exit codes.
+
+A trusted embedding host can call `inspectLocalForgeway({ installedRoot },
+{ loadObserver })` or `maintenanceCommand("doctor", flags, positionals,
+{ loadObserver })` from `index.mjs`. Only a local distribution diagnosis with
+an explicit installation and matching file ledger queries the observer. Standalone
+CLI, config, request JSON, environment variables and plan previews provide no port.
+
+The host supplies `{ id, session_id, observeLoaded }` from its current native
+session. The read-only function `observeLoaded(binding, { signal })` receives
+an immutable `{ request_id, subject_id, target }` for one request. It returns
+exactly those fields plus `collector` (the host's id), `session_id`,
+`snapshot_sha256` and a non-sensitive `evidence_ref`. The host must independently
+identify the loaded subject, canonical installation path, session and snapshot
+from the native load record. The request ID correlates responses only. Echoing
+the request, rehashing installed files or observing CLI invocation cannot establish
+loading. The host owns authenticity and must decline when this record is absent.
+
+The digest covers the distribution at load time using the same convention as
+`local_readback.installed.snapshot_sha256` (SHA-256 of canonical JSON for
+`[relativePath, {mode, sha256}]` pairs ordered by path with `localeCompare`,
+permission bits masked by `0o777`). The installer ledger has a different digest.
+The collector rechecks installed files and ledger after the call. A change
+invalidates the diagnosis. Both entry points capture the selected roots, host id,
+session and observer function before asynchronous reads. The observer must remain
+stable through invocation and final readback. Missing, invalid, mismatched or timed-out observations
+leave `loaded-unverified` with a reason in `local_readback.loaded`. The two-second
+cooperative deadline cannot interrupt synchronous host code.
+
+Matching observations establish loaded identity only. Behavior, source
+authentication, ownership and activation require independent evidence.
+No production Codex native receipt reader is bundled. Run
+`node --test tests/workspace/test-install-boundaries.mjs` at the repository
+root for the synthetic host and standalone controls.
+
+### Fresh session check
+
+After an authorized update, use a new Codex Desktop session without restarting
+the client. Check the actual model, effort, workspace and host-listed entry.
+In that session's active turn, run these as **three separate commands**, replacing
+each placeholder with a literal absolute path (the source is the package root).
+
+```sh
+cat "<installation>/SKILL.md"
+node "<installation>/tooling/validate.mjs" --all
+node "<installation>/tooling/forgeway.mjs" maintenance doctor --installed-root "<installation>" --source-root "<checkout>/skills/forgeway" --session-log "<current-rollout.jsonl>" --summary
+```
+
+The optional reader selects only the named `rollout-…-<thread>.jsonl` matching
+the host's `CODEX_THREAD_ID` and Desktop metadata. It never scans history or
+prints log text. Select only an authorized current file. Symlinks, unstable or
+incomplete reads, files over 32 MiB, more than 100,000 records, configured
+exclusions and sessions predating installed files or ledger leave usage unverified.
+
+`recorded` means a local record for this turn (`session_ref` hashes thread and
+turn). Check the host catalog's exact shown path, a successful full entry read
+matching installed bytes and a successful nonempty built-in validation separately.
+Only literal POSIX shell commands above qualify. Run any feature-specific cases
+separately. Local transcripts and identifiers can be edited. They never establish
+native loading, even if all three checks pass. On a missing record check the
+selected turn and completed commands before retrying the read-only diagnosis.
 
 ## Periodic version review
 
@@ -178,7 +299,9 @@ Each completed collector response is copied before further collection; later edi
 cannot remove known peer constraints or change captured metadata. Collector-owned
 objects are not frozen, and non-cloneable response data is rejected as invalid.
 
-Run `node --test fixtures/maintenance/*.mjs` for controlled implementation tests.
+From the maintenance repository root, run
+`node --test tests/workspace/test-install-boundaries.mjs tests/workspace/test-maintenance-feedback.mjs`
+for controlled installation, load observation and feedback tests.
 These are not M5 live-host evidence.
 
 ## Trusted execution and candidate preparation

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { resolveCapability, validateAdapterManifest } from "./capability-core.mjs";
-import { validateCapabilityRegistry } from "./capability-registry.mjs";
+import { registryOwners, validateCapabilityRegistry } from "./capability-registry.mjs";
 import { capabilityDirectory } from "./capability-directory.mjs";
 import { referenceLookup } from "./reference-lookup.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -75,10 +75,11 @@ function help() {
     usage: [
       "forgeway version",
       "forgeway frontend check [--summary] [--compact]",
-      "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path> [--related]] [--profile <path>] [--browser] [--summary]",
+      "forgeway frontend plan|test|review [--changed [--base <ref>] | --all | --group <groups> | --id <ids>] [--app <apps>] [--file <path> [--related]] [--confirm-full-native] [--profile <path>] [--browser] [--summary]",
       "forgeway frontend report [--input <run.json>] [--expect-source-head <full-git-sha>]",
       "forgeway maintenance doctor --input <bounded-request.json> [--config <private-user-config.json>]",
-      "forgeway maintenance doctor --source-root <checkout> [--installed-root <installation>]",
+      "forgeway maintenance doctor --source-root <package-root> [--check-remote]",
+      "forgeway maintenance doctor --installed-root <installation> [--source-root <package-root> [--check-remote]] [--session-log <absolute-rollout.jsonl>] [--summary]",
       "forgeway maintenance doctor --config <private-config.json> --source-id <registered-id>",
       "forgeway maintenance plan --task <existing-task.json> --source-root <checkout>",
       "forgeway maintenance config-template",
@@ -458,7 +459,7 @@ function capabilityResult(action, flags, inputs = {}) {
   if (capabilityId && capabilities.length === 0) fail(`capability missing: ${capabilityId}`, "CAPABILITY_MISSING", 3);
   const requestedVersion = one(flags, "capability-version");
   if (requestedVersion && capabilities.some((capability) => capability.capability_version !== requestedVersion)) fail(`capability version is incompatible: ${capabilityId ?? "selection"}@${requestedVersion}`, "CAPABILITY_VERSION_UNSUPPORTED", 3);
-  const packages = new Map(registry.packages.map((item) => [item.name, item]));
+  const packages = new Map(registryOwners(registry).map((item) => [item.name, item]));
   if (action === "resolve") {
     if (!capabilityId) fail("--capability-id is required", "FORGEWAY_CAPABILITY_REQUIRED");
     const adaptersInput = one(flags, "adapters");

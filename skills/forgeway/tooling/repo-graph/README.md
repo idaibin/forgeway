@@ -137,7 +137,7 @@ at any depth.
 | Producer | `repository.asset.scan` adapter / `RepositoryGraphStore.scan` |
 | Non-LLM consumers | versioned `forgeway graph query/impact/status/render` CLI and Delivery Run input resolver |
 | Version | `repository.asset.scan@2.0.0` produces a `urn:skills:repository-asset-snapshot:v1` local reference to `repo-graph/1`; extractor IDs are independently versioned |
-| Validator | `graph validate` checks the fixed scan and its snapshot hash; SQLite constraints, JSONL hash/reference importer and `fixtures/repo-graph` tests |
+| Validator | `graph validate` checks the fixed scan and its snapshot hash; SQLite constraints, JSONL hash/reference importer and the maintenance test `tests/workspace/test-repo-graph-boundaries.mjs` |
 | Drift policy | content, scope, exclusion, basis or extractor change produces a new scan; missing records tombstone only inside the scanned scope |
 | Retirement rule | stop writing a version only after every CLI/Run consumer reads its replacement and historical snapshot import remains available |
 

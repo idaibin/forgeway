@@ -100,8 +100,10 @@ node scripts/install-skill.mjs --sync --target <installation> --backup-dir <new-
 
 `--source-root` may select another explicit checkout without changing the real
 running root. The default is the checkout's `origin` / `main`; `--remote` and `--branch` select
-another explicitly approved ref. The remote must match this package's repository
-identity. The command pins the observed remote SHA, saves and reads back source
+another explicitly approved ref. Configured and effective fetch URLs must match
+the package repository. GitHub HTTPS, `git@github.com:owner/repo.git` and
+`ssh://git@ssh.github.com:443/owner/repo.git` share one identity. No user Git
+configuration is rewritten. The command pins the remote SHA, saves and reads back source
 bytes plus staged/unstaged patches, a verified Git bundle, and owned installed
 files/ledger, then performs only a fast-forward and the original in-process
 prepare/apply/verify transaction. It never imports newly fetched scripts. The
@@ -146,6 +148,7 @@ source and installed-file readback, **not** host activation/loading or behavior.
 Apply the [effect/window standard](../standards/maintenance.md#select-the-effect-and-its-consumer-window)
 to target consumers, unknown windows and separate loaded claims. Read the returned
 backup, phase and Git/install evidence before any retry.
+For post-update verification follow the [fresh session check](maintenance/README.md#fresh-session-check).
 This command does not publish remote refs, integrate divergent branches, push,
 delete branches or manage other products; its source change is only the local
 fast-forward described above.

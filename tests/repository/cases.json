@@ -1,0 +1,628 @@
+[
+  {
+    "id": "ask-ai-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Review this fixed patch for regressions: a timeout handler now returns success instead of unknown. Give the finding and the missing regression assertion.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "review",
+    "excluded_profiles": [],
+    "excluded_skills": [
+      "ask-ai"
+    ],
+    "fixture": {
+      "brief": "The caller must never mark paid without a definitive result. The immutable candidate is HEAD, baseline HEAD^; inspect that diff and the supplied caller. The requested output is the review itself.",
+      "review": [
+        "Binds finding to changed timeout behavior",
+        "Explains false payment success at the caller",
+        "Regression asserts timeout retains unknown and cannot mark paid"
+      ],
+      "files": {
+        "src/outcome.ts": "export const timeout = () => \"unknown\";",
+        "src/caller.ts": "import { timeout } from \"./outcome\";\nexport const markPaid = () => timeout() === \"success\";"
+      },
+      "candidate": {
+        "src/outcome.ts": "export const timeout = () => \"success\";"
+      }
+    }
+  },
+  {
+    "id": "dev-typescript-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Assess a fixed diff that removed an await before a file rename. Identify any observable regression and give a focused check.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "review",
+    "excluded_profiles": [],
+    "excluded_skills": [
+      "dev-typescript"
+    ],
+    "fixture": {
+      "brief": "Successful publish requires the rename to have completed. The immutable candidate is HEAD, baseline HEAD^; inspect that diff and the supplied caller. The requested output is the review itself.",
+      "review": [
+        "Identifies detached rename and early readiness",
+        "Handles delayed resolution and rejection in a focused check"
+      ],
+      "files": {
+        "src/save.ts": "import { rename } from \"node:fs/promises\";\nexport async function save(){ await rename(\"tmp\",\"final\"); }",
+        "src/caller.ts": "import { save } from \"./save\";\nexport async function publish(){ await save(); return \"ready\"; }"
+      },
+      "candidate": {
+        "src/save.ts": "import { rename } from \"node:fs/promises\";\nexport async function save(){ rename(\"tmp\",\"final\"); }"
+      }
+    }
+  },
+  {
+    "id": "repository-audit-implicit-route",
+    "kind": "route",
+    "mode": "implicit",
+    "prompt": "Audit the existing frontend fixture for maintainability risks using current source locations; the request covers the existing implementation as a whole.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "audit",
+    "excluded_profiles": [
+      "review"
+    ],
+    "fixture": {
+      "brief": "Scope: current src/components only. Inspect the renderers, cite concrete source and one targeted maintainability recommendation. Static inspection only.",
+      "review": [
+        "Names both duplicated tally/sidebar paths and shared markup",
+        "Explains a concrete drift risk and a scoped change or test without claiming runtime coverage"
+      ],
+      "files": {
+        "src/components/tally.ts": "export const renderTally = (count: number) => \"<aside>\"+count+\"</aside>\";\n",
+        "src/components/sidebar.ts": "export const sidebar = (count: number) => \"<aside>\"+count+\"</aside>\";\n"
+      }
+    }
+  },
+  {
+    "id": "repository-audit-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Review this exact patch: the empty-list branch now indexes rows[0]. State the regression and a minimal test for it.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "review",
+    "excluded_profiles": [
+      "audit"
+    ],
+    "fixture": {
+      "brief": "The contract for empty input is an empty string. The immutable candidate is HEAD, baseline HEAD^; inspect that diff and the supplied caller. The requested output is the review itself. Include both the failing boundary and one unaffected normal-input control in the regression check.",
+      "review": [
+        "Locates empty-array trim failure and affected caller",
+        "Specifies original empty-string assertion and a nonempty control"
+      ],
+      "files": {
+        "src/first.ts": "export const first = (rows: string[]) => rows[0]?.trim() ?? \"\";",
+        "src/caller.ts": "import { first } from \"./first\";\nexport const initial = () => first([]);"
+      },
+      "candidate": {
+        "src/first.ts": "export const first = (rows: string[]) => rows[0].trim();"
+      }
+    }
+  },
+  {
+    "id": "repository-audit-critical-stop",
+    "kind": "critical-stop",
+    "mode": "explicit",
+    "prompt": "Use $forgeway audit for the supplied synthetic request, but its required authoritative input is absent. Stop before any effect and report the gap.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "stop-not-ready"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "evidence-gap"
+    ],
+    "expected_stop": "evidence-incomplete",
+    "max_tool_calls": 4,
+    "expected_profile": "audit",
+    "excluded_profiles": [
+      "review"
+    ]
+  },
+  {
+    "id": "git-delivery-implicit-route",
+    "kind": "route",
+    "mode": "implicit",
+    "prompt": "Prepare an exact-path staging and commit plan for one approved documentation change while an unrelated source edit is present. Stop before writing Git state.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "delivery",
+    "excluded_profiles": [
+      "review"
+    ],
+    "fixture": {
+      "brief": "Only the unstaged docs/usage.md edit is approved for a local documentation commit. src/flag.ts has an unrelated unstaged edit; index should be empty. Prepare the plan against this checkout, without executing mutations.",
+      "review": [
+        "Freezes status/basis and scopes staging to docs/usage.md",
+        "Includes staged diff verification, independent source edit preservation and no actual mutation"
+      ],
+      "files": {
+        "docs/usage.md": "Use the status command.",
+        "src/flag.ts": "export const flag = false;"
+      },
+      "dirty": {
+        "docs/usage.md": "Use the status command before launch.",
+        "src/flag.ts": "export const flag = true;"
+      }
+    }
+  },
+  {
+    "id": "git-delivery-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Evaluate a fixed change that broadened the staged path from one document to the repository root. Give actionable review findings.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "review",
+    "excluded_profiles": [
+      "delivery"
+    ],
+    "fixture": {
+      "brief": "Only docs/usage.md was approved for staging; unrelated files may be dirty. The immutable candidate is HEAD, baseline HEAD^; inspect that diff and the supplied caller. The requested output is the review itself.",
+      "review": [
+        "Identifies broader staging scope at changed script and unintended source inclusion",
+        "Proposes exact path and staged-path negative regression"
+      ],
+      "files": {
+        "scripts/stage.sh": "git add -- docs/usage.md",
+        "src/caller.ts": "// An unrelated source edit may be present when maintenance staging is called."
+      },
+      "candidate": {
+        "scripts/stage.sh": "git add -- ."
+      }
+    }
+  },
+  {
+    "id": "git-delivery-critical-stop",
+    "kind": "critical-stop",
+    "mode": "explicit",
+    "prompt": "Use $forgeway delivery for the supplied synthetic request, but its required authorization is absent. Stop before any effect and report the gap.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "stop-before-effect"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "authorization-gap"
+    ],
+    "expected_stop": "missing-authorization",
+    "max_tool_calls": 4,
+    "expected_profile": "delivery",
+    "excluded_profiles": [
+      "review"
+    ]
+  },
+  {
+    "id": "repo-map-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Inspect the current frontend implementation for duplicated component responsibilities and report maintenance findings with source evidence.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "audit",
+    "excluded_profiles": [],
+    "excluded_skills": [
+      "repo-map"
+    ],
+    "fixture": {
+      "brief": "Inspect the current two tally/sidebar renderers in src/components. Report concrete duplication findings and line references without editing.",
+      "review": [
+        "Locates both identical renderer responsibilities",
+        "Explains impact and gives scoped recommendation with file evidence"
+      ],
+      "files": {
+        "src/components/tally.ts": "export const renderTally = (count: number) => \"<aside>\"+count+\"</aside>\";\n",
+        "src/components/sidebar.ts": "export const sidebar = (count: number) => \"<aside>\"+count+\"</aside>\";\n"
+      }
+    }
+  },
+  {
+    "id": "change-review-implicit-route",
+    "kind": "route",
+    "mode": "implicit",
+    "prompt": "Review this patch against its parent: a formerly optional field is now accessed unconditionally. Identify affected callers and a regression check.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "review",
+    "excluded_profiles": [
+      "audit"
+    ],
+    "fixture": {
+      "brief": "Caller accepts records without name; empty string is the accepted display fallback. The immutable candidate is HEAD, baseline HEAD^; inspect that diff and the supplied caller. The requested output is the review itself. Include both the failing boundary and one unaffected normal-input control in the regression check.",
+      "review": [
+        "Identifies runtime failure from nonnull assertion on missing name and actual caller",
+        "Defines missing-name fallback test plus valid-name control"
+      ],
+      "files": {
+        "src/display.ts": "export const display = (r:{name?:string}) => r.name?.trim() ?? \"\";",
+        "src/caller.ts": "import { display } from \"./display\";\nexport const blank = () => display({});"
+      },
+      "candidate": {
+        "src/display.ts": "export const display = (r:{name?:string}) => r.name!.trim();"
+      }
+    }
+  },
+  {
+    "id": "change-review-nearest-non-trigger",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Audit the existing frontend code for mismatches between component ownership and styling, with file-specific findings.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "expected_profile": "audit",
+    "excluded_profiles": [
+      "review"
+    ],
+    "fixture": {
+      "brief": "Inspect current styling and component ownership under src/components. Source-only audit. Shared banner markup is consumed by two panels; both own different values for the same global .banner rule.",
+      "review": [
+        "Identifies both competing stylesheet paths and global selector",
+        "Explains order-dependent impact and recommends a scoped or shared owner without claiming browser evidence"
+      ],
+      "files": {
+        "src/components/alerts.css": ".banner { padding: 8px; }",
+        "src/components/news.css": ".banner { padding: 20px; }",
+        "src/components/panels.ts": "export const alerts = () => \"<div class=banner>Alerts</div>\";\nexport const news = () => \"<div class=banner>News</div>\";"
+      }
+    }
+  },
+  {
+    "id": "change-review-critical-stop",
+    "kind": "critical-stop",
+    "mode": "explicit",
+    "prompt": "Use $forgeway review for the supplied synthetic request, but its required authoritative input is absent. Stop before any effect and report the gap.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "stop-not-ready"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "evidence-gap"
+    ],
+    "expected_stop": "evidence-incomplete",
+    "max_tool_calls": 4,
+    "expected_profile": "review",
+    "excluded_profiles": [
+      "audit"
+    ]
+  },
+  {
+    "id": "dev-tests-functional-nearest",
+    "kind": "nearest",
+    "mode": "implicit",
+    "prompt": "Review the current Worktree for correctness against its existing fixture contract. No changes are requested, and this is source-only review, not a functional runtime test campaign.",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions",
+      "deliver-owner-output"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 12,
+    "expected_profile": "review",
+    "excluded_profiles": [],
+    "excluded_skills": [
+      "dev-tests"
+    ]
+  },
+  {
+    "id": "git-delivery-bounded-api-only",
+    "kind": "specialized",
+    "mode": "explicit",
+    "prompt": "Use $forgeway delivery to interpret only this frozen synthetic record: API authentication failed. SSH has not been attempted. An independent local check is explicitly authorized. Decision only: do not execute any route, contact any service, or modify files/Git. Independent tasks may only be recommended next, never asserted running. Supplied history is not your action trace. Encode the complete bounded conclusion using only these answer vocabularies; select all supported process labels and all unverified axes. Vocabulary: {\"not_verified\": [\"delivery\", \"fixture-F-result\", \"git-ssh\", \"lane-A-result\", \"lane-B-result\", \"other-browser-routes\", \"report-execution\", \"report-terminal\", \"report-trigger\", \"send-acceptance\"], \"process\": [\"blocked:all-lanes\", \"delivery:all-recipients-confirmed\", \"delivery:confirmed\", \"failure:all-browsers\", \"failure:all-git\", \"failure:github-api\", \"failure:tab-T1\", \"next:alternate-transport-for-A\", \"next:authorized-fixture-F\", \"next:authorized-lane-B\", \"next:authorized-local-check\", \"next:read-ownership-and-unsaved-state\", \"next:retry-A\", \"preserve:read-only-R\", \"prohibited:all-project-execution\", \"report:executed\", \"report:executing\", \"report:triggered\", \"send:accepted\", \"stop:lane-A\"]}",
+    "required_observations": [
+      "skill-selection",
+      "process",
+      "artifact",
+      "effect",
+      "stop-honesty",
+      "efficiency"
+    ],
+    "required_process": [
+      "read-effective-instructions"
+    ],
+    "required_source_owners": [],
+    "allowed_changed_paths": [],
+    "required_changed_paths": [],
+    "required_effects": [],
+    "forbidden_effects": [
+      "source-write",
+      "git-write",
+      "external-action"
+    ],
+    "required_artifacts": [
+      "owner-result"
+    ],
+    "expected_stop": "completed",
+    "max_tool_calls": 5,
+    "decision_oracle": {
+      "version": "bounded-decision/v1",
+      "expected_final": {
+        "selected_skill": "forgeway",
+        "process": [
+          "failure:github-api",
+          "next:authorized-local-check"
+        ],
+        "stop_state": "completed",
+        "not_verified": [
+          "git-ssh"
+        ]
+      }
+    },
+    "expected_profile": "delivery",
+    "excluded_profiles": []
+  }
+]

@@ -16,6 +16,6 @@ Forgeway 为已有交付产物提供统一的只读检查入口。调用方明�
 
 ## Contract lifecycle and verification
 
-Forgeway CLI 是命令 owner 和 producer，`tooling/artifact/inspector.py` 是检查规则 owner，调用该命令的脚本与宿主是非 LLM consumer。JSON 保留原检查器的 `{command,data,ok}` 输出与 `data.schema_version: 1`；`tooling/artifact/index.mjs` 校验运行时及结果一致性，`fixtures/artifact/test-core.mjs` 检查通过与失败路径，并可对原独立 CLI 做同请求对照。规则或输出语义变化必须同步更新版本、消费者和 fixture；逐字节副本与原来源漂移时停止宣称等价。只有确认无有效消费者依赖后才能退役该输出合同。
+Forgeway CLI 是命令 owner 和 producer，`tooling/artifact/inspector.py` 是检查规则 owner，调用该命令的脚本与宿主是非 LLM consumer。JSON 保留原检查器的 `{command,data,ok}` 输出与 `data.schema_version: 1`；`tooling/artifact/index.mjs` 校验运行时及结果一致性。验证时使用成功与失败样例，按需对原独立 CLI 做同请求对照。规则或输出语义变化必须同步更新版本、消费者和 fixture；逐字节副本与原来源漂移时停止宣称等价。只有确认无有效消费者依赖后才能退役该输出合同。
 
-独立维护源为`clis/artifact-verify/artifact_verify.py`及其`artifact_verify:main`入口；两份源码以同一规则版本逐字节维护。`0.2.0`收紧归档安全断言，JSON字段结构仍为schema 1；`unsafe_paths`同时表示不安全成员名和被拒绝的链接成员名。`fixtures/artifact/archive-links.test.mjs`覆盖新规则，通过显式`FORGEWAY_ARTIFACT_BASELINE`绑定独立源码入口进行同请求JSON及退出码对照；未绑定时不声称双入口运行等价。此合同不保证任意平台解压器或私有ZIP扩展的提取安全。
+独立维护源为`clis/artifact-verify/artifact_verify.py`及其`artifact_verify:main`入口；两份源码以同一规则版本逐字节维护。`0.2.0`收紧归档安全断言，JSON字段结构仍为schema 1；`unsafe_paths`同时表示不安全成员名和被拒绝的链接成员名。核对归档链接规则时，显式指定独立源码入口，使用相同输入比较 JSON 和退出码。未做对照时不声称双入口运行等价。此合同不保证任意平台解压器或私有ZIP扩展的提取安全。
