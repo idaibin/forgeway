@@ -368,6 +368,8 @@ stating that real verification never occurred or that an old pass is current.
 
 ## Evidence 最小字段
 
+本节用于研发、审查和交付证据；[普通文件上传](../tooling/operations/README.md#操作与回读)不因文件属于产物或截图而自动成为正式证据。同一已绑定且确认未变的产物复用已有 SHA-256，不重复计算；字节身份未建立或存疑时，仅补足所需校验。
+
 - 固定 repository identity 和 commit SHA。
 - Requirement、Task 或 Change 引用。
 - category、status、执行 owner、环境类别。
