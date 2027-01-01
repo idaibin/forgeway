@@ -32,6 +32,8 @@ try {
   assert.match(rules, /机器检查通过不代替语义审查/u);
   assert.match(rules, /公开变体.*可访问名称.*正反操作.*禁用后恢复/u);
   assert.match(rules, /已绑定业务回调的实际最终结果.*不以正确 emit 代证/u);
+  assert.match(rules, /主导航.*默认整区可点.*有查看权限的只读详情仍整区进入.*对目标导航无权限者不假可点/u);
+  assert.match(rules, /普通同级按钮组.*同行等分、同高等间距.*工具栏.*风险动作.*不一刀切/u);
   assert.match(rules, /按受影响的应用和运行端分别核对.*零匹配.*缺失断言/u);
   assert.match(rules, /低配.*内存.*弱网.*重连.*最低支持版本/u);
   assert.match(rules, /日常修改.*影响范围.*增量验证.*正式发版前.*全量回归.*有效结果.*复用/u);

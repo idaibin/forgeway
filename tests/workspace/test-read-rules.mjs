@@ -55,7 +55,12 @@ test("implementation and review expose simplicity and component styling requirem
     assert.match(rules, /主动作和实际命中范围、事件及数据载荷、独立内嵌动作/u);
     assert.match(rules, /共同套用一个基础 Card、Text 或布局壳不证明/u);
     assert.match(rules, /项目已确认且可机械判定.*跨页面角色语义与实际命中、视觉结果仍须按 COMP-02、COMP-08/u);
-    assert.match(rules, /不同公开变体，不能一律改成整卡点击/u);
+    assert.match(rules, /App 主导航项默认整行／整卡可点/u);
+    assert.match(rules, /仅展示且无约定主导航动作.*对目标主导航无权限的入口，不可伪装可点/u);
+    assert.match(rules, /有查看权限但无编辑权的只读详情仍默认整行／整卡进入.*权限前置/u);
+    assert.match(rules, /普通同级按钮组默认同行、等分/u);
+    assert.match(rules, /按当前可见同级按钮数等分.*同高、等间距/u);
+    assert.match(rules, /工具栏.*特殊风险操作.*不一律改等宽/u);
     assert.match(rules, /真实允许的长数据、不同实际容器/u);
     assert.match(rules, /已绑定业务回调.*最终可见状态、路由或实际数据结果/u);
     assert.match(rules, /COMP-02、COMP-08.*选中且适用.*不得 N\/A.*原回执/u);

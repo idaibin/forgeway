@@ -64,6 +64,10 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   assert.match(cases.get("COMP-02").steps, /绑定业务回调及合同规定的最终可见状态、路由或数据/u);
   assert.match(cases.get("COMP-08").steps, /业务回调实际产生的最终状态／路由／数据/u);
   assert.match(cases.get("COMP-08").expect, /证据有效则复用.*单点修复保留其余排除依据/u);
+  assert.match(cases.get("COMP-02").steps, /真实消费者命中主动作、边缘、独立内嵌动作；App 主导航项还核整行／卡/u);
+  assert.match(cases.get("COMP-02").expect, /App 有主导航时标题、内容、留白.*允许查看的只读详情仍整区进入.*对目标主导航无权限者不假可点/u);
+  assert.match(cases.get("SPACE-02").steps, /整个组容器和各按钮外框、同排、宽高.*可见按钮数量/u);
+  assert.match(cases.get("SPACE-02").expect, /同行、同高、等间距.*可见按钮数平均分配可用空间.*真实不同角色.*组几何及实际动作完成证据/u);
   assert.match(cases.get("COMP-15").steps, /完整页面.*默认、空、忙、成功、失败、权限、恢复/u);
   assert.match(cases.get("COMP-15").expect, /无重复品牌、口号、同义副标题/u);
   assert.match(cases.get("COMP-15").expect, /必要业务信息、状态、校验、风险告知、可访问名称/u);
@@ -354,6 +358,161 @@ test("COMP-02 and COMP-08 exclusions need observations; valid old evidence stays
   assert.equal(reused.summary.counts.PASS, 2);
   assert.equal(reused.summary.counts["N/A"], 1);
   assert.deepEqual(reused.summary.native, {});
+});
+
+// Isolated project grammar: the existing CLI executes a specific accepted
+// shared group/row contract. Layout boxes and taps below are a synthetic model,
+// not browser-measured pixels, native gestures or a generic UI classifier.
+test("ordinary peer-group geometry and App navigation defaults preserve approved variants", t => {
+  const { profile, put, run } = fixture(t);
+  const file = "defaults.test.mjs";
+  profile({ web: { checks: [{ groups: ["COMP", "SPACE"], files: [file] }],
+    requiredChecks: { "COMP-01": [file], "COMP-02": [file], "SPACE-02": [file] } } });
+  const buttons = (count, hidden = []) => Array.from({ length: count }, (_, i) =>
+    ({ id: i + 1, visible: !hidden.includes(i + 1), emphasis: i ? "secondary" : "primary" }));
+  const pages = {
+    editor: { group: "ordinary", width: 320, buttons: buttons(2), row: "nav", id: 101 },
+    course: { group: "ordinary", width: 350, buttons: buttons(3, [2]), row: "nav", id: 202 },
+    toolbar: { group: "toolbar", width: 320, buttons: buttons(2), row: "independent", id: 303 },
+    readonly: { group: "risk-separate", width: 320, buttons: buttons(1), row: "readonly", id: 404 },
+    readOnlyDetail: { group: "toolbar", width: 320, buttons: buttons(1), row: "nav", canEdit: false, id: 505 }
+  };
+  const expected = Object.fromEntries(Object.entries(pages).map(([name, p]) =>
+    [name, { group: p.group, row: p.row, canEdit: p.canEdit !== false }]));
+  put("approved.json", JSON.stringify(expected));
+  put("src/shared-defaults.mjs", `
+    export function mount(page) {
+      const visible = page.buttons.filter(x => x.visible), gap = 8;
+      const equal = (page.width - (visible.length - 1) * gap) / visible.length;
+      let left = 0, state = "/list";
+      const boxes = visible.map((button, i) => {
+        const width = page.fixedWidth?.[i] ?? (page.group === "ordinary" ? equal :
+          page.group === "toolbar" ? 32 + i * 16 : 104);
+        const box = { id: button.id, left, top: page.splitRow && i ? 48 : 0, width, height: 44, emphasis: button.emphasis };
+        left += width + gap;
+        return box;
+      });
+      const rowTargets = page.row === "nav" ? ["title", "value", "blank", "edge", "arrow"] :
+        page.row === "independent" ? ["utility-icon"] : [];
+      return { boxes, gap, feedback: page.row !== "readonly", arrow: page.row === "nav",
+        tapRow(target) {
+          if (page.row === "nav" && page.canEdit !== false && target === "nested") state = "/edit/" + page.id;
+          else if (rowTargets.includes(target)) state = (page.row === "independent" ? "/utility/" : "/detail/") + page.id;
+          return state;
+        },
+        tapButton(id) {
+          if (boxes.some(box => box.id === id)) state = "/action/" + id;
+          return state;
+        }
+      };
+    }
+  `);
+  const write = (name, page) => put("pages/" + name + ".json", JSON.stringify(page));
+  for (const [name, page] of Object.entries(pages)) write(name, page);
+  put("tests/" + file, `
+    import test from "node:test"; import assert from "node:assert/strict";
+    import { readdirSync, readFileSync } from "node:fs";
+    import { mount } from "../src/shared-defaults.mjs";
+    const read = name => JSON.parse(readFileSync(name, "utf8"));
+    const roles = read("../approved.json");
+    const names = readdirSync("../pages").map(name => name.slice(0, -5)).sort();
+    const near = (a, b) => Math.abs(a - b) < 1e-8; // synthetic arithmetic only, not a production UI tolerance.
+    test("actual group container geometry and all visible actions", () => {
+      assert.deepEqual(names, Object.keys(roles).sort());
+      for (const name of names) {
+        const page = read("../pages/" + name + ".json"), role = roles[name].group;
+        assert.equal(page.group, role);
+        assert.equal(page.fixedWidth, undefined);
+        assert.equal(page.splitRow, undefined);
+        const visible = page.buttons.filter(button => button.visible);
+        const { boxes, gap } = mount(page);
+        assert.deepEqual(boxes.map(b => b.id), visible.map(b => b.id));
+        assert.deepEqual(boxes.map(b => b.emphasis), visible.map(b => b.emphasis));
+        if (role === "ordinary") {
+          const expectedWidth = (page.width - (boxes.length - 1) * gap) / boxes.length;
+          boxes.forEach((box, i) => {
+            assert.ok(near(box.width, expectedWidth), name);
+            assert.equal(box.height, boxes[0].height);
+            assert.equal(box.top, boxes[0].top);
+            assert.ok(near(box.left, i * (expectedWidth + gap)), name);
+          });
+          assert.ok(near(boxes.at(-1).left + boxes.at(-1).width, page.width), name);
+        } else assert.ok(boxes[0].width < page.width, name);
+        for (const button of visible) assert.equal(mount(page).tapButton(button.id), "/action/" + button.id);
+        for (const button of page.buttons.filter(button => !button.visible))
+          assert.equal(mount(page).tapButton(button.id), "/list");
+      }
+    });
+    test("App default row hit areas and actual navigation result", () => {
+      for (const name of names) {
+        const page = read("../pages/" + name + ".json"), role = roles[name].row;
+        assert.equal(page.row, role);
+        assert.equal(mount(page).feedback, role !== "readonly");
+        assert.equal(mount(page).arrow, role === "nav");
+        for (const target of ["title", "value", "blank", "edge", "arrow", "nested", "utility-icon"]) {
+          const primary = role === "nav" && ["title", "value", "blank", "edge", "arrow"].includes(target);
+          const nested = role === "nav" && roles[name].canEdit && target === "nested";
+          const independent = role === "independent" && target === "utility-icon";
+          const next = primary ? "/detail/" + page.id : nested ? "/edit/" + page.id : independent ? "/utility/" + page.id : "/list";
+          assert.equal(mount(page).tapRow(target), next, name + ":" + target);
+        }
+      }
+    });
+  `);
+  const verify = code => run(code, "test", "--id", "COMP-02,SPACE-02");
+  assert.deepEqual(verify(0).summary.native, { PASS: 1 });
+  // Ordinary peers must equalize the *group*, not just individual public buttons.
+  write("editor", { ...pages.editor, fixedWidth: [80, 240] });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  write("editor", { ...pages.editor, splitRow: true });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  write("editor", pages.editor);
+  // The same App main navigation cannot be replaced by a tiny independent trigger.
+  write("course", { ...pages.course, row: "independent" });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  write("course", { ...pages.course, width: 320, buttons: buttons(3) });
+  // A viewer may open the approved read-only detail even though nested edit
+  // is unavailable. Treating its row as non-navigable because edit is denied is red.
+  write("readOnlyDetail", { ...pages.readOnlyDetail, row: "readonly" });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  write("readOnlyDetail", pages.readOnlyDetail);
+  const pass = verify(0);
+  assert.deepEqual(pass.summary.native, { PASS: 1 });
+  assert.ok(pass.results.every(row => row.status === "NOT RUN"));
+
+  // The native geometry check cannot be used as a reason-only manual skip.
+  // Reuse the already executed native suite instead of rerunning it for reporting.
+  const plan = pass;
+  const role = plan.results.find(row => row.id === "COMP-02");
+  const groupRow = plan.results.find(row => row.id === "SPACE-02");
+  put("evidence/shared-role.json", JSON.stringify({ scope: "synthetic accepted navigation model" }));
+  Object.assign(role, { status: "PASS", actual: "synthetic accepted shared-role observation", evidence: ["evidence/shared-role.json"] });
+  const report = code => {
+    put("result.json", JSON.stringify(plan));
+    return run(code, "report", "--input", "result.json");
+  };
+  assert.equal(report(3).summary.first_outstanding["NOT RUN"].id, "SPACE-02");
+  Object.assign(groupRow, { status: "N/A", reason: "都用公共Button，静态通过" });
+  report(2);
+  // A separate, genuinely unrelated synthetic source scope exercises the
+  // legitimate exclusion rather than labeling the changed group as unaffected.
+  const unrelated = fixture(t);
+  unrelated.put("src/api/client.ts", "const timeout = 500");
+  unrelated.git("add", "."); unrelated.git("commit", "-qm", "api basis");
+  unrelated.put("src/api/client.ts", "const timeout = 700");
+  assert.ok(!unrelated.run(0, "plan", "--changed").cases.some(row => row.id === "SPACE-02"));
+  const exclusion = unrelated.run(0, "plan", "--id", "SPACE-02");
+  unrelated.put("evidence/unrelated-source.json", JSON.stringify({ scope: "src/api/client.ts timeout only", affectedGroups: [] }));
+  Object.assign(exclusion.results[0], { status: "N/A", reason: "no applicable group impact",
+    actual: "internal API timeout, no group consumer", evidence: ["evidence/unrelated-source.json"] });
+  unrelated.put("result.json", JSON.stringify(exclusion));
+  const excluded = unrelated.run(0, "report", "--input", "result.json");
+  assert.equal(excluded.summary.counts["N/A"], 1);
+  assert.match(excluded.summary.key_acceptance.find(row => row.id === "SPACE-02").requirement, /同行、同高、等间距.*实际组几何.*实际排除观察和可回读证据/u);
+  put("evidence/prior-group.json", JSON.stringify({ scope: "unchanged accepted ordinary group and actual action contract", native: pass.summary.native }));
+  Object.assign(groupRow, { status: "PASS", actual: "prior applicable unchanged group result",
+    evidence: ["evidence/prior-group.json"] });
+  assert.equal(report(0).summary.counts.PASS, 2);
 });
 
 test("explicit and inferred UI red-line acceptance requires a registered scanner", t => {
