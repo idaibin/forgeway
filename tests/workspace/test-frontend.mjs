@@ -322,7 +322,7 @@ test("surface defaults have one owner and keep evidence scoped to the actual pla
   assert.match(row("桌面 Web"), /1920×1080.*最低支持宽度.*1440.*不限定高度/);
   assert.match(row("App H5"), /手机.*宽度随屏幕.*按内容定高.*不为平板或桌面另设断点/);
   assert.match(row("Web、App"), /删除自定义键盘.*保留系统原生焦点.*不得全局禁用焦点/);
-  assert.match(row("App（含 H5）"), /CSS、JS.*iOS 15\.0.*语法和 API.*Not verified.*真机/);
+  assert.match(row("App 的 Web 内容（H5、内嵌网页）"), /CSS、JS.*iOS Safari 15\.0.*源码和交付产物.*语法和 API.*本项不要求 iOS 15 真机.*不记为真机实测/);
   for (const path of ["standards/frontend-cases.md", "standards/ui-components-and-tokens.md",
     "tooling/frontend/specification/references/workflow.md"]) {
     const source = read(path);
