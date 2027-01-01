@@ -51,6 +51,14 @@ test("implementation and review expose simplicity and component styling requirem
     assert.match(rules, /已声明.*slot.*必要.*结构/u);
     assert.match(rules, /title.*label.*value/u);
     assert.match(rules, /自带文本.*统一 Text/u);
+    assert.match(rules, /同角色共用一个公开行为合同/u);
+    assert.match(rules, /主动作和实际命中范围、事件及数据载荷、独立内嵌动作/u);
+    assert.match(rules, /共同套用一个基础 Card、Text 或布局壳不证明/u);
+    assert.match(rules, /项目已确认且可机械判定.*跨页面角色语义与实际命中、视觉结果仍须按 COMP-02、COMP-08/u);
+    assert.match(rules, /不同公开变体，不能一律改成整卡点击/u);
+    assert.match(rules, /真实允许的长数据、不同实际容器/u);
+    assert.match(rules, /已绑定业务回调.*最终可见状态、路由或实际数据结果/u);
+    assert.match(rules, /COMP-02、COMP-08.*选中且适用.*不得 N\/A.*原回执/u);
     assert.doesNotMatch(rules, /无交互的结构布局无需包装成组件|未纳入的角色保留原生语义/u);
   }
 });

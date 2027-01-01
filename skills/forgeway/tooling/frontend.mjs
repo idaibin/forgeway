@@ -21,6 +21,8 @@ const resultDigest = ({ action, basis, checks }) => digest(JSON.stringify([actio
 // Restated acceptance for the few cases whose outcome is easy to read past. Only ids a plan actually
 // selected are stated, so an unrelated selection stays silent.
 const acceptanceOf = new Map([
+  ["COMP-02", "按同角色公共行为合同核真实消费者及合法变体，从实际命中、事件及绑定业务回调到合同规定的最终可见状态、路由或数据；只正确 emit 不算通过。N/A 仅限确实无适用同角色合同影响且有实际排除观察和可回读证据；旧有效结果用 PASS 和原回执。报告只校验结构，语义和证据真实性由审查人回读。"],
+  ["COMP-08", "对每个受影响同角色入口核命中、事件、实际业务回调和最终结果，复用未受影响的有效原回执。N/A 仅限确实无适用同角色影响且有实际排除观察和可回读证据，不能以静态通过或公共壳代替。报告只校验结构，语义和证据真实性由审查人回读。"],
   ["COMP-15", "核对完整受影响页面及可达状态的文案必要性，保留必要业务信息、风险、反馈与可访问名称。实际有可见影响不得 N/A；确实无影响须记录实际排除观察和可回读证据。有效旧结果用 PASS 及原回执。报告只校验结构，语义和证据真实性由审查人回读。"],
   ["COMP-17", "仅合并重复自有层，保留组件库和必要功能节点。测试、审查各自独立验证，源码只读也须在浏览器内存隔离副本移除重复层，不写源码。逐项对照改造前后的内容、图标、尺寸、配置、点击、长按、排序和焦点。只测重合不得判通过。"],
   ["QUALITY-02", "点击或触摸松开后不残留键盘焦点框、高亮或自定义按键效果；普通 Web 与移动端不额外测键盘，缺少自定义键盘支持不判缺陷；保留输入框正常聚焦输入、原生键盘焦点、按压反馈与业务选中态。"]
@@ -239,9 +241,10 @@ function summarize(report) {
     const instance = JSON.stringify([row.app, row.id, row.variant]);
     requireInput(ids.has(key(row)) && statuses.includes(row.status) && typeof row.variant === "string" &&
       row.variant.trim() && !seen.has(instance), "Unknown or duplicate instance: " + key(row));
-    // COMP-15 is a human UI observation. N/A must also carry a traceable
-    // impact exclusion, not merely the assertion that a review is unnecessary.
-    if (["PASS", "FAIL"].includes(row.status) || (row.id === "COMP-15" && row.status === "N/A")) {
+    // These semantic UI cases require traceable impact exclusion for N/A,
+    // not merely the assertion that a review is unnecessary.
+    if (["PASS", "FAIL"].includes(row.status) ||
+      (row.status === "N/A" && ["COMP-02", "COMP-08", "COMP-15"].includes(row.id))) {
       requireInput(typeof row.actual === "string" && row.actual.trim() && Array.isArray(row.evidence) &&
         row.evidence.length && row.evidence.every(e => typeof e === "string" && e.trim()), "Missing observation/evidence: " + key(row));
     }

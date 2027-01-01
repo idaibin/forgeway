@@ -59,6 +59,11 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   assert.match(cases.get("QUALITY-15").expect, /零传输不能证明零请求/);
   assert.match(cases.get("NAV-12").steps, /身份切换/);
   assert.match(cases.get("CAR-05").expect, /越阈值后取消也不提交切换/);
+  assert.match(cases.get("COMP-02").steps, /受影响消费者.*有效的对照样本.*长内容、容器和主题.*事件载荷和次数.*未受影响维度复用有效证据/u);
+  assert.match(cases.get("COMP-02").expect, /同一公共合同.*内嵌动作不重复触发主动作.*不以正确 emit 代证.*不同角色/u);
+  assert.match(cases.get("COMP-02").steps, /绑定业务回调及合同规定的最终可见状态、路由或数据/u);
+  assert.match(cases.get("COMP-08").steps, /业务回调实际产生的最终状态／路由／数据/u);
+  assert.match(cases.get("COMP-08").expect, /证据有效则复用.*单点修复保留其余排除依据/u);
   assert.match(cases.get("COMP-15").steps, /完整页面.*默认、空、忙、成功、失败、权限、恢复/u);
   assert.match(cases.get("COMP-15").expect, /无重复品牌、口号、同义副标题/u);
   assert.match(cases.get("COMP-15").expect, /必要业务信息、状态、校验、风险告知、可访问名称/u);
@@ -190,6 +195,165 @@ test("COMP-01 propagates a project-wide UI gate, including violations outside th
   put("tests/other.test.mjs", 'import test from "node:test"; test("unrelated", () => {});');
   profile({ web: { ...app, checks: [{ groups: ["COMP"], files: ["other.test.mjs"] }] } });
   assert.match(gate(3).basis.missing_required_checks.join(), /COMP-01.*ui\.test\.mjs/);
+});
+
+// The fixture uses a project-owned declarative page format and an independently
+// accepted role contract. It exercises the native scanner/contract-test mapping
+// and action model, not universal semantic detection, DOM bubbling or real UI.
+test("COMP-02 detects a shared-card shell with forked consumer behavior", t => {
+  const { profile, put, run } = fixture(t);
+  const file = "roles.test.mjs";
+  profile({ web: { checks: [{ groups: ["COMP"], files: [file] }],
+    requiredChecks: { "COMP-01": [file], "COMP-02": [file], "COMP-08": [file] } } });
+  const detail = { variant: "detail", hits: ["title", "content", "edge", "blank"], nested: "edit", text: "inline-value" };
+  const button = { variant: "button", hits: ["primary-button"], nested: null, text: "inline-value" };
+  const info = { variant: "summary", hits: [], nested: null, text: "readable-wrap" };
+  put("contract.json", JSON.stringify({
+    courses: detail, recharge: detail, specialAction: button, overview: info
+  }));
+  put("src/shared-card.mjs", `
+    const variants = {
+      detail: { hits: ["title", "content", "edge", "blank"], nested: "edit", text: "inline-value" },
+      button: { hits: ["primary-button"], nested: null, text: "inline-value" },
+      summary: { hits: [], nested: null, text: "readable-wrap" }
+    };
+    export function publicCard({ variant, record }) {
+      const shared = variants[variant];
+      return { display: { title: record.title, amount: record.amount, text: shared.text },
+        primaryButton: variant === "button",
+        activate(target, emit) {
+          if (target === "nested" && shared.nested) {
+            emit({ actionKey: shared.nested, id: record.id });
+            return;
+          }
+          if (shared.hits.includes(target)) emit({ actionKey: "detail", id: record.id });
+        }
+      };
+    }
+    export function mount(page) {
+      const card = publicCard(page.props);
+      let route = "/list";
+      return { display: { ...card.display, ...(page.localText ? { text: page.localText } : {}) },
+        primaryButton: card.primaryButton || Boolean(page.localButton),
+        visibleRoute: () => route,
+        click(target) {
+          const events = [];
+          const boundCallback = event => {
+            events.push(event);
+            if (page.noopAction !== event.actionKey) route = "/" + event.actionKey + "/" + event.id;
+          };
+          card.activate(target, boundCallback);
+          if ((page.localClicks ?? []).includes(target))
+            boundCallback({ actionKey: "detail", id: page.props.record.id });
+          return events;
+        }
+      };
+    }
+  `);
+  const page = (variant, id) => ({ component: "PublicCard", props: {
+    variant, record: { id, title: "允许的很长名称，不能因固定视觉角色丢失内容", amount: "1234567.89 元" }
+  } });
+  const pages = { courses: page("detail", 1), recharge: page("detail", 2),
+    specialAction: page("button", 3), overview: page("summary", 4) };
+  const write = (name, value) => put("pages/" + name + ".json", JSON.stringify(value));
+  for (const [name, value] of Object.entries(pages)) write(name, value);
+  put("tests/" + file, `
+    import test from "node:test"; import assert from "node:assert/strict";
+    import { readdirSync, readFileSync } from "node:fs";
+    import { mount } from "../src/shared-card.mjs";
+    const read = file => JSON.parse(readFileSync(file, "utf8"));
+    const approved = read("../contract.json");
+    const names = readdirSync("../pages").map(x => x.replace(/\.json$/, "")).sort();
+    test("every declared consumer follows its approved public contract", () => {
+      assert.deepEqual(names, Object.keys(approved).sort());
+      for (const name of names) {
+        const page = read("../pages/" + name + ".json"), expected = approved[name];
+        assert.equal(page.component, "PublicCard", name);
+        assert.equal(page.props.variant, expected.variant, name);
+        assert.equal(page.localButton, undefined, name);
+        assert.equal(page.localText, undefined, name);
+        assert.deepEqual(page.localClicks ?? [], [], name);
+      }
+    });
+    test("actual shared action dispatch and information roles match independently expected consumers", () => {
+      for (const name of names) {
+        const page = read("../pages/" + name + ".json"), expected = approved[name];
+        const card = mount(page), record = page.props.record;
+        assert.equal(card.primaryButton, expected.variant === "button", name);
+        assert.deepEqual(card.display, { title: record.title, amount: record.amount, text: expected.text }, name);
+        for (const target of ["title", "content", "edge", "blank", "primary-button", "nested"]) {
+          const actionKey = target === "nested" ? expected.nested : expected.hits.includes(target) ? "detail" : null;
+          const triggered = mount(page);
+          assert.deepEqual(triggered.click(target), actionKey ? [{ actionKey, id: record.id }] : [], name + ":" + target);
+          assert.equal(triggered.visibleRoute(), actionKey ? "/" + actionKey + "/" + record.id : "/list", name + ":" + target);
+        }
+      }
+    });
+  `);
+  const verify = code => run(code, "test", "--id", "COMP-01,COMP-02,COMP-08");
+  assert.deepEqual(verify(0).summary.native, { PASS: 1 });
+  // All pages still use PublicCard. A page that recreates a detail button over
+  // a passive shell instead of the agreed whole-card variant must fail.
+  write("recharge", { ...page("summary", 2), localButton: true, localClicks: ["primary-button"] });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  // The correct role with a duplicate nested-to-primary event is also red.
+  write("recharge", { ...pages.recharge, localClicks: ["nested"] });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  // The same text token does not authorize a page-local semantic display override.
+  write("recharge", { ...pages.recharge, localText: "readable-wrap" });
+  assert.deepEqual(verify(1).summary.native, { FAIL: 1 });
+  // This consumer still emits the exact correct event, but the bound detail
+  // callback no longer changes its route. Static contract remains green.
+  write("recharge", { ...pages.recharge, noopAction: "detail" });
+  const noop = verify(1);
+  assert.deepEqual(noop.summary.native, { FAIL: 1 });
+  assert.equal(noop.checks[0].metrics.pass, 1);
+  assert.equal(noop.checks[0].metrics.fail, 1);
+  write("recharge", pages.recharge);
+  const pass = verify(0);
+  assert.deepEqual(pass.summary.native, { PASS: 1 });
+  assert.ok(pass.results.every(row => row.status === "NOT RUN"));
+});
+
+test("COMP-02 and COMP-08 exclusions need observations; valid old evidence stays PASS", t => {
+  const { git, put, run } = fixture(t);
+  put("src/api/client.ts", "const timeout = 500");
+  git("add", "."); git("commit", "-qm", "internal api basis");
+  put("src/api/client.ts", "const timeout = 700");
+  assert.ok(!run(0, "plan", "--changed").cases.some(row => ["COMP-02", "COMP-08"].includes(row.id)));
+  const report = run(0, "plan", "--id", "COMP-02,COMP-08,COMP-15");
+  const writeReport = code => {
+    put("result.json", JSON.stringify(report));
+    return run(code, "report", "--input", "result.json");
+  };
+  writeReport(3);
+  for (const row of report.results)
+    Object.assign(row, { status: "N/A", reason: "已套公共Card，静态通过" });
+  const copy = report.results.find(row => row.id === "COMP-15");
+  Object.assign(copy, { actual: "internal timeout only; no copy consumers", reason: "no copy impact", evidence: ["evidence/source-impact.json"] });
+  writeReport(2);
+  // A real source-bound exclusion can be recorded from this fixture. The
+  // report validates structure, not the source or human conclusion itself.
+  put("evidence/source-impact.json", JSON.stringify({ changed: "src/api/client.ts", observed: "internal timeout; no UI role or copy dependency" }));
+  const roles = report.results.filter(row => row.id !== "COMP-15");
+  Object.assign(roles[0], { actual: "internal timeout changes no shared UI role", reason: "no applicable role impact", evidence: ["evidence/source-impact.json"] });
+  writeReport(2);
+  Object.assign(roles[1], { actual: "no affected same-role consumer", reason: "no applicable caller impact", evidence: ["evidence/source-impact.json"] });
+  const excluded = writeReport(0);
+  assert.equal(excluded.summary.counts["N/A"], 3);
+  for (const row of roles) {
+    assert.match(excluded.summary.key_acceptance.find(entry => entry.id === row.id).requirement,
+      new RegExp("N/A 仅限确实无适用同角色.*可回读证据.*报告只校验结构", "u"));
+  }
+  // The reviewed, unchanged consumer has a previous valid receipt. A new
+  // report can reuse it as PASS without executing an unrelated native suite.
+  put("evidence/prior-consumer.json", JSON.stringify({ source: "src/card.vue", accepted: "unchanged contract and target" }));
+  for (const row of roles) Object.assign(row, { status: "PASS", actual: "unchanged consumer with prior applicable evidence",
+    evidence: ["evidence/prior-consumer.json"] });
+  const reused = writeReport(0);
+  assert.equal(reused.summary.counts.PASS, 2);
+  assert.equal(reused.summary.counts["N/A"], 1);
+  assert.deepEqual(reused.summary.native, {});
 });
 
 test("explicit and inferred UI red-line acceptance requires a registered scanner", t => {
