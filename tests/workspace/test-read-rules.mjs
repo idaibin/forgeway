@@ -12,6 +12,7 @@ const references = (keys) => [...readRules(keys).matchAll(id)].map(m => m[1]);
 
 test("only approved layout sections for a layout correction; no frontend catalog or backend profiles", () => {
   assert.deepEqual(references(["ui-layout"]), [
+    "standards/ui.md#平台默认值",
     "standards/ui-components-and-tokens.md#component-reuse-red-lines",
     "standards/frontend-css.md#contract-before-correction",
     "standards/frontend-css.md#layout-and-box-ownership",
@@ -19,6 +20,11 @@ test("only approved layout sections for a layout correction; no frontend catalog
   ]);
   assert.match(readRules(["ui-layout"]), /父级 SHOULD 使用/u);
   assert.doesNotMatch(readRules(["ui-layout"]), /## Rendered wrapper gate|## BASE ·/u);
+});
+test("each UI slice loads the platform default body and a combined read emits it once", () => {
+  const ui = ["ui-layout", "ui-component", "ui-feedback"];
+  for (const key of ui) assert.match(readRules([key]), /^## 平台默认值$/mu);
+  assert.equal(references(ui).filter(ref => ref === "standards/ui.md#平台默认值").length, 1);
 });
 test("UI feedback preserves the same product surface with fixture data", () => {
   const rules = readRules(["ui-feedback"]);

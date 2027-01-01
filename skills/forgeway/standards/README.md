@@ -6,9 +6,9 @@
 
 | 切片 | 何时读 | 原文章节 |
 | --- | --- | --- |
-| `ui-layout` | 改对齐、间距或盒模型；保留组件复用与视觉验收要求 | [组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[视觉合同](./frontend-css.md#contract-before-correction)、[布局归属](./frontend-css.md#layout-and-box-ownership)、[视觉验收](./frontend-css.md#verification) |
-| `ui-component` | 新增、接入或更换公共控件 | [组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[适配与消费者](./ui-components-and-tokens.md#adapter-replacement-and-consumer-preservation) |
-| `ui-feedback` | 异常提示、状态反馈或操作文案变化 | [已确认反馈](./ui-components-and-tokens.md#accepted-product-feedback)、[交互边界](./ui-components-and-tokens.md#text-and-interaction-boundaries) |
+| `ui-layout` | 改对齐、间距或盒模型；保留组件复用与视觉验收要求 | [平台默认值](./ui.md#平台默认值)、[组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[视觉合同](./frontend-css.md#contract-before-correction)、[布局归属](./frontend-css.md#layout-and-box-ownership)、[视觉验收](./frontend-css.md#verification) |
+| `ui-component` | 新增、接入或更换公共控件 | [平台默认值](./ui.md#平台默认值)、[组件复用](./ui-components-and-tokens.md#component-reuse-red-lines)、[适配与消费者](./ui-components-and-tokens.md#adapter-replacement-and-consumer-preservation) |
+| `ui-feedback` | 异常提示、状态反馈或操作文案变化 | [平台默认值](./ui.md#平台默认值)、[已确认反馈](./ui-components-and-tokens.md#accepted-product-feedback)、[交互边界](./ui-components-and-tokens.md#text-and-interaction-boundaries) |
 | `ui-performance` | 需验证前端性能；从固定实验条件进入相关指标 | [固定实验](./frontend-performance-verification.md#freeze-the-experiment) |
 | `ui-regression` | 范围涉及前端回归时，再由现有选例入口选 BASE 及受影响的用例，不展开整本通用用例 | [回归范围](../tooling/frontend.md#回归范围)、[选例与执行](../tooling/frontend.md#选例与执行) |
 | `service` | 后端服务逻辑或边界变化 | [服务边界](./code-design.md#service-and-code-boundaries)、[定点验收](./code-design.md#backend-verification) |

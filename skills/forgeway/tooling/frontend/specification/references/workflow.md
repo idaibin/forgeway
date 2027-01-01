@@ -181,9 +181,9 @@ Rules:
   the audit profile, the browser operator, or the desktop client operator; those consumers receive this
   matrix in the handoff and apply their own stage responsibilities.
 
-For example, an Admin surface may require `1920x1080`, make `1440x900` optional, and
-exclude mobile from this acceptance slice when the current user request says so. That
-is an Admin-specific contract example, not a default for other products or slices.
+Use the [UI platform defaults](../../../../standards/ui.md#平台默认值) unless the
+accepted scope explicitly differs. Record the actual height at the minimum desktop
+width; do not turn that sample height into a product requirement.
 
 For every material visual difference, add an acceptance-ID delta row with
 selected-source value/evidence, current-runtime value/evidence, target contract,
