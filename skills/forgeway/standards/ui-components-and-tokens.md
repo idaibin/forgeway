@@ -61,41 +61,38 @@ separately from success and successful empty results.
 
 ## Component reuse red lines
 
-1. **禁止私自实现。** 涉及项目受控控件时，先核公开入口、实际调用方和组件能力；已有适用实现，业务代码必须复用。没有适用实现时，先向用户说明缺口并确认处理方式，再按项目流程处理；不得私造替代控件。审查追到真正处理交互的 DOM；只套公共外壳、里面另写同类控件，不算复用。
-2. **禁止重复实现。** 同一控件语义与交互合同由一个公共实现负责；不得因调用方、页面、主题或状态不同而复制组件、长期保留平行实现，或借本地 fallback 悄悄接管同一行为。可有公开变体和有明确业务职责的组合；审查核实际调用链是否仍回到同一个实现，不按文件名或入口数量推断。同一角色控件在两个及以上仓库或互不相认的目录副本中出现可互认实现时，MUST 登记 Gap 并由公共组件 owner 评估抽取共享包；共享包 MUST 声明 owner、semantic version 和消费仓同步验证，消费仓按每个受影响应用实际解析的包版本复验受影响组件。
-3. **禁止绕过导入边界。** 业务代码只从项目声明的 public import 使用受控控件；不得直引第三方 primitive、跨边界深引内部路径，或让各调用方重复接入受控基础 UI 依赖。第三方 UI 直引仅限项目约定的 adapter roots 或已批准的有界例外。审查核项目公开路径、依赖声明和真实 import；合法的逐组件公开路径不算绕过。
-4. **禁止页面改写组件样式。** 统一组件必须使用默认样式。已确认的定制只能通过当前版本明确支持的公开参数（如 `size`、`variant`）设置。页面只负责外部布局，例如父容器的排列和间距。不得借 `class`、`style`、深度选择器、全局规则、变量覆盖、插槽或包裹层改写组件外观。能透传样式不代表支持该定制。
-5. **参数不支持时必须反馈。** 暂停该项，标注“待用户确认”，说明页面、组件、期望效果、现有参数的限制，请用户确认保留默认样式、调整需求或扩展组件参数。确认前不得自行修改页面、公共组件或主题，也不得另写替代实现。
+**🔴 前端研发铁律（红线）：必须遵守，严禁越线。**
 
-采用公共 UI 的项目 MUST 将独立可见文本纳入统一文字语义和样式治理。项目已将该文字角色纳入公共文本组件合同时，必须走其公开入口，缺能力按前述缺口处理；未纳入的角色保留原生语义，沿用项目约定的共享语义样式。字号、字重、颜色、行高等共享值由现有样式与 token 权威维护，不由页面重复定义。已有文本样式的按钮、标签、表单项等直接使用其公开文本参数或插槽合同，不额外套文本组件。
-
-受控控件的原生实现及必要的平台差异归公共组件或其适配层；业务代码不得用原生标签或通用容器重建受控角色。无交互的结构布局无需包装成组件；专用原生宿主按项目已批准的有界例外处理，不得借此重建受控角色。
-
-严格审查每个受影响的调用点。核对实际解析版本、默认值、传入参数和最终生效的样式来源，包括动态样式和浮层。页面覆盖组件样式即使外观相同也不得通过。静态检查用实际违规与合法父级布局、组件自带文本等正反例验证边界，说明未覆盖的动态样式。声称全量归口时，必须枚举适用页面及各运行端中可达的受控角色用法，逐项核对来源、实现和例外；页面使用过公共组件、导入统计或部分标签禁用检查通过，均不能证明完整归口。静态通过与运行证据分别记录，未核对项不得标通过。
+1. **页面只组合统一组件。** 从页面布局、模块、行列、交互到 Icon、文字，一律走项目公开组件入口。业务页面和它调用的业务组件都禁止直接写原生 DOM／平台节点，包括无交互的外层容器。路由出口、条件和循环等不产生原生节点的框架语法不是违规。组件内部保留真正的语义节点、表单提交、焦点和输入法，不为通过扫描而破坏原生行为。
+2. **slot 只承接合同声明的内容。** 只有统一组件已声明允许自定义结构的 slot 内，才可按该合同放必要的非交互结构（如 `div`）。默认 slot 也须有可核实的结构合同。插槽名、祖先是公共组件、外套卡片都不构成豁免。不得用插槽、别名、透传、临时 wrapper 或业务子组件重建页面布局、交互、Icon 或裸文字。
+3. **文字由组件负责。** 优先用组件自带文本及其公开的 `title`、`label`、`value`、内容和对齐参数，不重复套组件。无对应能力的独立文本必须用统一 Text 的语义角色（如一级至三级标题、一级至二级正文）；页面只选角色，项目统一维护其字号、字重、行高和颜色。单独的 H1 或 span 加公共类不能替代 Text 的语义入口。按钮文案水平、垂直居中；信息栏按字段合同左对齐、右对齐或两端对齐，不把信息值强行居中。
+4. **样式只有一个维护入口。** 首选默认样式和公开参数、变体。仍不能满足已确认的差异时，在全局样式 owner 定义一次有名样式或 token，并由组件支持的公开入口接收；页面只引用，不散写内联样式、局部选择器、重复样式对象或深度覆盖。仅支持 class/style 透传不等于授权覆盖。缺组件或缺参数时说明场景和缺口，标注“待用户确认”；获准后扩展公共层，不私造替代品。页面覆盖组件样式即使外观相同也不得通过。
+5. **公共实现不分叉。** 查实际公开导入、解析版本与承担渲染或交互的实现；禁止深引、业务直引第三方基础控件、只换名字或创建空壳。合法的逐组件公开路径和有业务职责的组合不违规。跨仓出现等价副本时登记 Gap，由公共 owner 评估抽取；共享包须声明 owner、语义版本，并按各受影响应用实际解析的版本验证。
+6. **机器门禁默认阻断。** 在项目原有 check／CI 强制执行同一个全项目扫描命令；本地 CLI 或提交 hook 复用它，不能只依赖可跳过的 hook。按各端实际路由、业务组件和渲染入口全域枚举（不止本次 diff），用框架解析器和真实公开来源、slot 合同、样式 owner 判定；违规非零退出，定位文件、行和规则。空匹配、文件漏扫、无法解析的动态入口或缺命令不能算绿；未覆盖范围须明确标红，补齐再通过。禁止按目录泛豁免或用截图、文本搜索、导入数量替代。用同一命令实测合法组合通过，原生外层、伪 slot、slot 内裸控件、绕过 Text、页面私有样式均被拦截。全域静态扫描不等于重跑全量行为回归；运行验收按[变更影响](evidence.md#incremental-verification-and-stopping)选例，分别报告。
 
 ### 同一角色的判定与验收
 
-- 先比较用途、值和事件、交互状态、内容及运行环境。各调用方一致的行为归公共默认值，已确认的形态差异用公开变体，页面保留业务配置、内容和外部布局。迁移时保留已配置值、缺省值及合法的组合状态。跨框架或原生端可共用语义和验收用例，各自沿用适用的实现入口。
+- 先比较用途、值和事件、交互状态、内容及运行环境。各调用方一致的行为归公共默认值，已确认的形态差异用公开变体，页面通过统一组件组合业务内容和布局。迁移时保留已配置值、缺省值及合法的组合状态。跨框架或原生端可共用语义和验收用例，各自沿用适用的实现入口。
 - 沿真实调用检查条件分支、插槽、全局样式和浮层挂载处。对齐到实际绘制、裁切、显示文字、命中和接收焦点的节点。覆盖边缘与相邻独立操作，核对一次有效操作恰好触发一次，取消、禁用及约定阻止操作的加载态均不触发目标动作。
 - 成对操作要走完两个方向，如展开和收起、输入和清空。核对可访问名称、操作去向和恢复后的内容。相邻标签不保证已关联控件。继承禁用的控件要测父级切换、自身覆盖和恢复。
 - 跨应用检查须分别确认每个目标发现了预期调用、解析到预期实现并执行了相应用例。零匹配、只读到类型或工具、跳过安装核验均须单列，不能用其他应用的通过结果补齐。示例渲染与业务页面验收分别判定。
 
 ## Project-owned UI boundary
 
-- 前端项目 SHOULD 声明项目拥有的公共 UI 路径，惯例为 `components/ui` 或框架等价目录，并声明一个或多个稳定 public import。
+- 前端项目 MUST 明确统一组件的实现边界和公开入口；沿用项目拥有的公共 UI 路径，惯例为 `components/ui` 或框架等价目录，并声明一个或多个稳定 public import。
 - 公共 UI MAY 同时持有第三方控件适配、基础组件和无业务规则的组合组件；“第三方／自定义”或封装层数不构成独立目录的充分理由。布局外壳、业务数据与规则按其实际 owner 归属；跨页面复用本身不使业务组件成为基础 UI。具体目录沿用项目决定，不强制建立 `common` 或统一合并已有目录。
 - public import MAY 是逐组件路径。标准不得强制总 barrel；项目 MUST 根据 tree shaking、client/server boundary、bundle 和框架约束决定是否提供聚合入口。
 - 使用聚合入口时，内部组件 SHOULD 直接引用其实际依赖，避免回引自身入口形成循环；图表、编辑器等重型能力按项目加载边界单独消费。调整入口 MUST 同步第三方适配白名单、真实调用方、测试 harness 和路径文档，并检查公开消费者及越界反例。
 - 本地 wrapper MUST 拥有至少一项真实职责：稳定语义、token 映射、状态策略、可访问性、行为、跨页面复用或底层替换边界。只改名或无差别透传的零价值 wrapper MUST NOT 准入。
 - Component Token 不是组件准入前提。仅改变颜色、字体、圆角或间距且第三方主题 adapter 已能稳定满足时，SHOULD 优先使用 Semantic Token 映射而不是再包装一层。
-- 原生 hidden input、无交互布局元素和具备明确语义 owner 的专用 DOM MAY 作为项目记录的例外；例外不得被扩展为业务层任意重建基础控件的许可。
+- hidden input、表单、画布等专用原生宿主由统一组件或它的适配层拥有。不得以“无交互”或“必要宿主”为由豁免业务页面。
 
 ## Third-party adapters and escape hatches
 
 - 项目 MAY 将图标、图表、地图或编辑器作为独立依赖类别治理；同类受控依赖仍按[导入红线](#component-reuse-red-lines)执行。
 - 第三方库的主题变量 SHOULD 由 Semantic Token adapter 映射；不得在项目 token 源中复制第三方完整内部 token 系统。
 - 深层内部 import MUST 默认禁止。只有目标依赖的公开合同明确支持、版本和构建边界已固定且项目 validator 覆盖时，才 MAY 作为有期限例外。
-- 对虚拟表格、富文本、地图等尚未准入的复杂能力，项目 MAY 使用 controlled escape hatch。每个例外 MUST 记录精确 consumer path、dependency/import、owner、reason、review condition、expiry 或 retirement decision。
+- 对虚拟表格、富文本、地图等尚未准入的复杂能力，项目 MAY 在组件实现或适配层使用 controlled escape hatch；不豁免业务页面，也不把历史违规纳入白名单。每个例外 MUST 记录精确 consumer path、dependency/import、owner、reason、review condition、expiry 或 retirement decision。
 - 逃生通道不得通过宽域 lint disable、目录级永久白名单或无 owner 注释扩散。
 
 ## Adapter replacement and consumer preservation
@@ -113,8 +110,8 @@ Select the affected consumer seams for regression: for example input/clear, one
 upload notification per action, failed validation, pagination slots, merged cells or
 image preview. Execute the actual adapter and consumer path where possible; helpers
 that bypass their integration do not close that seam. Shared visual changes MUST
-also distinguish the shared surface/token owner from approved feature-local
-exceptions. Theme verification MUST cover the affected persisted preference and
+also distinguish the shared surface/token owner from approved globally maintained
+variants consumed by a feature. Theme verification MUST cover the affected persisted preference and
 configuration states, including missing or stale theme values when reachable;
 testing only a newly initialized profile cannot prove an existing user's state.
 
@@ -174,9 +171,9 @@ layout, not a physical keyboard, device safe area or native WebView.
 3. restricted third-party imports、adapter roots 和 bounded exceptions；
 4. `DESIGN.md`、feature UI spec、token source、generated outputs 和源码的职责边界；
 5. Registry/token pipeline 是否 applicable；不适用时记录理由；
-6. 项目原生 lint、registry、token generation、drift、type/test/build 和 runtime evidence 命令；
+6. 原生全项目 UI 扫描及 check/CI 的必选绑定、项目原生 lint、registry、token generation、drift、type/test/build 和 runtime evidence 命令；
 7. runtime evidence 的 basis、不可覆盖策略、关键状态/geometry/assertion 及聚合图像指标用途；
-8. 当前 basis、已验证范围和 `Not verified` 边界。
+8. 当前 basis、逐端路由与渲染源清单、扫描覆盖数量及解析缺口（如 TSX、Vapor）、同一原生命令的合法和实质违规反例与 `Not verified` 边界。CLI 退出 0 或原生测试标记 PASS 本身不能证明全项目红线合规。
 
 Implementation owner MUST 在新增公共 UI 组件、直接引入第三方 UI 依赖或新增 token 之前，先核对 adoption record 与当前源码。边界缺失、冲突或 stale 时进入 UI stop state，由 UI/Design System owner 决定，不得由实现 Agent 自行创建第二套组件层或 token authority。
 

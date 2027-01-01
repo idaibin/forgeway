@@ -52,8 +52,19 @@ function links(text) {
 // A sibling suite or a mapping in another app cannot cover the selected case.
 export function missingRequired(app, rows = app.rows, checks = app.checks, requested = () => true) {
   const issues = [];
+  // COMP-01 is the mandatory project-wide static UI gate. COMP-12's page
+  // composition acceptance also depends on it; a sibling suite is not a substitute.
+  const redline = rows.some(row => ["COMP-01", "COMP-12"].includes(row.id) && requested(row.id));
+  if (redline) {
+    const files = app.requiredChecks?.["COMP-01"];
+    if (!files?.length) issues.push(app.app + ": missing required project UI gate (COMP-01)");
+    else for (const file of files) {
+      if (!checks.some(check => !check.browser && check.groups.includes("COMP") && check.files.includes(file)))
+        issues.push(`${app.app}: COMP-01 required static UI gate does not select ${file}`);
+    }
+  }
   for (const [id, files] of Object.entries(app.requiredChecks ?? {})) {
-    if (!requested(id)) continue;
+    if (id === "COMP-01" || !requested(id)) continue;
     if (!rows.some(row => row.id === id)) {
       if (!app.rows.some(row => row.id === id))
         issues.push(app.app + ": unknown required case " + id);

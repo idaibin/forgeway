@@ -86,12 +86,12 @@ external black box:
 ## Console Components
 
 For tables, filters, pagination, action bars, dialogs, empty states, and toasts,
-search for the Console-wide implementation first. Page-local copies are allowed
-only when their interaction contract is genuinely feature-specific.
+use the project's shared implementations. Feature-specific flows can compose them;
+they do not exempt markup or controls from the [page red line](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines).
 
 ## Adopted UI Boundary And Token Pipeline
 
-When the inspected project declares a UI/component or token boundary, audit its
+Check the mandatory [page red line](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines) even if a project has not completed adoption. When the inspected project declares a UI/component or token boundary, audit its
 contract and any adopted records against live source rather than assuming
 `components/ui`, a Registry, or an adoption record exists everywhere:
 

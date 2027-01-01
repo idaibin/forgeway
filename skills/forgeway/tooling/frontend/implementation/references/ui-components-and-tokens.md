@@ -41,11 +41,10 @@ does not change composition or states does not activate this reference.
 - Reuse required project controls through their public import. Apply this boundary to
   feature/local components as well as pages; moving a raw control into `components/`
   or giving it an approved name does not establish its source or compliance.
-- Preserve semantic HTML and framework-native composition. Do not impose a blanket
-  native-tag ban, fixed directory layout, or wrapper for every text/container. Apply a
-  stricter component-only page policy only where the project actually adopts it.
-  A wrapper must own stable semantics, styling policy, behavior, accessibility, or a
-  real replacement/reuse boundary; rename-only pass-throughs are insufficient.
+- Apply the [mandatory page and slot boundary](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines)
+  from the layout root through feature components. Keep native semantics in the shared
+  implementation or its adapter. A declared structural slot is not permission
+  to reconstruct controls or typography. Framework-only composition need not add DOM.
 - Keep restricted third-party imports inside declared adapter roots. Resolve aliases,
   re-exports, and registered components when relevant. A bounded exception names the
   exact consumer/import, owner, reason, review condition, and expiry or retirement;
@@ -125,10 +124,10 @@ established contract without redesigning it.
   gap. `no-restricted-imports` covers static import/export sources, not dynamic imports.
 - For a new/changed gate, execute positive and negative cases: an accepted consumer
   passes; a covered raw control, direct restricted import, or forbidden override fails
-  where that rule is adopted. An implementation exception must not exempt its
+  under the mandatory page boundary. An implementation exception must not exempt its
   consumers. Give diagnostics the allowed component/path or owning rule.
-- Preserve narrow existing exceptions and legacy baselines without expanding them
-  silently. Do not weaken assertions, add suppressions, widen component styling APIs,
+- Preserve only narrow exceptions within the shared implementation/adapter. Existing
+  business-page violations stay red, including legacy or migrated pages. Do not weaken assertions, add suppressions, widen component styling APIs,
   alter tokens, or accept new screenshots merely to turn a failure green. Intentional
   policy or baseline changes need their own authorized rationale and impact checks.
 - Static checks cannot establish effective nested insets, visual equivalence, focus,

@@ -65,9 +65,9 @@
 - 跨业务模块修改 MUST 先只读理解被触及组件、模块或页面的业务、调用方、权限、状态和副作用。当前 Task 不自动授权更改其他模块的既有逻辑或代码；现有实现与新增需求不兼容时，MUST 先呈现原行为、冲突、方案、影响及拟修改范围，取得用户对方案和范围的明确同意，再更新相应合同并实施。已有同范围明确批准可复用，独立已授权工作继续。
 - 实现 MUST 使用目标仓原生框架、生成链、迁移机制、模块边界和验证命令；不得为未来猜测增加 fallback、平行 DTO/Schema 或第二套抽象。
 - 修改前确认当前基线、项目指导、范围及已有改动。决定性需求未确认只暂停受影响部分。项目明确采用正式 Task、Attempt 或 Ready 门禁时，复用已有记录和必要检查；普通任务不创建这些结构。
-- 前端实现 MUST 在新增公共控件、直接引入第三方 UI dependency 或新增 token 前读取项目
-  UI component adoption record 与真实公共组件源码。已声明受控组件时，业务代码不得绕过
-  public import；Registry、adapter、escape hatch 或 token 生成链缺失、冲突或 stale 时进入 UI
+- 前端实现 MUST 遵守[前端研发铁律](ui-components-and-tokens.md#component-reuse-red-lines)。
+  修改 UI 前读取项目 UI component adoption record 与真实公共组件源码；业务代码必须遵守公共实现、
+  公开入口和全项目扫描门禁；Registry、adapter、escape hatch 或 token 生成链缺失、冲突或 stale 时进入 UI
   stop state，不得现场创建第二套组件层或设计值权威。
 - 交付代码、注释与正式文档 MUST 只描述已确认终版；用户排除内容在授权范围内连同活动引用删除，不留否定声明、对话转述或占位。对接文档直接表达终版接口与调用方式，不附加兼容或迁移叙述；真实调用方或数据依赖冲突先按跨模块业务门处理。
 - 生成文件 MUST 从权威生成源重建并经过漂移检查，不得手改成为新权威。

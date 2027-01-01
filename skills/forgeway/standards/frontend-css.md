@@ -19,7 +19,7 @@
 
 - 每个实际渲染 wrapper MUST 独立拥有至少一项职责：文档语义或 accessible name、layout/containing block、scroll/clipping/stacking、component state/event、transition/teleport、稳定 ref/test hook 或已证明的复用。
 - 只转发 width、height、padding、background 或 class 的相邻 `div > div` MUST 被合并到最近的语义或布局 owner，除非它仍是 flex/grid item、positioned containing block、scroll owner、stacking/container-query owner、slot/attribute fallthrough target、条件/循环 key、event target 或 accessibility relationship。
-- 页面 MUST 只有一个有效 `main`。`section` SHOULD 有 heading 或 accessible name；`nav`、`aside`、`header`、list、button 和 link 必须按真实语义使用。
+- 页面 MUST 由公共组件提供真实语义，并且只有一个有效 `main`；不因此在业务页面直接使用原生节点。`section` SHOULD 有 heading 或 accessible name；`nav`、`aside`、`header`、list、button 和 link 必须按真实语义使用。
 - 删除 wrapper 前 MUST 比较渲染前后的元素顺序、landmark/heading、accessible name、attribute fallthrough、event/focus order、flex/grid item、containing block、scroll owner、selector 和 overlay 关系。
 
 ## CSS ownership and cascade

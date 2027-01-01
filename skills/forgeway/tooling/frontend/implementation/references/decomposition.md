@@ -35,9 +35,10 @@ only for a material unresolved product or architecture decision, not every filen
   owns instance creation, resizing, cancellation and disposal. A meaningful resource
   boundary can justify an adapter with one current consumer; a pass-through cannot.
 - Give shared structure/state/style one actual component owner when its semantics fit.
-  Shared CSS alone is not component reuse. Keep local styles local; standalone shared
-  styles follow project convention and a bounded namespace. Do not move them through
-  global, page and component owners merely to reduce imports or shorten files.
+  Shared CSS alone is not component reuse. Style implementations belong to the shared
+  component or adapter. Feature consumers pass supported layout and globally maintained
+  style variants, not private page CSS. Keep the existing global style owner and
+  bounded namespace; do not move styles merely to reduce imports or shorten files.
 - Separate runtime assets from design references and verification artifacts. Check
   consumers before moving/deleting; keep naming tied to role or feature, not the tool
   that produced the file. Keep generated/vendor code under its existing authority.

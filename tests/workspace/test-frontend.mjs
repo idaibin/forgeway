@@ -8,6 +8,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../../skills/forgeway/tooling/forgeway.mjs", import.meta.url));
+// These isolated fixture profiles exercise registration, routing and exit handling;
+// only the declared synthetic UI scanner case below exercises actual markup rules.
 function fixture(t) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "frontend-")));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -65,10 +67,146 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   run(3, "test", "--all");
 });
 
+// Synthetic project's declarative page format; Forgeway runs its registered
+// validator and propagates its result, it does not parse framework templates.
+test("COMP-01 propagates a project-wide UI gate, including violations outside the passing home page", t => {
+  const { profile, put, run } = fixture(t);
+  const file = "ui.test.mjs", key = "COMP-01";
+  const app = { requiredChecks: { [key]: [file] }, checks: [{ groups: ["COMP"], files: [file] }] };
+  profile({ web: app });
+  const page = ["Layout", ["Card", ["slot:detail", ["div", ["Text", "课程"]]]]];
+  put("pages/home.json", JSON.stringify(page));
+  const writeDetail = tree => put("pages/detail.json", JSON.stringify(tree));
+  writeDetail(page);
+  put("tests/" + file, `
+    import test from "node:test"; import assert from "node:assert/strict";
+    import { readdirSync, readFileSync } from "node:fs";
+    test("all declarative pages use the project's public UI", () => {
+      const names = readdirSync("../pages").filter(name => name.endsWith(".json"));
+      assert.ok(names.length > 0);
+      function inspect(node, parent) {
+        assert.ok(Array.isArray(node));
+        const [type, ...children] = node;
+        if (type === "Text") { assert.equal(children.length, 1); assert.equal(typeof children[0], "string"); return; }
+        if (type === "slot:detail") assert.equal(parent, "Card");
+        else if (type === "div") assert.equal(parent, "slot:detail");
+        else assert.ok(["Layout", "Card", "Icon"].includes(type), type);
+        for (const child of children) inspect(child, type);
+      }
+      for (const name of names) inspect(JSON.parse(readFileSync("../pages/" + name)), null);
+    });`);
+  const gate = code => run(code, "test", "--id", key, "--app", "web");
+  assert.deepEqual(gate(0).summary.native, { PASS: 1 });
+  for (const bad of [["div"], ["Card", ["div"]], ["Layout", ["slot:detail", ["div"]]],
+    ["Card", ["slot:detail", ["button"]]], ["Layout", "raw title"], ["Layout", { style: "font-size:17px" }]]) {
+    writeDetail(bad);
+    assert.deepEqual(gate(1).summary.native, { FAIL: 1 }, JSON.stringify(bad));
+  }
+  writeDetail(page);
+  assert.deepEqual(gate(0).summary.native, { PASS: 1 });
+  put("tests/other.test.mjs", 'import test from "node:test"; test("unrelated", () => {});');
+  profile({ web: { ...app, checks: [{ groups: ["COMP"], files: ["other.test.mjs"] }] } });
+  assert.match(gate(3).basis.missing_required_checks.join(), /COMP-01.*ui\.test\.mjs/);
+});
+
+test("explicit and inferred UI red-line acceptance requires a registered scanner", t => {
+  const { profile, put, run, guidance } = fixture(t);
+  const file = "ui.test.mjs";
+  const other = "unrelated.test.mjs";
+  const app = { include: ["COMP-12"], checks: [
+    { groups: ["COMP"], files: [other] }, { groups: ["FORM"], files: [other] }
+  ] };
+  put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + guidance(0).managed_rules);
+  put("src/hidden.tsx", "export const Hidden = () => <button style={{color:'red'}}>bad</button>;");
+  put("tests/" + other, 'import test from "node:test"; test("unrelated", () => {});');
+  profile({ web: app });
+  const selectors = [["--id", "COMP-01"], ["--id", "COMP-12"], ["--group", "COMP"], ["--all"], ["--file", "src/hidden.tsx"]];
+  for (const args of selectors) {
+    const report = run(3, "test", "--app", "web", ...args);
+    assert.match(report.basis.missing_required_checks.join(), /web:.*COMP-01/);
+  }
+  const registered = run(3, "check");
+  assert.equal(registered.valid, false);
+  assert.match(registered.issues.join(), /web:.*COMP-01/);
+  // Exact unrelated execution and another selected group are not "red-line passed".
+  assert.equal(run(0, "test", "--group", "FORM").summary.native.PASS, 1);
+  assert.equal(run(0, "test", "--file", "tests/" + other).summary.native.PASS, 1);
+  // Merely naming an unselected scan is also a registration miss.
+  profile({ web: { ...app, requiredChecks: { "COMP-01": [file] } } });
+  for (const args of selectors)
+    assert.match(run(3, "review", "--app", "web", ...args).basis.missing_required_checks.join(), /COMP-01.*ui\.test\.mjs/);
+});
+
+test("render source extensions select the mandatory UI gate without relying on component keywords", t => {
+  const { cwd, git, profile, put, run } = fixture(t);
+  const kinds = [
+    ["jsx", "export default () => <button style={{color:'red'}}>bad</button>;", "export default () => <UiButton />;"],
+    ["wxml", "<button style='color:red'>bad</button>", "<ui-button />"]
+  ];
+  const file = "scan.test.mjs";
+  const cases = [{ id: "BIZ-01", title: "Page", steps: "Inspect", expect: "Valid", evidence: "源" }];
+  put(".gitignore", "tests/ran\n");
+  put("tests/unrelated.test.mjs", 'import test from "node:test"; test("unrelated", () => {});');
+  profile({ web: { cases, checks: [{ groups: ["BIZ", "SPACE"], files: ["unrelated.test.mjs"] }] } });
+  git("add", ".");
+  git("commit", "-qm", "unrelated mapping");
+  for (const [ext, bad] of kinds) {
+    const path = "src/pages/home." + ext;
+    put(path, bad);
+    // The page path already matches BIZ; the added markup matches SPACE too.
+    // Neither fact may replace the COMP-01 scan.
+    for (const args of [["--file", path], ["--changed"]]) {
+      const report = run(3, "test", ...args);
+      assert.ok(report.selection[0].groups.includes("COMP"), path);
+      assert.match(report.basis.missing_required_checks.join(), /COMP-01/);
+      assert.deepEqual(report.summary.native, { PASS: 1 });
+    }
+    rmSync(join(cwd, path));
+  }
+
+  // The fixture owns exactly these two source forms. This is a real failing/passing
+  // native assertion on the changed files, not an AST implementation for JSX/WXML.
+  put("tests/" + file, `
+    import test from "node:test"; import assert from "node:assert/strict";
+    import { appendFileSync, readdirSync, readFileSync } from "node:fs";
+    const approved = ${JSON.stringify(Object.fromEntries(kinds.map(([ext, , good]) => [ext, good])))};
+    test("fixture gate inspects both declared page formats", () => {
+      const names = readdirSync("../src/pages");
+      assert.ok(names.length > 0);
+      for (const name of names) {
+        appendFileSync("ran", name + String.fromCharCode(10));
+        assert.equal(readFileSync("../src/pages/" + name, "utf8"), approved[name.split(".").at(-1)]);
+      }
+    });`);
+  profile({ web: { cases, checks: [{ groups: ["BIZ", "SPACE", "COMP"], files: [file] }],
+    requiredChecks: { "COMP-01": [file] } } });
+  git("add", "tests");
+  git("commit", "-qm", "static gate mapping");
+  for (const [ext, bad, good] of kinds) {
+    const path = "src/pages/home." + ext;
+    put(path, bad);
+    assert.deepEqual(run(1, "test", "--changed").summary.native, { FAIL: 1 });
+    put(path, good);
+    assert.deepEqual(run(0, "test", "--file", path).summary.native, { PASS: 1 });
+    rmSync(join(cwd, path));
+  }
+  assert.deepEqual(readFileSync(join(cwd, "tests/ran"), "utf8").trim().split("\n"),
+    kinds.flatMap(([ext]) => ["home." + ext, "home." + ext]));
+  for (const ext of ["html", "htm", "svelte", "astro", "nvue", "sass", "tsx", "uvue"]) {
+    const plan = run(0, "plan", "--file", "src/pages/home." + ext);
+    assert.ok(plan.cases.some(row => row.id === "COMP-01"), ext);
+  }
+  for (const path of ["server/api/home.js", "src/pages/home.jsx.bak", "src/pages/home.wxml.mock"])
+    assert.ok(!run(0, "plan", "--file", path).cases.some(row => row.id === "COMP-01"), path);
+  put("src/pages/home.wxml", "<input/>");
+  const newFile = run(0, "plan", "--changed");
+  assert.ok(newFile.selection[0].groups.includes("FORM"), "new WXML content is read");
+});
+
 test("inferred full-suite work needs an explicit scope before executing", t => {
   const { cwd, git, put, profile, run } = fixture(t);
   const files = [["COMP", "component"], ["AUTH", "auth"], ["CAR", "carousel"]];
-  profile({ web: { include: ["CAR-01"], checks: files.map(([group, name]) => ({ groups: [group], files: [name + ".test.mjs"] })) } });
+  profile({ web: { include: ["CAR-01"], requiredChecks: {"COMP-01": ["component.test.mjs"]}, checks: files.map(([group, name]) => ({ groups: [group], files: [name + ".test.mjs"] })) } });
   put(".gitignore", "tests/runs\n");
   for (const [, name] of files) put("tests/" + name + ".test.mjs",
     `import test from "node:test"; import fs from "node:fs"; test("ran", () => fs.appendFileSync("runs", ${JSON.stringify(name + "\n")}));`);
@@ -120,7 +258,9 @@ test("shared browser setup alone does not approve every consuming suite", t => {
   assert.equal(plan.selection[0].native_scope, "full");
   assert.deepEqual(run(3, "test", "--changed", "--browser").summary.native, { BLOCKED: 2 });
   assert.ok(!existsSync(join(cwd, "tests/setup-ran")));
-  assert.deepEqual(run(0, "test", "--group", "COMP", "--browser").summary.native, { PASS: 1 });
+  const browser = run(3, "test", "--group", "COMP", "--browser");
+  assert.deepEqual(browser.summary.native, { PASS: 1 });
+  assert.match(browser.basis.missing_required_checks.join(), /COMP-01/);
   assert.equal(readFileSync(join(cwd, "tests/setup-ran"), "utf8"), "x");
 });
 
@@ -128,7 +268,7 @@ test("one shared changed test cannot silently run its unchanged suite siblings",
   const { git, put, profile, run } = fixture(t);
   const shared = "component.test.mjs";
   const siblings = ["layout.test.mjs", "login.test.mjs"];
-  profile({ web: { checks: [
+  profile({ web: { requiredChecks: {"COMP-01": [siblings[0]]}, checks: [
     { groups: ["COMP"], files: [shared, siblings[0]] },
     { groups: ["AUTH"], files: [shared, siblings[1]] }
   ] } });
@@ -424,8 +564,8 @@ test("app-specific paths, common changes, notes and duplicate or escaping config
 
 test("development, review and testing select and run the same changed checks across Git states", t => {
   const { git, profile, put, run } = fixture(t);
-  const web = { paths: ["src/"], include: ["CAR-16", "IOS-03"], checks: [
-    { groups: ["CAR"], files: ["slider.test.mjs"] },
+  const web = { paths: ["src/"], include: ["CAR-16", "IOS-03"], requiredChecks: {"COMP-01": ["slider.test.mjs"]}, checks: [
+    { groups: ["CAR", "COMP"], files: ["slider.test.mjs"] },
     { groups: ["AUTH"], files: ["other.test.mjs"] }
   ] };
   profile({ web, admin: { paths: ["admin/"] } });
@@ -456,7 +596,7 @@ test("changed registered tests cannot be lost to filename or diff keywords", t =
   const file = "unit/component.test.mjs";
   const path = "tests/" + file;
   const good = 'import test from "node:test"; test("check", () => {})';
-  profile({ web: { checks: [
+  profile({ web: { requiredChecks: {"COMP-01": ["controls.test.mjs"]}, checks: [
     { groups: ["FORM"], files: [file] },
     { groups: ["COMP"], files: ["controls.test.mjs"] },
     { groups: ["AUTH"], files: ["other.test.mjs"] }
@@ -523,7 +663,7 @@ test("a source baseline plus a file keeps local changes in a separate test repos
   const setup = "tests/scripts/component.mjs", field = "tests/field.test.mjs";
   const good = 'import test from "node:test"; test("check", () => {})';
   put("tests/forgeway.frontend.json", JSON.stringify({ sourceRoot: "..", browserSetup: "scripts/component.mjs", apps: {
-    web: { paths: ["src/"], checks: [
+    web: { paths: ["src/"], requiredChecks: {"COMP-01": ["controls.test.mjs"]}, checks: [
       { groups: ["FORM"], files: ["field.test.mjs"], browser: true },
       { groups: ["COMP"], files: ["controls.test.mjs"] },
       { groups: ["AUTH"], files: ["login.test.mjs"] }
@@ -567,7 +707,9 @@ test("identical suites run once per app and runtime without losing mapped groups
   put(path, 'import test from "node:test"; import fs from "node:fs"; test("run", () => fs.appendFileSync("count", "x"))');
   const expected = [[true, ["FORM", "AUTH"]], [false, ["NAV"]]];
   for (const args of [["--changed"], ["--file", path], ["--file", path, "--related"]]) {
-    const result = run(0, "test", "--app", "web", "--browser", ...args);
+    const inferred = args.includes("--changed");
+    const result = run(inferred ? 3 : 0, "test", "--app", "web", "--browser", ...args);
+    if (inferred) assert.match(result.basis.missing_required_checks.join(), /COMP-01/);
     assert.equal(readFileSync(join(cwd, "tests/count"), "utf8"), "xx");
     assert.deepEqual(result.checks.map(c => [c.browser, c.groups]), expected);
     assert.ok(!result.gaps.some(g => /no native mapping for .*AUTH/.test(g)));
@@ -661,7 +803,9 @@ test("trusted native tests run only for matching groups, browser is gated and sk
   assert.equal(passed.summary.native.PASS, 1);
   assert.equal(passed.summary.counts.PASS, 0);
   assert.ok(existsSync(join(cwd, "tests/ran")));
-  assert.equal(run(0, "review", "--group", "COMP", "--browser").summary.native.PASS, 1);
+  const browser = run(3, "review", "--group", "COMP", "--browser");
+  assert.equal(browser.summary.native.PASS, 1);
+  assert.match(browser.basis.missing_required_checks.join(), /COMP-01/);
   put("tests/" + file, body.replace('test("check"', 'test.skip("check"'));
   run(3, "test", "--group", "FORM");
   put("tests/" + file, 'throw Error("fixture failure")');
@@ -704,7 +848,8 @@ test("direct changes to every registered test remain direct even with unknown im
   put("tests/" + files[0], body + "; // v2");
   assert.deepEqual(run(3, "test", "--changed").summary.native, { BLOCKED: 2 });
   put("tests/" + files[1], body + "; // v2");
-  const result = run(0, "test", "--changed");
+  const result = run(3, "test", "--changed");
+  assert.match(result.basis.missing_required_checks.join(), /COMP-01/);
   assert.equal(result.selection[0].mode, "conservative");
   assert.deepEqual(result.summary.native, { PASS: 2 });
 });
@@ -714,8 +859,8 @@ test("a second app cannot satisfy an explicitly requested missing case", t => {
   const file = "banner.test.mjs";
   put("tests/" + file, 'import test from "node:test"; test("ok", () => {})');
   profile({
-    one: { checks: [{ groups: ["COMP"], files: [file] }], requiredChecks: { "CAR-16": [file] } },
-    two: { include: ["CAR-16"], checks: [{ groups: ["CAR"], files: [file] }] }
+    one: { checks: [{ groups: ["COMP"], files: [file] }], requiredChecks: { "CAR-16": [file], "COMP-01": [file] } },
+    two: { include: ["CAR-16"], requiredChecks: {"COMP-01": [file]}, checks: [{ groups: ["CAR", "COMP"], files: [file] }] }
   });
   for (const args of [["--id", "CAR-16"], ["--group", "CAR"], ["--id", "COMP-01,CAR-16"]]) {
     const result = run(3, "test", "--app", "one,two", ...args);
@@ -733,7 +878,7 @@ test("unknown required cases survive full and inferred reports without blocking 
   const file = "component.test.mjs";
   const checks = [{ groups: ["COMP"], files: [file] }];
   put("tests/" + file, 'import test from "node:test"; test("ok", () => {})');
-  profile({ web: { requiredChecks: { "CAR-16": [file] }, checks }, other: { checks } });
+  profile({ web: { requiredChecks: { "CAR-16": [file], "COMP-01": [file] }, checks }, other: { requiredChecks: {"COMP-01": [file]}, checks } });
   for (const args of [["--all"], ["--file", "src/banner.js"]]) {
     const result = run(3, "test", "--app", "web", ...args);
     assert.match(result.basis.missing_required_checks.join(), /web.*unknown.*CAR-16/);
@@ -779,10 +924,10 @@ test("case reports bind the absence of file scope while older reports remain rea
 test("a required case must reach each named test in its own app and group without expanding selection", t => {
   const { cwd, profile, put, run, guidance } = fixture(t);
   const unit = "fields.test.mjs", browser = "focus.test.mjs";
-  const web = { requiredChecks: { "FORM-01": [unit, browser] }, checks: [
-    { groups: ["FORM"], files: [unit] }, { groups: ["FORM"], files: [browser], browser: true }
+  const web = { requiredChecks: { "FORM-01": [unit, browser], "COMP-01": [unit] }, checks: [
+    { groups: ["FORM", "COMP"], files: [unit] }, { groups: ["FORM"], files: [browser], browser: true }
   ] };
-  const save = () => profile({ web, other: { checks: [{ groups: ["FORM"], files: [browser] }] } });
+  const save = () => profile({ web, other: { requiredChecks: {"COMP-01": [browser]}, checks: [{ groups: ["FORM", "COMP"], files: [browser] }] } });
   for (const name of [unit, browser, "unrelated.test.mjs"])
     put("tests/" + name, 'import fs from "node:fs"; fs.writeFileSync("ran","yes")');
   put("AGENTS.md", "[cases](tests/forgeway.frontend.json)\n" + guidance(0).managed_rules);
@@ -802,7 +947,7 @@ test("a required case must reach each named test in its own app and group withou
   web.checks.push({ ...removed, groups: ["COMP"] });
   save();
   assert.deepEqual(run(3, "check").issues, missing);
-  web.requiredChecks = { "FORM-99": [unit] };
+  web.requiredChecks = { "FORM-99": [unit], "COMP-01": [unit] };
   save();
   assert.match(run(3, "check").issues.join(), /web.*FORM-99/);
   assert.ok(!existsSync(join(cwd, "tests/ran")));
@@ -814,7 +959,7 @@ test("a passing sibling cannot close a selected case with a missing required tes
   const file = "form.test.mjs";
   put("tests/" + file, 'import test from "node:test"; test("adjacent", () => {})');
   profile({ web: { checks: [{ groups: ["FORM", "COMP"], files: [file] }],
-    requiredChecks: { "FORM-01": ["missing.test.mjs"] } } });
+    requiredChecks: { "FORM-01": ["missing.test.mjs"], "COMP-01": [file] } } });
   const report = run(3, "review", "--id", "FORM-01");
   assert.equal(report.summary.native.PASS, 1);
   assert.match(report.basis.missing_required_checks.join(), /FORM-01.*missing\.test/);
@@ -833,7 +978,7 @@ test("upgrades preserve project links, check all entry points, and never start s
   const entry = "[cases](tests/forgeway.frontend.json) `forgeway frontend plan` " +
     "`forgeway frontend test` `forgeway frontend review`\n";
   put("AGENTS.md", entry);
-  profile({ web: { checks: [{ groups: ["FORM"], files: ["fields.test.mjs"] }] } });
+  profile({ web: { requiredChecks: {"COMP-01": ["fields.test.mjs"]}, checks: [{ groups: ["FORM", "COMP"], files: ["fields.test.mjs"] }] } });
   put("tests/fields.test.mjs", 'import fs from "node:fs"; fs.writeFileSync("ran","yes")');
   assert.equal(run(3, "check").valid, false);
   const applied = guidance(0, "--apply", "--expect", guidance(0).current_sha256);
@@ -892,7 +1037,7 @@ test("parent checks only named repositories and follows linked Web guidance", t 
   put("site/apps/web/AGENTS.md", "[cases](tests/forgeway.frontend.json) " +
     "`forgeway frontend plan` `forgeway frontend test` `forgeway frontend review`\n");
   put("site/apps/web/tests/forgeway.frontend.json", JSON.stringify({
-    sourceRoot: "..", apps: { web: { checks: [{ groups: ["FORM"], files: ["local.test.mjs"] }] } }
+    sourceRoot: "..", apps: { web: { requiredChecks: {"COMP-01": ["local.test.mjs"]}, checks: [{ groups: ["FORM", "COMP"], files: ["local.test.mjs"] }] } }
   }));
   put("site/apps/web/tests/local.test.mjs", 'import { writeFileSync } from "node:fs"; writeFileSync("ran", "yes");');
   execFileSync("git", ["init", "-q", "site"], { cwd });

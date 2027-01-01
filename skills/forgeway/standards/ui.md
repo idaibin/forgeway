@@ -22,7 +22,7 @@
 - 对采用正式门禁且 UI-applicable 的 Requirement，UI readiness 只判断选定视觉源或 `DESIGN.md`
   边界、feature UI spec、适用状态、responsive、accessibility 与未决 UI 决策。
   Product readiness 不得替代或提升 UI readiness。
-- 页面 UI 只定义本次影响的内容差异、状态、交互、响应式及可观察的交付标准。业务规则引用已确认权威（如现有 PRD）；公共布局、控件行为和样式已由项目采用的组件库覆盖时，引用实际公开入口与样式权威，不重抄 token、默认态、props 或事件。页面只写经确认的差异。样式定制只用组件公开参数，不支持时按[组件复用红线](ui-components-and-tokens.md#component-reuse-red-lines)反馈并等待用户确认；不得为填模板新增行为。
+- 页面 UI 只定义本次影响的内容差异、状态、交互、响应式及可观察的交付标准。业务规则引用已确认权威（如现有 PRD）；页面布局、模块、控件、Icon 和文字均遵循[前端研发铁律](ui-components-and-tokens.md#component-reuse-red-lines)，引用实际公开入口与样式权威，不重抄 token、默认态、props 或事件。页面只写经确认的差异。样式定制只用组件公开参数，不支持时按[组件复用红线](ui-components-and-tokens.md#component-reuse-red-lines)反馈并等待用户确认；不得为填模板新增行为。
 - 内容或状态只写实际有区别的情况。例如副题为空不留位、长标题约定如何换行或看全文，失败按产品约定保留或清空内容，UI 则写清提示位置及可用动作。交付按受影响的运行端、视口和状态核实际渲染、可执行的动作与反馈，沿用下列视觉来源、无障碍和运行证据要求。
 - MUST 记录 responsive、语义标签、对比度和错误恢复验收；按上述平台默认值界定范围。
 - 页面隐藏操作不能证明后端授权；权限必须同时由服务端强制。

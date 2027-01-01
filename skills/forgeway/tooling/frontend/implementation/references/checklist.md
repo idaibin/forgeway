@@ -145,12 +145,12 @@ For repeated screens, trace the public component, class/token and page state own
 - Identify the owners before editing nested layouts:
   - app/window shell: global chrome, toolbar, app background, global clipping, modal host
   - content container: shared page inset and broad viewport bounds
-  - page root: page-level grid/flex layout and transition root
+  - page root: shared page/layout component providing grid/flex and transition semantics
   - panels/regions: local bounds and spacing
   - inner content: the one intended scroll or overflow owner
-- Choose the shortest valid DOM path before adding a wrapper. Each element must own semantics, layout, state, accessibility, animation, or reuse.
+- Choose an existing shared layout component and its supported composition API before adding structure. Within shared implementation or its declared structural slot, each necessary DOM node must own semantics, layout, state, accessibility, animation, or reuse.
 - Remove wrappers that only forward classes, group a single child, repeat page-stage or layout boundaries, or duplicate a local component boundary.
-- Merge animation-only wrappers into semantic roots when possible; prefer an animated `main`, `section`, or existing component root over a separate animation wrapper plus an identical inner container.
+- Merge animation-only wrappers into existing shared semantic roots using their supported API. Native semantic markup/animation implementation stays in the shared component; never introduce a page-native `main` or `section` wrapper.
 - Prefer Flexbox for one-dimensional row or column composition. Use the owning parent for `justify-*` and `items-*` alignment; do not add a child wrapper only to center content.
 - Choose Flex or Grid based on the required alignment, sizing and wrapping. A one-dimensional Grid is appropriate when its track sizing fits the layout.
 - Keep children adaptive with the project's grow, shrink, basis, wrapping, `min-w-0`, and `min-h-0` conventions. Avoid fixed widths/heights when the available space should determine size.

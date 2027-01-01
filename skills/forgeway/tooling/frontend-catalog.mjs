@@ -126,7 +126,9 @@ const topics = {
 };
 // Extensions are matched at the end of the file path only, so a name that merely starts with one keeps the full-scope fallback.
 const extensions = {
-  COMP: /\.(?:s?css|vue|tsx|wxss|less|uvue)$/i,
+  // Markup and stylesheet sources affect UI ownership even when a route or
+  // style keyword already makes the rest of the scope look known.
+  COMP: /\.(?:s?css|sass|less|wxss|[nu]?vue|[cm]?[jt]sx|wxml|html?|svelte|astro)$/i,
   SPACE: /\.s?css$/i,
   START: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
 };
@@ -205,7 +207,7 @@ export function changes(workspace, options) {
     for (const f of added) {
       const file = resolve(top, f);
       const name = relative(workspace.root, file);
-      const readable = /\.(?:[cm]?[jt]sx?|[su]?vue|uts|css|scss|less|wxss|html|svelte)$/i.test(f) &&
+      const readable = (extensions.COMP.test(f) || /\.(?:[cm]?[jt]sx?|[su]?vue|uts)$/i.test(f)) &&
         realpathSync(file) === file && statSync(file).isFile() && statSync(file).size < 512 * 1024;
       paths.set(name, readable ? readFileSync(file, "utf8") : "");
     }

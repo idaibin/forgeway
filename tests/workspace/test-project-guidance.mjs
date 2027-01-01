@@ -17,6 +17,10 @@ try {
   const rulePath = "templates/project-agents-rules.md";
   const rules = readFileSync(new URL(`../../skills/forgeway/${rulePath}`, import.meta.url), "utf8");
   assert.doesNotMatch(rules, /Forgeway|Skills?|Agents?|Codex|AI|调度|会话|内置浏览器|标签/u);
+  assert.match(rules, /🔴 前端研发铁律（红线）/u);
+  assert.match(rules, /全项目扫描.*阻断/u);
+  assert.match(rules, /自带文本.*统一 Text/u);
+  assert.doesNotMatch(rules, /其余保留原生语义/u);
   assert.match(rules, /业务逻辑和代码逻辑.*过度封装.*擅加兜底/u);
   assert.match(rules, /默认样式.*页面不得覆盖.*公开参数.*待用户确认/u);
   assert.match(rules, /沿用正式项目.*不得擅加文案.*测试只替换数据.*不增加说明/u);

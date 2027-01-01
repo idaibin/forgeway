@@ -4,6 +4,10 @@ Select the styling profile from manifests, configuration, imports, nearby compon
 
 ## Shared Rules
 
+- Apply the [page red line](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines)
+  first: utilities, native markup and styling implementation belong to shared UI
+  owners, not feature/page consumers. Consumers use supported variants and names
+  from the single global style owner, including inside declared slots.
 - Reuse existing tokens, variables, variants, class helpers, breakpoints, component props, cascade, and inheritance.
 - Keep each CSS responsibility in one selector, token, utility, variant, or component prop.
 - Use project-scale values for routine spacing and sizing; put stable product geometry in named tokens, variables, variants, or classes.
@@ -24,24 +28,24 @@ Select the styling profile from manifests, configuration, imports, nearby compon
   the repository owns an explicit source/safelist pattern. Do not build class
   fragments dynamically when complete class alternatives or an established
   variant helper can express the state.
-- Do not fight component-library tokens with utility overrides unless the feature already owns that integration pattern.
+- Do not override component-library appearance with page utilities, even if an older feature uses that pattern.
 
 ## CSS Modules
 
-- Preserve local module ownership, naming, composition, and import conventions.
+- Preserve naming, composition, and import conventions inside existing shared UI implementation/adapter CSS modules; a page-local styling module is not an allowed alternative.
 - Prefer existing tokens or CSS variables over copied literal values.
-- Remove unused selectors and duplicate declarations made obsolete by the change; do not turn a local module into global CSS incidentally.
+- Remove unused selectors and duplicate declarations made obsolete by the change; do not turn a shared implementation module into a new global style authority incidentally.
 
 ## Sass Or Less
 
 - Preserve the repository's variables, mixins, nesting depth, import/module convention, and build pipeline.
 - Reuse existing theme variables and mixins; do not create a second token hierarchy.
-- Avoid deeper selector specificity or global overrides when a component prop, token, or local owner exists.
+- Avoid deeper selector specificity or global overrides when a component prop, token, or shared owner exists.
 
 ## CSS-in-JS
 
 - Preserve the installed library, theme provider, server-rendering setup, extraction pipeline, and variant convention.
-- Keep dynamic styles derived from explicit props or state and avoid recreating static style objects on every render when the local library provides a stable pattern.
+- Within the shared component implementation, keep dynamic styles derived from explicit props or state and avoid recreating static style objects on every render when the local library provides a stable pattern.
 - Do not introduce another runtime or zero-runtime CSS-in-JS library into the same feature.
 
 ## Ant Design

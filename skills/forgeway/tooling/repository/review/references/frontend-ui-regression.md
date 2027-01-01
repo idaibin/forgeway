@@ -12,13 +12,13 @@ Apply to the changed surface on each target, including a project's first page. U
 
 ## Component reuse gate
 
-For copy-only changes with unchanged markup, role, hit area, feedback and behavior,
+Retain the mandatory project-wide static UI check under the [red line](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines); affected runtime verification is scoped independently. For copy-only changes with unchanged markup, role, hit area, feedback and behavior,
 verify the new copy and its visible impact. Reopen component ownership when one of
 those interaction boundaries changes.
 
 Before writing source, trace each affected control to the nearest accepted consumer and the current project's public component, style variant and design rules. Record the consumer, public entry and ownership of markup, hit area, feedback and business callback in the existing spec, task or handoff. Check the actual component and caller so the record identifies what runs.
 
-Use an applicable public entry. Prohibit a page-local copy or override that bypasses its supported behavior, including recreating a header action with a raw button and a static icon. Adopting a shell or layout class leaves each nested action subject to the same check. If no public entry fits, record the failed contract and affected consumers. Apply the [component reuse rules](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines) at each call site. Reject page overrides even if the screenshot matches. Use default styling or documented component parameters only. If unsupported, report the gap and wait for the user's decision before changing the affected UI or extending the component.
+Use an applicable public entry. Prohibit a page-local copy or override that bypasses its supported behavior, including recreating a header action with a raw button and a static icon. Adopting a shell or layout class leaves each nested action subject to the same check. If no public entry fits, record the failed contract and affected consumers. Apply the [component reuse rules](../../../../standards/ui-components-and-tokens.md#component-reuse-red-lines) at each call site. Reject page overrides even if the screenshot matches. Use default styling, documented component parameters or approved globally maintained variants only. If unsupported, report the gap and wait for the user's decision before changing the affected UI or extending the component.
 
 Review the rendered control and its call chain, including nested text and icons. A verified bypass of an applicable public owner is a blocking finding. Missing runtime evidence leaves the runtime result unverified.
 

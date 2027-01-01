@@ -57,8 +57,10 @@ hand-edited.
 - Flatten adjacent wrappers that only forward width, height, padding, background, or a
   class to the same child. Move that responsibility to the nearest semantic or layout
   owner instead of retaining `div > div` solely for styling.
-- Use `main`, `nav`, `aside`, `header`, `section`, lists, headings, buttons, and links for
-  their real semantics. Do not use an unnamed `section` as a generic `div`; each section
+- Keep native semantic markup inside the shared implementation or its actual declared
+  structural slots, not business page roots. Render `main`, `nav`, `aside`, `header`,
+  `section`, lists, headings, buttons and links through their public component contracts
+  for their real semantics. Do not use an unnamed `section` as a generic `div`; each section
   should normally have a heading or accessible name. Preserve one valid page `main`
   boundary and never nest `main` elements.
 - Do not flatten a wrapper until checking whether it is a flex/grid item, positioned

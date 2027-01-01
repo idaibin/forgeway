@@ -40,6 +40,12 @@ test("implementation and review expose simplicity and component styling requirem
     const rules = readRules([key]);
     assert.match(rules, /默认样式.*公开参数.*待用户确认/su);
     assert.match(rules, /页面覆盖组件样式即使外观相同也不得通过/u);
+    assert.match(rules, /🔴 前端研发铁律（红线）/u);
+    assert.match(rules, /全项目扫描.*非零退出/u);
+    assert.match(rules, /已声明.*slot.*必要.*结构/u);
+    assert.match(rules, /title.*label.*value/u);
+    assert.match(rules, /自带文本.*统一 Text/u);
+    assert.doesNotMatch(rules, /无交互的结构布局无需包装成组件|未纳入的角色保留原生语义/u);
   }
 });
 for (const lang of ["rust", "java"]) test("service changes with confirmed " + lang + " profile", () => {

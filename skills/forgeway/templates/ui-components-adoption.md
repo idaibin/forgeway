@@ -14,7 +14,10 @@ This record declares project-specific adoption of the Forgeway UI Components and
 - UI owner root:
 - Stable public imports:
 - Controlled component admission rule:
-- Raw native element exceptions:
+- Actual business pages/render sources (all applicable runtime ends):
+- Shared layout, module, control, Icon and Text public entrypoints:
+- Declared slots allowing necessary non-interactive structure; native implementation nodes remain inside shared owners:
+- Global style/variant and typography role owner:
 - Component retirement rule:
 
 ## Third-party dependency policy
@@ -26,7 +29,7 @@ This record declares project-specific adoption of the Forgeway UI Components and
 
 ## Controlled escape hatches
 
-For every exception record the exact consumer path, dependency/import, owner, reason, review condition, and expiry or retirement decision. Write `none` when no exception exists.
+Only inside a shared implementation or its adapter, record the exact consumer path, dependency/import, owner, reason, review condition, and expiry or retirement decision. Never exempt a business page, feature renderer or historical raw markup. Write `none` when no exception exists.
 
 ## Components documentation and optional Registry
 
@@ -58,6 +61,10 @@ Do not claim complete compatibility with an external token specification or buil
 
 ## Validation commands and evidence
 
+- Mandatory project-wide command, existing check/CI binding and tested nonzero exit:
+- Inventory and enumerated/covered/unresolved counts by app, render entry and parser (including TSX/native platform templates where used):
+- Same gate's legal real-slot/native implementation cases and failing raw-node, false-slot, nested-control, text/style bypass cases:
+- Native static results versus affected runtime evidence and unverified gaps:
 - Component Registry validation:
 - Restricted-import validation:
 - Token syntax/build/generated-drift/usage validation:
