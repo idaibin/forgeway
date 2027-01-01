@@ -52,6 +52,8 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
 
 默认读取工作区、暂存区、未跟踪文件及分开的测试仓。指定基线时另加源码仓共同祖先到 HEAD 的提交差异。`--base` 和 `--file` 同用仍包含独立测试仓的本地改动，不在该仓解析源码基线；其已提交变更须按其版本另查。按文件名和变更行判断，删除和重命名保留旧路径。改动命中已登记的原生测试文件或浏览器前置脚本时，合并所选应用中所有依赖该文件的登记组，不受文件名关键词或其他应用的目录归属限制。未识别的改动扩大到应用全量。路径和关键词只提供候选范围。计划因规则或未识别路径选中全量时，先核对实际影响和已有证据；可缩小时，用明确的文件、分组或用例复验，并记录依据。
 
+常规前端文案资源路径（locales、i18n、translations、messages）自动追加 COMP-15；仅由该用例追加 COMP 组时，不扩展到组件组的其他用例；仅选包含明确必选文件、显式绑定 COMP-15 的既有登记套件，套件保持原登记范围。独立命中的原影响组照常选择。页面脚本、普通 TS/JS 及项目自定义数据中的字符串不自动判为文案；沿实际渲染、间接数据和公共组件查消费者，若可见文案受影响而计划缺 COMP-15，补 `frontend plan --id COMP-15` 并绑定具体页面状态和证据，复用有效原生结果，不必重跑已有套件。后端、API、诊断和纯逻辑变更不因字符串增加文案检查；若实际传到用户界面，仍补该用例。
+
 `--file` 可重复，接受仓库相对路径、源码根相对路径或源码内绝对路径，与 `--changed` 同用时追加影响。源码根为 `apps/web` 时，`apps/web/src/Card.vue` 和 `src/Card.vue` 在 `basis.changed` 中合并为 `src/Card.vue`。用 `--summary --compact` 核对路径、`selection` 和 `checks`。用 `--app` 限定应用。指定 ID、分组或全量时单独使用，逗号分隔。跨应用共用的文件须覆盖全部调用方。
 
 按实际选中的套件判断范围。若间接选中某应用的全部原生套件（去重后至少两套），`plan` 标出 `native_scope: full`，`test` 和 `review` 跳过该应用并保留缺口。共享前置脚本变化、`--id`、`--group` 和 `--related` 同样适用。先核对影响与可复用证据，按需缩小范围。全部直接点名或直接变更的测试文件可按原范围执行。
@@ -85,7 +87,7 @@ forgeway frontend report --input run.json --expect-source-head "$TARGET_SOURCE_S
 - `sourceRoot` 是测试目录的祖先。应用 `paths` 为相对该根的专属目录前缀，其他路径共享。通用项默认加入，能力项由 `include` 引用，`notes` 补项目合同，`cases` 只放专属编号。将需要随本应用每次改动检查的专属组列入 `always`，例如 `["LOCAL"]`。共用编号只能补充，不能覆盖通用断言。
 - `checks` 只登记测试目录内的 Node 原生测试文件。按组触发，保持项目 Node 版本和原依赖。默认工作目录是配置所在目录，`runFromRoot: true` 改为源码根。`sourceRootEnv` 可指定以 `_SOURCE_ROOT` 结尾的源码绑定变量名。浏览器套件标 `browser: true`，可通过 `browserSetup` 指向本测试目录的 `scripts/*.mjs` 初始化文件。新入口先在可信项目中审查。未经验证的远端脚本和命令字符串不属于配置。
 - 采用本 CLI 承接[前端研发铁律](../standards/ui-components-and-tokens.md#component-reuse-red-lines)时，各业务应用将实际全域扫描封装在原生非浏览器测试文件中，登记在 COMP 组并用 `requiredChecks["COMP-01"]` 绑定（COMP-12 同样依赖此门禁）；`frontend check` 必须发现此绑定，选取 COMP-01、COMP-12 或整个 COMP 组却缺实际映射时返回非零；项目原有 check／CI 直接要求该扫描通过。不使用本 CLI 的项目沿用自己的强制入口。未登记、未执行或仅登记无关测试，不能宣称铁律已落地。其余可选的 `requiredChecks` 只列关键用例和必选文件。`check` 核对同一应用的 `--id` 是否逐一命中。按编号或分组选例时，在指定应用内分别核对所选编号或组的必选项，其他应用的同名用例不能代替。缺失用例或其必选文件会随选例进入 `basis.missing_required_checks`，其余套件通过时 `test`、`review` 和 `report` 仍返回 3。点名测试文件只核该范围。新报告通过 `basis.scope_sha256` 核对 `scope` 内容及字段是否存在，旧报告另查原始命令。用 `plan --file <源码路径>` 另核实际触发和原故障断言。
-- CLI 只向标准输出返回 JSON。`--summary` 仅供浏览。完整结果中的 `checks` 按套件记录退出码与 TAP 统计，`results` 初始均为 `NOT RUN`。逐例替换默认行，保留 `app`、`id`，将 `variant` 改为可区分端、入口和样本的值，多个变体分别列行。PASS、FAIL 需 `actual` 及非空 `evidence` 引用数组，BLOCKED、N/A 需 `reason`。report 读完整 JSON 文件或标准输入，校验编号、分母和必填字段，证据真实性仍需回读。没有额外常驻进程或结果账本。
+- CLI 只向标准输出返回 JSON。`--summary` 仅供浏览。完整结果中的 `checks` 按套件记录退出码与 TAP 统计，`results` 初始均为 `NOT RUN`。逐例替换默认行，保留 `app`、`id`，将 `variant` 改为可区分端、入口和样本的值，多个变体分别列行。PASS、FAIL 需 `actual` 及非空 `evidence` 引用数组，BLOCKED、N/A 需 `reason`。COMP-15 的 N/A 还须记录 `actual`（影响追踪的实际排除观察）及可回读 `evidence`：仅确实无用户可见影响才允许，不能以静态检查通过作为排除理由。有可见影响时按真实语义验收判定；复用仍有效结果用 PASS 和原证据。report 读完整 JSON 文件或标准输入，校验编号、分母和必填字段，不自动判断文案必要性或证据真实性；审查人须回读可定位的页面及状态、源合同、排除观察，不以报告退出 0、不可访问的引用或单方声明作通过依据。没有额外常驻进程或结果账本。
 - `basis.native_inputs_sha256` 只绑定本次选中的原生测试和浏览器前置脚本在计划或执行前的文件内容。同一提交下修改这些文件也要重新核对；未选文件、间接依赖和业务代码另查。缺失、不可读或非本地文件列入 `unavailable_native_inputs`，不等同于空文件。
 - 只编辑产品实例 `results`。原生检查不得手填 N/A 或替换成其他轮次的结果。`report` 核对应用、运行方式、文件及登记组的清单摘要，并将原生命令、基线和实际回执一并校验。摘要用于检出误改和错配，不是签名。缺其中一项返回 2；两项均无的旧版仍检查计数和执行信息，标记 `native_plan: legacy-unbound`，保留失败，不能确认原生通过。
 - `report` 从现有结果逐次计算 `summary.first_outstanding`，分别给出首个未跑、失败和受阻实例的应用、编号和变体。回到原记录核对依赖，继续能独立运行的获准项。缺少某个实例状态不代表原生套件已通过。

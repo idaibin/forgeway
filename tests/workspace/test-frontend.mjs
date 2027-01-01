@@ -59,12 +59,95 @@ test("generic catalog and clean scope, exact selection, invalid flags and read-o
   assert.match(cases.get("QUALITY-15").expect, /零传输不能证明零请求/);
   assert.match(cases.get("NAV-12").steps, /身份切换/);
   assert.match(cases.get("CAR-05").expect, /越阈值后取消也不提交切换/);
+  assert.match(cases.get("COMP-15").steps, /完整页面.*默认、空、忙、成功、失败、权限、恢复/u);
+  assert.match(cases.get("COMP-15").expect, /无重复品牌、口号、同义副标题/u);
+  assert.match(cases.get("COMP-15").expect, /必要业务信息、状态、校验、风险告知、可访问名称/u);
+  assert.match(cases.get("COMP-15").expect, /未完成语义审查不判通过，机器检查不得替代/u);
+  assert.equal(all.results.find(row => row.id === "COMP-15").status, "NOT RUN");
   assert.equal(run(0, "plan", "--id", "IOS-02,CAR-16").cases.length, 2);
   assert.ok(run(0, "plan", "--group", "KA").cases.every(c => c.id.startsWith("KA-")));
   for (const args of [["--group", "BAD"], ["--id", "CAR-1"], ["--all", "--changed"], ["--id", ""],
     ["--app", "missing"], ["--help", "--output", "leak"], ["--file", "../other"]]) run(2, "plan", ...args);
   assert.ok(!existsSync(join(cwd, "leak")));
   run(3, "test", "--all");
+});
+
+test("COMP-15 native pass cannot close missing rendered copy review", t => {
+  const { profile, put, run } = fixture(t);
+  const file = "ui.test.mjs";
+  profile({ web: { checks: [{ groups: ["COMP"], files: [file] }],
+    requiredChecks: { "COMP-01": [file] } } });
+  // Passing native test intentionally has no copy-review evidence.
+  put("tests/" + file, 'import test from "node:test"; import assert from "node:assert/strict"; test("component present", () => assert.ok(true));');
+  const report = run(0, "test", "--id", "COMP-15");
+  assert.equal(report.summary.native.PASS, 1);
+  assert.equal(report.results[0].status, "NOT RUN");
+  put("result.json", JSON.stringify(report));
+  const checked = run(3, "report", "--input", "result.json");
+  assert.equal(checked.summary.first_outstanding["NOT RUN"].id, "COMP-15");
+  assert.match(checked.summary.key_acceptance.find(row => row.id === "COMP-15").requirement,
+    /有可见影响不得 N\/A.*实际排除观察和可回读证据.*报告只校验结构/u);
+  Object.assign(report.results[0], { status: "N/A", reason: "静态检查即可，无需审查文案" });
+  put("result.json", JSON.stringify(report));
+  run(2, "report", "--input", "result.json");
+  Object.assign(report.results[0], { actual: "fixture: changed string is internal log only; no rendered consumer",
+    reason: "no user-visible impact", evidence: ["synthetic-source-impact-exclusion"] });
+  put("result.json", JSON.stringify(report));
+  assert.equal(run(0, "report", "--input", "result.json").summary.counts["N/A"], 1);
+  // Synthetic manual results exercise propagation, not a semantic classifier.
+  Object.assign(report.results[0], { status: "FAIL", actual: "fixture: repeated explanatory subtitle", evidence: ["synthetic-copy-review-red"] });
+  put("result.json", JSON.stringify(report));
+  assert.equal(run(1, "report", "--input", "result.json").summary.counts.FAIL, 1);
+  Object.assign(report.results[0], { status: "PASS", actual: "fixture: required amount and action kept; duplicate removed", evidence: ["synthetic-copy-review-green"] });
+  put("result.json", JSON.stringify(report));
+  assert.equal(run(0, "report", "--input", "result.json").summary.counts.PASS, 1);
+});
+
+test("known copy resources select exact COMP-15; ambiguous script review remains explicit", t => {
+  const { cwd, profile, put, git, run } = fixture(t);
+  const planned = [
+    ["src/locales/zh-CN.json", '{"summary":"旧文案"}', '{"summary":"新文案"}'],
+    ["src/auth/messages.ts", 'export const hint = "旧文案";', 'export const hint = "新文案";'],
+    ["src/pages/fees.ts", 'export const subtitle = "旧文案";', 'export const subtitle = "新文案";'],
+    ["src/pages/fees.vue", '<template><Page title="费用"/></template>', '<template><Page title="费用" subtitle="记一次"/></template>'],
+    ["src/api/client.ts", "const timeout = 500", "const timeout = 700"],
+    ["backend/src/api/messages.ts", 'const message = "request timeout";', 'const message = "request expired";']
+  ];
+  const copy = "copy.test.mjs", unrelated = "unrelated.test.mjs";
+  profile({ web: { checks: [{ groups: ["COMP"], files: [copy] }, { groups: ["COMP"], files: [unrelated] }],
+    requiredChecks: { "COMP-01": [unrelated], "COMP-15": [copy] } } });
+  for (const name of [copy, unrelated])
+    put("tests/" + name, 'import test from "node:test"; test("fixture", () => {})');
+  for (const [file, before] of planned) put(file, before);
+  git("add", "."); git("commit", "-qm", "copy scope basis");
+  for (const [file, , after] of planned) {
+    put(file, after);
+    const plan = run(0, "plan", "--changed");
+    const comp = plan.cases.filter(row => row.id.startsWith("COMP-")).map(row => row.id);
+    if (file.includes("/locales/") || file === "src/auth/messages.ts") {
+      assert.deepEqual(comp, ["COMP-15"], file);
+      assert.deepEqual(plan.checks.filter(check => check.groups.includes("COMP")).flatMap(check => check.files), [copy], file);
+    } else if (file.endsWith(".vue")) {
+      assert.ok(comp.includes("COMP-15") && comp.includes("COMP-01"), file);
+    } else {
+      assert.ok(!comp.includes("COMP-15"), file);
+      if (file === "src/pages/fees.ts") {
+        assert.ok(plan.gaps.some(gap => gap.includes("frontend plan --id COMP-15")), file);
+        assert.equal(run(0, "plan", "--id", "COMP-15").cases[0].id, "COMP-15");
+      } else assert.ok(!plan.gaps.some(gap => gap.includes("frontend plan --id COMP-15")), file);
+    }
+    git("checkout", "--", file);
+  }
+  put("src/locales/brand.json", '{"summary":"新增"}');
+  assert.deepEqual(run(0, "plan", "--changed").cases.filter(row => row.id.startsWith("COMP-")).map(row => row.id), ["COMP-15"]);
+  rmSync(join(cwd, "src/locales/brand.json"));
+  profile({ web: { checks: [{ groups: ["COMP"], files: [unrelated] }],
+    requiredChecks: { "COMP-01": [unrelated] } } });
+  git("add", "."); git("commit", "-qm", "manual only copy review");
+  put("src/locales/zh-CN.json", '{"summary":"更新"}');
+  const manual = run(0, "plan", "--changed");
+  assert.deepEqual(manual.cases.filter(row => row.id.startsWith("COMP-")).map(row => row.id), ["COMP-15"]);
+  assert.ok(!manual.checks.some(check => check.groups.includes("COMP")));
 });
 
 // Synthetic project's declarative page format; Forgeway runs its registered

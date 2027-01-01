@@ -24,6 +24,10 @@ try {
   assert.match(rules, /业务逻辑和代码逻辑.*过度封装.*擅加兜底/u);
   assert.match(rules, /默认样式.*页面不得覆盖.*公开参数.*待用户确认/u);
   assert.match(rules, /沿用正式项目.*不得擅加文案.*测试只替换数据.*不增加说明/u);
+  assert.match(rules, /前端红线：界面文案最少且必要/u);
+  assert.match(rules, /不得重复品牌.*同义副标题/u);
+  assert.match(rules, /保留必要业务信息、状态、校验、风险告知、操作确认和可访问名称/u);
+  assert.match(rules, /机器检查通过不代替语义审查/u);
   assert.match(rules, /公开变体.*可访问名称.*正反操作.*禁用后恢复/u);
   assert.match(rules, /按受影响的应用和运行端分别核对.*零匹配.*缺失断言/u);
   assert.match(rules, /低配.*内存.*弱网.*重连.*最低支持版本/u);

@@ -132,13 +132,25 @@ const extensions = {
   SPACE: /\.s?css$/i,
   START: /(?:^|\/)(?:App\.(?:vue|uvue)|bootstrap\.[cm]?[jt]sx?)$/i
 };
+// Conventional copy resources are a direct lead for the copy review, not a
+// reason to run every COMP suite. Other modules still need consumer tracing;
+// a string or one keyword cannot distinguish visible copy from diagnostics.
+function copyResource(file) {
+  return !/(?:^|\/)(?:backend|server|api|tests?|__tests__|fixtures|mocks|__mocks__)(?:\/|$)/i.test(file) &&
+    /\.(?:[cm]?[jt]s|json|ya?ml|po|ftl|properties)$/i.test(file) &&
+    /(?:^|\/)(?:locales?|i18n|translations?|messages)(?:\/|[.-])/i.test(file);
+}
+
 export function affected(paths, always) {
   const groups = new Set(["BASE", "FG", "CLOSE", "QUALITY", ...always]);
+  const cases = new Set();
   const matches = new Set();
   for (const [file, lines] of paths) {
+    const copy = copyResource(file);
+    if (copy) cases.add("COMP-15");
     const text = file + "\n" + lines;
     const hits = Object.keys(topics).filter(k => topics[k].test(text) || extensions[k]?.test(file));
-    if (!hits.length || /(?:^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|vite\.config\.\w+|forgeway\.frontend\.json)$/.test(file))
+    if ((!hits.length && !copy) || /(?:^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|vite\.config\.\w+|forgeway\.frontend\.json)$/.test(file))
       return null; // Unknown effects expand scope. Never silently discard a changed file.
     for (const k of hits) matches.add(k);
   }
@@ -150,7 +162,7 @@ export function affected(paths, always) {
   if (matches.has("NAV") || matches.has("KA") || matches.has("IOS"))
     for (const k of ["KA", "IOS", "NAV"]) matches.add(k);
   for (const k of matches) groups.add(k);
-  return groups;
+  return { groups, cases };
 }
 
 // Explicit targets may be planned additions or deleted files. Resolve their

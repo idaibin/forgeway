@@ -37,12 +37,19 @@ For the selected change basis, use the [review checklists](../tooling/repository
    For affected backend or database changes, check [native backend](../standards/code-design.md#backend-verification) and [SQL verification](../standards/interfaces-and-data.md#sql-verification) where applicable. A mock or different engine does not establish the affected target database result.
    For frontend changes, verify the mandatory project-wide gate and apply the [component reuse red lines](../standards/ui-components-and-tokens.md#component-reuse-red-lines) to the actual imports and affected rendered consumers. A reachable violation is `change-required`, even when build and tests pass.
    Where a change fixes one copy of a role shared across pages or repositories, check the remaining same-role copies for the same defect and record their owners; fixing only one copy MUST state why the others do not need it. When the review basis covers a single repository and other-repository copies are not reachable, record `Not verified`; record a `Gap` when cross-repository copies are known to exist.
-   For affected submission or failure paths, trace the trigger through the request
-   and rendered feedback. Apply [state and action rules](../standards/business-scenarios.md#state-and-action-rules)
-   to client guards and [accepted product feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
-   to every affected UI state. Check initial and successful renders for redundant
-   guidance and status messages. Test data must use the same product UI. Trace
-   each visible delta to its accepted decision, including error-only elements. If write state is shared, inspect its
+   For every affected UI surface, apply [accepted product feedback](../standards/ui-components-and-tokens.md#accepted-product-feedback)
+   and COMP-15 to the complete rendered page and reachable states, not only added
+   strings. Trace affected copy consumers even when the automatic plan omits COMP-15;
+   supplement by explicit ID, accepting only actual rendered observations or applicable
+   prior evidence. N/A requires traced evidence of no user-visible impact; an automated
+   pass, a claim alone or an unreadable evidence reference is not sufficient.
+   Redundant copy fails review even when the static component gate passes;
+   retain required information, feedback, warnings and accessible names. Test data
+   must use the same product UI. Trace each visible delta to its accepted decision,
+   including error-only elements. For affected submission or failure paths, trace
+   the trigger through the request and rendered feedback and apply
+   [state and action rules](../standards/business-scenarios.md#state-and-action-rules)
+   to client guards. If write state is shared, inspect its
    scope and the evidence from an unresolved write to the next independent action.
    Return `change-required` for reachable violations even when automated checks
    pass. Record missing transition or rendered-state evidence as an acceptance gap.

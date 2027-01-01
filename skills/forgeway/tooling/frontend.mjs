@@ -21,6 +21,7 @@ const resultDigest = ({ action, basis, checks }) => digest(JSON.stringify([actio
 // Restated acceptance for the few cases whose outcome is easy to read past. Only ids a plan actually
 // selected are stated, so an unrelated selection stays silent.
 const acceptanceOf = new Map([
+  ["COMP-15", "核对完整受影响页面及可达状态的文案必要性，保留必要业务信息、风险、反馈与可访问名称。实际有可见影响不得 N/A；确实无影响须记录实际排除观察和可回读证据。有效旧结果用 PASS 及原回执。报告只校验结构，语义和证据真实性由审查人回读。"],
   ["COMP-17", "仅合并重复自有层，保留组件库和必要功能节点。测试、审查各自独立验证，源码只读也须在浏览器内存隔离副本移除重复层，不写源码。逐项对照改造前后的内容、图标、尺寸、配置、点击、长按、排序和焦点。只测重合不得判通过。"],
   ["QUALITY-02", "点击或触摸松开后不残留键盘焦点框、高亮或自定义按键效果；普通 Web 与移动端不额外测键盘，缺少自定义键盘支持不判缺陷；保留输入框正常聚焦输入、原生键盘焦点、按压反馈与业务选中态。"]
 ]);
@@ -47,7 +48,7 @@ function select(workspace, options, paths) {
   const ids = list(options.id);
   const apps = list(options.app);
   const explicit = options.all || groups.length || ids.length;
-  const cases = [], checks = [], selection = [], missing = [];
+  const cases = [], checks = [], selection = [], missing = [], copyReview = [];
   const requested = id => ids.length ? ids.includes(id) : !groups.length || groups.includes(group(id));
   const targets = nativeTargets(workspace, options, paths, apps);
   const excludedRelatedFiles = new Set();
@@ -70,11 +71,19 @@ function select(workspace, options, paths) {
       affected(relevant, [...app.always, ...registered.flatMap(check => check.groups)]);
     const picked = app.rows.filter(c => explicit
       ? options.all || groups.includes(group(c.id)) || ids.includes(c.id)
-      : !impact || impact.has(group(c.id)));
+      : !impact || impact.groups.has(group(c.id)) || impact.cases.has(c.id));
     const selected = new Set(picked.map(c => group(c.id)));
+    // A group can be selected solely by its manual copy review. Only run
+    // explicitly required checks for that exact case, not other COMP suites.
+    const copyOnly = impact && impact.cases.has("COMP-15") && !impact.groups.has("COMP");
+    const copyFiles = app.requiredChecks?.["COMP-15"] ?? [];
+    if (impact && !picked.some(c => c.id === "COMP-15") && relevant.some(([file]) =>
+      /(?:^|\/)(?:pages?|views?)\/.*\.[cm]?[jt]s$/i.test(file)))
+      copyReview.push(app.app + ": page/view script impact is not a copy classifier; trace visible consumers and add frontend plan --id COMP-15 when copy is affected");
     const suites = new Map();
     for (const check of mapped) {
-      const match = check.groups.filter(g => selected.has(g));
+      const match = check.groups.filter(g => selected.has(g) &&
+        (!copyOnly || g !== "COMP" || check.files.some(file => copyFiles.includes(file))));
       if (!match.length) continue;
       const browser = !!check.browser;
       const files = [...new Set(check.files)].filter(file => {
@@ -109,7 +118,7 @@ function select(workspace, options, paths) {
   for (const g of groups) requireInput(cases.some(c => group(c.id) === g), "Unavailable group: " + g);
   const scope = targets && (options.related ? { mode: "related" }
     : { mode: "test-files", excludedRelatedFiles: [...excludedRelatedFiles], forRelatedRegression: "--related" });
-  return { cases, checks, selection, scope, missing };
+  return { cases, checks, selection, scope, missing, copyReview };
 }
 
 // Explicit selectors can skip Git diff entirely. Fingerprint the selected
@@ -230,7 +239,9 @@ function summarize(report) {
     const instance = JSON.stringify([row.app, row.id, row.variant]);
     requireInput(ids.has(key(row)) && statuses.includes(row.status) && typeof row.variant === "string" &&
       row.variant.trim() && !seen.has(instance), "Unknown or duplicate instance: " + key(row));
-    if (["PASS", "FAIL"].includes(row.status)) {
+    // COMP-15 is a human UI observation. N/A must also carry a traceable
+    // impact exclusion, not merely the assertion that a review is unnecessary.
+    if (["PASS", "FAIL"].includes(row.status) || (row.id === "COMP-15" && row.status === "N/A")) {
       requireInput(typeof row.actual === "string" && row.actual.trim() && Array.isArray(row.evidence) &&
         row.evidence.length && row.evidence.every(e => typeof e === "string" && e.trim()), "Missing observation/evidence: " + key(row));
     }
@@ -303,9 +314,9 @@ export function frontendCommand(action, args) {
   }
   const { workspace, options: inputs, parent } = prepareFrontend(process.cwd(), options);
   const { paths, revisions } = changes(workspace, inputs);
-  const { cases, checks, selection, scope, missing } = select(workspace, options, paths);
+  const { cases, checks, selection, scope, missing, copyReview } = select(workspace, options, paths);
   const registration = workspace.file ? projectCheck(workspace) : undefined;
-  const gaps = [...(registration?.issues ?? [])];
+  const gaps = [...(registration?.issues ?? []), ...copyReview];
   for (const issue of missing) if (!gaps.includes(issue)) gaps.push(issue);
   if (parent) gaps.push(...parent.issues.map(issue => "Parent check: " + issue));
   if (!workspace.file) gaps.push("Generic catalog only. Verify project-specific tests and expectations.");

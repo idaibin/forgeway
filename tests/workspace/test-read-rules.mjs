@@ -33,6 +33,12 @@ test("UI feedback preserves the same product surface with fixture data", () => {
   assert.match(rules, /横幅.*气泡.*轻提示/u);
   assert.match(rules, /保留.*校验.*确认/u);
   assert.match(rules, /不能通过审查.*获准修复时.*移除/u);
+  assert.match(rules, /🔴 前端红线：界面文案最少且必要/u);
+  assert.match(rules, /重复品牌、口号、栏目题义、同义副标题/u);
+  assert.match(rules, /必要.*风险确认和无障碍名称/u);
+  assert.match(rules, /授权范围内看完整页面及可达状态/u);
+  assert.match(rules, /不以同样词语一律删除/u);
+  assert.match(rules, /自动检查通过不能证明没有多余文案.*缺失语义审查证据不得将 COMP-15 判通过/u);
 });
 test("implementation and review expose simplicity and component styling requirements", () => {
   assert.match(readRules(["service"]), /最简实现.*禁止过度封装/su);
